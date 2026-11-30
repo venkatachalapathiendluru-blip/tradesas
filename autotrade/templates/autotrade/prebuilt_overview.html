@@ -2,79 +2,79 @@
 {% block title %}Algo Vault — Browse Algos{% endblock %}
 {% block content %}
 <style>
-  .pb-breadcrumb{font-size:11px;color:#4b5563;margin-bottom:18px;display:flex;align-items:center;gap:6px}
-  .pb-breadcrumb span{color:#9ca3af}
+  .pb-breadcrumb{font-size:11px;color:var(--muted,#4b5563);margin-bottom:18px;display:flex;align-items:center;gap:6px}
+  .pb-breadcrumb span{color:var(--text-3,#9ca3af)}
 
   /* ── Featured section ── */
   .feat-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:28px}
   @media(max-width:860px){.feat-grid{grid-template-columns:1fr}}
-  .feat-card{background:#111827;border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:20px;position:relative;overflow:hidden;transition:.15s}
+  .feat-card{background:var(--card,#111827);border:1px solid var(--border-2,rgba(255,255,255,.08));border-radius:14px;padding:20px;position:relative;overflow:hidden;transition:.15s}
   .feat-card:hover{border-color:rgba(59,130,246,.3);transform:translateY(-2px)}
   .feat-card.wr{border-top:3px solid #22c55e}
   .feat-card.dep{border-top:3px solid #3b82f6}
   .feat-card.profit{border-top:3px solid #f59e0b}
   .feat-badge{display:inline-flex;align-items:center;gap:5px;font-size:9px;font-weight:800;letter-spacing:.6px;padding:3px 10px;border-radius:20px;margin-bottom:12px}
-  .feat-badge.wr{background:rgba(34,197,94,.12);color:#4ade80;border:1px solid rgba(34,197,94,.3)}
-  .feat-badge.dep{background:rgba(59,130,246,.12);color:#60a5fa;border:1px solid rgba(59,130,246,.3)}
-  .feat-badge.profit{background:rgba(245,158,11,.12);color:#fbbf24;border:1px solid rgba(245,158,11,.3)}
-  .feat-name{font-size:15px;font-weight:800;color:#e2e8f0;margin-bottom:4px}
-  .feat-provider{font-size:10px;color:#4b5563;margin-bottom:12px}
+  .feat-badge.wr{background:rgba(34,197,94,.12);color:light-dark(#047857,#4ade80);border:1px solid rgba(34,197,94,.3)}
+  .feat-badge.dep{background:rgba(59,130,246,.12);color:light-dark(#1D4ED8,#60a5fa);border:1px solid rgba(59,130,246,.3)}
+  .feat-badge.profit{background:rgba(245,158,11,.12);color:light-dark(#B45309,#fbbf24);border:1px solid rgba(245,158,11,.3)}
+  .feat-name{font-size:15px;font-weight:800;color:var(--text,#e2e8f0);margin-bottom:4px}
+  .feat-provider{font-size:10px;color:var(--muted,#4b5563);margin-bottom:12px}
   .feat-stat{font-size:22px;font-weight:900;font-family:'JetBrains Mono',monospace;margin-bottom:3px}
-  .feat-stat.g{color:#22c55e}.feat-stat.b{color:#60a5fa}.feat-stat.y{color:#fbbf24}
-  .feat-stat-lbl{font-size:10px;color:#4b5563;text-transform:uppercase;letter-spacing:.3px;margin-bottom:14px}
+  .feat-stat.g{color:light-dark(#15803D,#22c55e)}.feat-stat.b{color:light-dark(#1D4ED8,#60a5fa)}.feat-stat.y{color:light-dark(#B45309,#fbbf24)}
+  .feat-stat-lbl{font-size:10px;color:var(--muted,#4b5563);text-transform:uppercase;letter-spacing:.3px;margin-bottom:14px}
   .feat-actions{display:flex;gap:7px;flex-wrap:wrap}
   .fab{padding:7px 14px;border-radius:7px;font-size:11px;font-weight:700;border:1px solid;cursor:pointer;font-family:inherit;transition:.15s;text-decoration:none;display:inline-block}
   .fab.primary{background:#2563eb;border-color:#2563eb;color:#fff}
   .fab.primary:hover{background:#1d4ed8}
-  .fab.ghost{background:transparent;border-color:rgba(255,255,255,.15);color:#9ca3af}
-  .fab.ghost:hover{background:rgba(255,255,255,.05);color:#e2e8f0}
+  .fab.ghost{background:transparent;border-color:var(--border-3,rgba(255,255,255,.15));color:var(--text-3,#9ca3af)}
+  .fab.ghost:hover{background:color-mix(in srgb,var(--text,#FFFFFF) 5%,transparent);color:var(--text,#e2e8f0)}
 
   /* ── Section headers ── */
   .sec-hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:8px}
-  .sec-title{font-size:14px;font-weight:800;color:#e2e8f0;display:flex;align-items:center;gap:7px}
-  .sec-link{font-size:11px;color:#60a5fa;text-decoration:none;font-weight:600}
+  .sec-title{font-size:14px;font-weight:800;color:var(--text,#e2e8f0);display:flex;align-items:center;gap:7px}
+  .sec-link{font-size:11px;color:light-dark(#1D4ED8,#60a5fa);text-decoration:none;font-weight:600}
   .sec-link:hover{text-decoration:underline}
 
   /* ── Recommended tabs ── */
-  .rec-tabs{display:flex;gap:0;border:1px solid rgba(255,255,255,.1);border-radius:8px;overflow:hidden;margin-bottom:16px;width:fit-content}
-  .rec-tab{padding:7px 16px;font-size:11px;font-weight:700;cursor:pointer;background:transparent;border:none;color:#4b5563;font-family:inherit;transition:.15s}
-  .rec-tab.active{background:rgba(59,130,246,.15);color:#60a5fa}
+  .rec-tabs{display:flex;gap:0;border:1px solid var(--border-2,rgba(255,255,255,.1));border-radius:8px;overflow:hidden;margin-bottom:16px;width:fit-content}
+  .rec-tab{padding:7px 16px;font-size:11px;font-weight:700;cursor:pointer;background:transparent;border:none;color:var(--muted,#4b5563);font-family:inherit;transition:.15s}
+  .rec-tab.active{background:rgba(59,130,246,.15);color:light-dark(#1D4ED8,#60a5fa)}
 
   /* ── Recommended cards ── */
   .rec-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:28px}
   @media(max-width:860px){.rec-grid{grid-template-columns:1fr}}
-  .rec-card{background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:16px;transition:.15s}
+  .rec-card{background:var(--card,#111827);border:1px solid var(--border,rgba(255,255,255,.07));border-radius:12px;padding:16px;transition:.15s}
   .rec-card:hover{border-color:rgba(59,130,246,.25)}
   .rec-card-top{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:8px;gap:8px}
-  .rec-name{font-size:13px;font-weight:700;color:#e2e8f0;margin-bottom:2px}
-  .rec-provider{font-size:10px;color:#4b5563}
+  .rec-name{font-size:13px;font-weight:700;color:var(--text,#e2e8f0);margin-bottom:2px}
+  .rec-provider{font-size:10px;color:var(--muted,#4b5563)}
   .risk-chip{font-size:8px;font-weight:800;padding:2px 7px;border-radius:4px;white-space:nowrap;flex-shrink:0}
-  .risk-chip.HIGH{background:rgba(239,68,68,.1);color:#f87171;border:1px solid rgba(239,68,68,.2)}
-  .risk-chip.MEDIUM{background:rgba(245,158,11,.1);color:#fbbf24;border:1px solid rgba(245,158,11,.2)}
-  .risk-chip.LOW{background:rgba(34,197,94,.1);color:#4ade80;border:1px solid rgba(34,197,94,.2)}
+  .risk-chip.HIGH{background:rgba(239,68,68,.1);color:light-dark(#B91C1C,#f87171);border:1px solid rgba(239,68,68,.2)}
+  .risk-chip.MEDIUM{background:rgba(245,158,11,.1);color:light-dark(#B45309,#fbbf24);border:1px solid rgba(245,158,11,.2)}
+  .risk-chip.LOW{background:rgba(34,197,94,.1);color:light-dark(#047857,#4ade80);border:1px solid rgba(34,197,94,.2)}
   .rec-tags{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:10px}
   .dir-tag{font-size:8px;font-weight:700;padding:2px 6px;border-radius:3px}
-  .dir-tag.blue{background:rgba(59,130,246,.1);color:#60a5fa;border:1px solid rgba(59,130,246,.2)}
-  .dir-tag.green{background:rgba(34,197,94,.1);color:#4ade80;border:1px solid rgba(34,197,94,.2)}
-  .dir-tag.red{background:rgba(239,68,68,.1);color:#f87171;border:1px solid rgba(239,68,68,.2)}
-  .dir-tag.yellow{background:rgba(245,158,11,.1);color:#fbbf24;border:1px solid rgba(245,158,11,.2)}
+  .dir-tag.blue{background:rgba(59,130,246,.1);color:light-dark(#1D4ED8,#60a5fa);border:1px solid rgba(59,130,246,.2)}
+  .dir-tag.green{background:rgba(34,197,94,.1);color:light-dark(#047857,#4ade80);border:1px solid rgba(34,197,94,.2)}
+  .dir-tag.red{background:rgba(239,68,68,.1);color:light-dark(#B91C1C,#f87171);border:1px solid rgba(239,68,68,.2)}
+  .dir-tag.yellow{background:rgba(245,158,11,.1);color:light-dark(#B45309,#fbbf24);border:1px solid rgba(245,158,11,.2)}
   .rec-stats{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px}
-  .rec-stat{background:rgba(255,255,255,.03);border-radius:6px;padding:6px 8px}
+  .rec-stat{background:color-mix(in srgb,var(--text,#FFFFFF) 3%,transparent);border-radius:6px;padding:6px 8px}
   .rec-stat-v{font-size:13px;font-weight:800;font-family:monospace}
-  .rec-stat-v.g{color:#22c55e}.rec-stat-v.r{color:#ef4444}.rec-stat-v.b{color:#60a5fa}.rec-stat-v.w{color:#e2e8f0}
-  .rec-stat-l{font-size:9px;color:#4b5563;margin-top:1px}
-  .rec-invest{font-size:10px;color:#4b5563;margin-bottom:10px}
-  .rec-invest b{color:#9ca3af}
+  .rec-stat-v.g{color:light-dark(#15803D,#22c55e)}.rec-stat-v.r{color:light-dark(#B91C1C,#ef4444)}.rec-stat-v.b{color:light-dark(#1D4ED8,#60a5fa)}.rec-stat-v.w{color:var(--text,#e2e8f0)}
+  .rec-stat-l{font-size:9px;color:var(--muted,#4b5563);margin-top:1px}
+  .rec-invest{font-size:10px;color:var(--muted,#4b5563);margin-bottom:10px}
+  .rec-invest b{color:var(--text-3,#9ca3af)}
   .rec-actions{display:flex;gap:6px}
   .rab{padding:6px 12px;border-radius:6px;font-size:10px;font-weight:700;border:1px solid;cursor:pointer;font-family:inherit;transition:.15s;text-decoration:none;display:inline-block;text-align:center}
   .rab.deploy{flex:1;background:linear-gradient(135deg,#2563eb,#1d4ed8);border-color:transparent;color:#fff}
   .rab.deploy:hover{background:linear-gradient(135deg,#3b82f6,#2563eb)}
-  .rab.view{background:transparent;border-color:rgba(255,255,255,.12);color:#6b7280}
-  .rab.view:hover{background:rgba(255,255,255,.05);color:#9ca3af}
+  .rab.view{background:transparent;border-color:var(--border-2,rgba(255,255,255,.12));color:var(--muted,#6b7280)}
+  .rab.view:hover{background:color-mix(in srgb,var(--text,#FFFFFF) 5%,transparent);color:var(--text-3,#9ca3af)}
 
   /* ── Algo grid (bottom section) ── */
   .algo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;margin-bottom:28px}
-  .algo-card{background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:14px;transition:.15s}
+  .algo-card{background:var(--card,#111827);border:1px solid var(--border,rgba(255,255,255,.07));border-radius:12px;padding:14px;transition:.15s}
   .algo-card:hover{border-color:rgba(59,130,246,.25);transform:translateY(-1px)}
 </style>
 
@@ -83,8 +83,8 @@
 </div>
 <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
   <div>
-    <div class="pb-heading" style="font-size:20px;font-weight:800;color:#e2e8f0">Algo Strategy Marketplace</div>
-    <div style="font-size:11px;color:#4b5563;margin-top:3px">Back-Tested Algo Strategies · 46+ Strategies · All Capital Sizes</div>
+    <div class="pb-heading" style="font-size:20px;font-weight:800;color:var(--text,#e2e8f0)">Algo Strategy Marketplace</div>
+    <div style="font-size:11px;color:var(--muted,#4b5563);margin-top:3px">Back-Tested Algo Strategies · 46+ Strategies · All Capital Sizes</div>
   </div>
 </div>
 
@@ -93,32 +93,32 @@
   <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
     <span style="font-size:16px">🌱</span>
     <div>
-      <div style="font-size:13px;font-weight:900;color:#4ade80">New to Algo Trading? Start Here</div>
-      <div style="font-size:10px;color:#4b5563;margin-top:1px">Follow these 4 steps before deploying any algo</div>
+      <div style="font-size:13px;font-weight:900;color:light-dark(#047857,#4ade80)">New to Algo Trading? Start Here</div>
+      <div style="font-size:10px;color:var(--muted,#4b5563);margin-top:1px">Follow these 4 steps before deploying any algo</div>
     </div>
   </div>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:12px">
-    <div style="background:rgba(255,255,255,.04);border-radius:8px;padding:11px 13px;border:1px solid rgba(255,255,255,.07)">
-      <div style="font-size:10px;font-weight:900;color:#60a5fa;margin-bottom:4px">① Pick a Beginner-Friendly Algo</div>
-      <div style="font-size:9px;color:#6b7280;line-height:1.55">Look for the <span style="color:#4ade80;font-weight:700">★ BEGINNER FRIENDLY</span> badge. Best starters: <strong style="color:#9ca3af">Nifty Pocket Buyer ₹20K</strong> or <strong style="color:#9ca3af">Nifty Smart Starter ₹30K</strong></div>
+    <div style="background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);border-radius:8px;padding:11px 13px;border:1px solid var(--border,rgba(255,255,255,.07))">
+      <div style="font-size:10px;font-weight:900;color:light-dark(#1D4ED8,#60a5fa);margin-bottom:4px">① Pick a Beginner-Friendly Algo</div>
+      <div style="font-size:9px;color:var(--muted,#6b7280);line-height:1.55">Look for the <span style="color:light-dark(#047857,#4ade80);font-weight:700">★ BEGINNER FRIENDLY</span> badge. Best starters: <strong style="color:var(--text-3,#9ca3af)">Nifty Pocket Buyer ₹20K</strong> or <strong style="color:var(--text-3,#9ca3af)">Nifty Smart Starter ₹30K</strong></div>
     </div>
-    <div style="background:rgba(255,255,255,.04);border-radius:8px;padding:11px 13px;border:1px solid rgba(255,255,255,.07)">
-      <div style="font-size:10px;font-weight:900;color:#a78bfa;margin-bottom:4px">② Read "How It Works" Tab</div>
-      <div style="font-size:9px;color:#6b7280;line-height:1.55">On the algo's detail page, click <strong style="color:#9ca3af">📖 How It Works</strong>. Read the step-by-step flow, checklist, and beginner verdict before deploying.</div>
+    <div style="background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);border-radius:8px;padding:11px 13px;border:1px solid var(--border,rgba(255,255,255,.07))">
+      <div style="font-size:10px;font-weight:900;color:light-dark(#6D28D9,#a78bfa);margin-bottom:4px">② Read "How It Works" Tab</div>
+      <div style="font-size:9px;color:var(--muted,#6b7280);line-height:1.55">On the algo's detail page, click <strong style="color:var(--text-3,#9ca3af)">📖 How It Works</strong>. Read the step-by-step flow, checklist, and beginner verdict before deploying.</div>
     </div>
-    <div style="background:rgba(255,255,255,.04);border-radius:8px;padding:11px 13px;border:1px solid rgba(255,255,255,.07)">
-      <div style="font-size:10px;font-weight:900;color:#fbbf24;margin-bottom:4px">③ Paper Trade 2 Weeks First</div>
-      <div style="font-size:9px;color:#6b7280;line-height:1.55">Deploy as <strong style="color:#9ca3af">Virtual</strong> first (zero real money). Watch how the algo enters, exits, and handles losses. Only go Live after 10+ virtual trades.</div>
+    <div style="background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);border-radius:8px;padding:11px 13px;border:1px solid var(--border,rgba(255,255,255,.07))">
+      <div style="font-size:10px;font-weight:900;color:light-dark(#B45309,#fbbf24);margin-bottom:4px">③ Paper Trade 2 Weeks First</div>
+      <div style="font-size:9px;color:var(--muted,#6b7280);line-height:1.55">Deploy as <strong style="color:var(--text-3,#9ca3af)">Virtual</strong> first (zero real money). Watch how the algo enters, exits, and handles losses. Only go Live after 10+ virtual trades.</div>
     </div>
-    <div style="background:rgba(255,255,255,.04);border-radius:8px;padding:11px 13px;border:1px solid rgba(255,255,255,.07)">
-      <div style="font-size:10px;font-weight:900;color:#4ade80;margin-bottom:4px">④ Check Daily Setup Daily</div>
-      <div style="font-size:9px;color:#6b7280;line-height:1.55">Visit <a href="/marketdata/war-room/" style="color:#60a5fa;text-decoration:none">Daily Setup</a> every morning. It shows today's signal, VIX, conditions, and exact entry price for your algo.</div>
+    <div style="background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);border-radius:8px;padding:11px 13px;border:1px solid var(--border,rgba(255,255,255,.07))">
+      <div style="font-size:10px;font-weight:900;color:light-dark(#047857,#4ade80);margin-bottom:4px">④ Check Daily Setup Daily</div>
+      <div style="font-size:9px;color:var(--muted,#6b7280);line-height:1.55">Visit <a href="/marketdata/war-room/" style="color:light-dark(#1D4ED8,#60a5fa);text-decoration:none">Daily Setup</a> every morning. It shows today's signal, VIX, conditions, and exact entry price for your algo.</div>
     </div>
   </div>
   <div style="display:flex;gap:8px;flex-wrap:wrap">
     <a href="{% url 'autotrade:prebuilt_detail' 'nifty-pocket-buyer-20k' %}" style="padding:7px 14px;border-radius:7px;font-size:11px;font-weight:700;background:linear-gradient(135deg,#16a34a,#15803d);color:#fff;text-decoration:none">Start with ₹20K →</a>
-    <a href="{% url 'autotrade:prebuilt_detail' 'nifty-smart-starter-30k' %}" style="padding:7px 14px;border-radius:7px;font-size:11px;font-weight:700;background:rgba(59,130,246,.15);border:1px solid rgba(59,130,246,.3);color:#60a5fa;text-decoration:none">Start with ₹30K →</a>
-    <a href="{% url 'autotrade:prebuilt_detail' 'banknifty-elite-ce-buyer' %}" style="padding:7px 14px;border-radius:7px;font-size:11px;font-weight:700;background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.3);color:#fbbf24;text-decoration:none">Best Win Rate →</a>
+    <a href="{% url 'autotrade:prebuilt_detail' 'nifty-smart-starter-30k' %}" style="padding:7px 14px;border-radius:7px;font-size:11px;font-weight:700;background:rgba(59,130,246,.15);border:1px solid rgba(59,130,246,.3);color:light-dark(#1D4ED8,#60a5fa);text-decoration:none">Start with ₹30K →</a>
+    <a href="{% url 'autotrade:prebuilt_detail' 'banknifty-elite-ce-buyer' %}" style="padding:7px 14px;border-radius:7px;font-size:11px;font-weight:700;background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.3);color:light-dark(#B45309,#fbbf24);text-decoration:none">Best Win Rate →</a>
   </div>
 </div>
 
@@ -126,42 +126,42 @@
 <div style="background:linear-gradient(135deg,rgba(16,185,129,.08),rgba(59,130,246,.08));border:1px solid rgba(16,185,129,.2);border-radius:14px;padding:18px 22px;margin-bottom:24px;position:relative;overflow:hidden">
   <div style="position:absolute;right:-10px;top:-10px;width:140px;height:140px;background:radial-gradient(circle,rgba(16,185,129,.1),transparent 70%);pointer-events:none"></div>
   <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
-    <span style="font-size:11px;font-weight:800;background:rgba(16,185,129,.15);color:#34d399;border:1px solid rgba(16,185,129,.3);border-radius:6px;padding:2px 8px;letter-spacing:.4px">RESEARCH INSIGHT</span>
-    <span style="font-size:10px;color:#4b5563">180-Day Backtest · Updated Jun 2026</span>
+    <span style="font-size:11px;font-weight:800;background:rgba(16,185,129,.15);color:light-dark(#047857,#34d399);border:1px solid rgba(16,185,129,.3);border-radius:6px;padding:2px 8px;letter-spacing:.4px">RESEARCH INSIGHT</span>
+    <span style="font-size:10px;color:var(--muted,#4b5563)">180-Day Backtest · Updated Jun 2026</span>
   </div>
-  <div style="font-size:15px;font-weight:800;color:#e2e8f0;margin-bottom:6px">BankNifty CE Buying Outperforms All Indices</div>
-  <div style="font-size:11px;color:#6b7280;margin-bottom:14px;line-height:1.6">After backtesting NIFTY, SENSEX and BANKNIFTY over 180 trading days, BankNifty emerges as the clear winner for option buyers — especially on the CE (call) side. SENSEX loses money in the same period.</div>
+  <div style="font-size:15px;font-weight:800;color:var(--text,#e2e8f0);margin-bottom:6px">BankNifty CE Buying Outperforms All Indices</div>
+  <div style="font-size:11px;color:var(--muted,#6b7280);margin-bottom:14px;line-height:1.6">After backtesting NIFTY, SENSEX and BANKNIFTY over 180 trading days, BankNifty emerges as the clear winner for option buyers — especially on the CE (call) side. SENSEX loses money in the same period.</div>
   <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px">
-    <div style="background:rgba(0,0,0,.3);border-radius:8px;padding:10px 12px;border:1px solid rgba(16,185,129,.15)">
-      <div style="font-size:9px;color:#4b5563;text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px">BankNifty CE+VIX&lt;14</div>
-      <div style="font-size:20px;font-weight:900;font-family:monospace;color:#34d399">59.8%</div>
-      <div style="font-size:9px;color:#6b7280">Win Rate · 82 trades</div>
+    <div style="background:color-mix(in srgb,var(--shade-base,#000) 30%,transparent);border-radius:8px;padding:10px 12px;border:1px solid rgba(16,185,129,.15)">
+      <div style="font-size:9px;color:var(--muted,#4b5563);text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px">BankNifty CE+VIX&lt;14</div>
+      <div style="font-size:20px;font-weight:900;font-family:monospace;color:light-dark(#047857,#34d399)">59.8%</div>
+      <div style="font-size:9px;color:var(--muted,#6b7280)">Win Rate · 82 trades</div>
     </div>
-    <div style="background:rgba(0,0,0,.3);border-radius:8px;padding:10px 12px;border:1px solid rgba(59,130,246,.15)">
-      <div style="font-size:9px;color:#4b5563;text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px">BankNifty Standard</div>
-      <div style="font-size:20px;font-weight:900;font-family:monospace;color:#60a5fa">55.2%</div>
-      <div style="font-size:9px;color:#6b7280">Win Rate · 143 trades</div>
+    <div style="background:color-mix(in srgb,var(--shade-base,#000) 30%,transparent);border-radius:8px;padding:10px 12px;border:1px solid rgba(59,130,246,.15)">
+      <div style="font-size:9px;color:var(--muted,#4b5563);text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px">BankNifty Standard</div>
+      <div style="font-size:20px;font-weight:900;font-family:monospace;color:light-dark(#1D4ED8,#60a5fa)">55.2%</div>
+      <div style="font-size:9px;color:var(--muted,#6b7280)">Win Rate · 143 trades</div>
     </div>
-    <div style="background:rgba(0,0,0,.3);border-radius:8px;padding:10px 12px;border:1px solid rgba(245,158,11,.1)">
-      <div style="font-size:9px;color:#4b5563;text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px">NIFTY 50</div>
-      <div style="font-size:20px;font-weight:900;font-family:monospace;color:#fbbf24">51.1%</div>
-      <div style="font-size:9px;color:#6b7280">Win Rate · 141 trades</div>
+    <div style="background:color-mix(in srgb,var(--shade-base,#000) 30%,transparent);border-radius:8px;padding:10px 12px;border:1px solid rgba(245,158,11,.1)">
+      <div style="font-size:9px;color:var(--muted,#4b5563);text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px">NIFTY 50</div>
+      <div style="font-size:20px;font-weight:900;font-family:monospace;color:light-dark(#B45309,#fbbf24)">51.1%</div>
+      <div style="font-size:9px;color:var(--muted,#6b7280)">Win Rate · 141 trades</div>
     </div>
-    <div style="background:rgba(0,0,0,.3);border-radius:8px;padding:10px 12px;border:1px solid rgba(239,68,68,.1)">
-      <div style="font-size:9px;color:#4b5563;text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px">SENSEX</div>
-      <div style="font-size:20px;font-weight:900;font-family:monospace;color:#f87171">46.3%</div>
-      <div style="font-size:9px;color:#6b7280">Win Rate · 136 trades</div>
+    <div style="background:color-mix(in srgb,var(--shade-base,#000) 30%,transparent);border-radius:8px;padding:10px 12px;border:1px solid rgba(239,68,68,.1)">
+      <div style="font-size:9px;color:var(--muted,#4b5563);text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px">SENSEX</div>
+      <div style="font-size:20px;font-weight:900;font-family:monospace;color:light-dark(#B91C1C,#f87171)">46.3%</div>
+      <div style="font-size:9px;color:var(--muted,#6b7280)">Win Rate · 136 trades</div>
     </div>
   </div>
   <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-    <div style="font-size:11px;color:#6b7280">Key finding: <strong style="color:#34d399">CE trades win 4× more than PE on BankNifty</strong> · VIX &lt; 14 is the golden window (60% WR vs 43% when VIX &gt; 18)</div>
+    <div style="font-size:11px;color:var(--muted,#6b7280)">Key finding: <strong style="color:light-dark(#047857,#34d399)">CE trades win 4× more than PE on BankNifty</strong> · VIX &lt; 14 is the golden window (60% WR vs 43% when VIX &gt; 18)</div>
     <a href="{% url 'autotrade:prebuilt_detail' 'banknifty-elite-ce-buyer' %}" style="flex-shrink:0;padding:6px 14px;border-radius:7px;font-size:11px;font-weight:700;background:linear-gradient(135deg,#059669,#047857);color:#fff;text-decoration:none;white-space:nowrap">View Best Algo</a>
   </div>
 </div>
 
 <!-- ── Featured Algos ── -->
 <div class="sec-hd" style="margin-bottom:12px">
-  <div class="sec-title">⭐ Featured Algos <span style="font-size:10px;color:#4b5563;font-weight:400">Highlighted</span></div>
+  <div class="sec-title">⭐ Featured Algos <span style="font-size:10px;color:var(--muted,#4b5563);font-weight:400">Highlighted</span></div>
 </div>
 <div class="feat-grid">
   {% if highest_wr and highest_wr.win_rate %}
@@ -220,7 +220,7 @@
     {% for a in recommended_individual %}
     {% include "autotrade/_algo_rec_card.html" with algo=a %}
     {% empty %}
-    <div style="color:#4b5563;font-size:12px;padding:20px 0">No individual algos marked as recommended yet.</div>
+    <div style="color:var(--muted,#4b5563);font-size:12px;padding:20px 0">No individual algos marked as recommended yet.</div>
     {% endfor %}
   </div>
 </div>
@@ -229,7 +229,7 @@
     {% for a in recommended_bundled %}
     {% include "autotrade/_algo_rec_card.html" with algo=a %}
     {% empty %}
-    <div style="color:#4b5563;font-size:12px;padding:20px 0">No bundled algos marked as recommended yet.</div>
+    <div style="color:var(--muted,#4b5563);font-size:12px;padding:20px 0">No bundled algos marked as recommended yet.</div>
     {% endfor %}
   </div>
 </div>
@@ -238,7 +238,7 @@
     {% for a in recommended_algofolio %}
     {% include "autotrade/_algo_rec_card.html" with algo=a %}
     {% empty %}
-    <div style="color:#4b5563;font-size:12px;padding:20px 0">No algofolio items yet.</div>
+    <div style="color:var(--muted,#4b5563);font-size:12px;padding:20px 0">No algofolio items yet.</div>
     {% endfor %}
   </div>
 </div>

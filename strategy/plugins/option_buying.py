@@ -43,6 +43,9 @@ class OptionBuyingStrategy(BaseStrategy):
                 or _mse.get("conf_pct"),
                 "quality_grade": _mse.get("quality_grade", "D"),
                 "strike": _mse.get("strike"),
+                "expiry": _mse.get("expiry"),
+                "instrument_key": _mse.get("instrument_key"),
+                "exchange_segment": _mse.get("exchange_segment"),
                 "entry_lo": _mse.get("entry_lo"),
                 "entry_hi": _mse.get("entry_hi"),
                 "stop_loss": _mse.get("stop_loss"),
@@ -68,6 +71,9 @@ class OptionBuyingStrategy(BaseStrategy):
                     "quality_grade": unified.get("quality_grade", "D"),
                     "strike": (blob.get("signal") or {}).get("strike")
                     or blob.get("atm"),
+                    "expiry": unified.get("expiry") or blob.get("expiry"),
+                    "instrument_key": unified.get("instrument_key"),
+                    "exchange_segment": unified.get("exchange_segment"),
                     "entry_lo": zone[0] if len(zone) > 0 else 0,
                     "entry_hi": zone[1] if len(zone) > 1 else (zone[0] if zone else 0),
                     "stop_loss": unified.get("stop_loss"),
@@ -105,7 +111,14 @@ class OptionBuyingStrategy(BaseStrategy):
             targets=targets,
             confidence=confidence,
             rationale=f"Master engine: {direction} grade={grade} conf={confidence}",
-            meta={"grade": grade, "entry_lo": entry_lo, "entry_hi": entry_hi},
+            meta={
+                "grade": grade,
+                "entry_lo": entry_lo,
+                "entry_hi": entry_hi,
+                "expiry": signal.get("expiry"),
+                "instrument_key": signal.get("instrument_key"),
+                "exchange_segment": signal.get("exchange_segment", ""),
+            },
         )
 
     def validate_entry(self, signal: SignalResult, market_data: dict) -> bool:

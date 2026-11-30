@@ -13,6 +13,27 @@ class AccountsConfig(AppConfig):
 
         post_migrate.connect(_seed_events_after_migrate, sender=self)
 
+        # Entitlement list (who has an active plan) is cached for 60 s; refresh it the
+        # moment a subscription or a staff flag changes so a new subscriber is
+        # unlocked immediately and a cancelled one is locked at once.
+        from django.db.models.signals import post_delete, post_save
+
+        def _drop_entitlement_cache(sender, **kwargs):
+            try:
+                from accounts.telegram_access import drop_entitlement_cache
+
+                drop_entitlement_cache()
+            except Exception:
+                pass
+
+        from django.contrib.auth.models import User as _User
+
+        from accounts.models import Subscription as _Sub
+
+        for _model in (_Sub, _User):
+            post_save.connect(_drop_entitlement_cache, sender=_model, dispatch_uid=f"drop_entitlement_{_model.__name__}_save")
+            post_delete.connect(_drop_entitlement_cache, sender=_model, dispatch_uid=f"drop_entitlement_{_model.__name__}_del")
+
         # Single-session enforcement
         from django.contrib.auth.signals import user_logged_in
 

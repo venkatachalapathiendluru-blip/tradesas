@@ -15,6 +15,7 @@ import pytest
 
 from marketdata import master_signal_engine as _mse
 from tests.ai_shadow_helpers import (
+    pinned_datetime_module as _pinned_datetime_module,
     ai_vote,
     build_deterministic_field,
     confidence_label,
@@ -79,11 +80,19 @@ def _engine_call(cs, ai_fn=None, gemini_fn=None):
         "_build_gex_signal", "_build_trap_detection_signal",
         "_build_tre_signal", "_build_intraday_velocity_signal",
     ]
+    # Snapshot everything stubbed below so it is restored after the call;
+    # leaving module attributes replaced leaks into later test modules.
+    _saved = {name: getattr(_mse, name) for name in stub_names + ["_is_market_hours"]}
     for name in stub_names:
         setattr(_mse, name, lambda *a, **k: None)
     _mse._is_market_hours = lambda: True
     _mse._AI_CACHE.clear()
     _mse._GEMINI_CACHE.clear()
+
+    # The engine applies a Wednesday confidence penalty from the wall clock;
+    # these expectations are for a non-Wednesday session, so pin its clock.
+    _saved["dt"] = _mse.dt
+    _mse.dt = _pinned_datetime_module()
 
     # ALWAYS stub providers — never touch a real API key/endpoint in tests.
     _mse._build_ai_signal = ai_fn if ai_fn else (lambda *a, **k: None)
@@ -101,6 +110,8 @@ def _engine_call(cs, ai_fn=None, gemini_fn=None):
     finally:
         _mse._build_ai_signal = _original_ai_signal
         _mse._build_gemini_signal = _original_gemini_signal
+        for name, fn in _saved.items():
+            setattr(_mse, name, fn)
 
 
 def _decision_from_engine(eng, cs, dte=None):

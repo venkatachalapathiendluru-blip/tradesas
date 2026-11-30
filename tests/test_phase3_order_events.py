@@ -89,6 +89,8 @@ def test_missing_tick_never_marks_position_at_entry():
 
 @pytest.mark.parametrize("found", [None, {"order_id": "mock-order"}])
 def test_unknown_reconciliation_does_not_submit_or_assume_fill(found):
+    from django.utils import timezone
+
     from autotrade.services.order_reconciliation import reconcile_unknown_submissions
 
     t = trade()
@@ -98,9 +100,14 @@ def test_unknown_reconciliation_does_not_submit_or_assume_fill(found):
     # Use a plain object so this test never needs production users or accounts.
     row = SimpleNamespace(**{name: getattr(t, name) for name in (
         "execution_state", "buy_order_id", "instrument_token", "quantity", "status", "notes",
-    )}, id=1, user=SimpleNamespace(autotrade_profile=object()), save=Mock())
+    )}, id=1, pk=1, user_id=1, created_at=timezone.now(),
+        user=SimpleNamespace(autotrade_profile=object()), save=Mock())
+    # Today's documented order book (/order/retrieve-all): this trade's
+    # tagged BUY, still working with nothing filled.
+    book = [dict(found, tag="TAB1", instrument_token="NSE_FO|fixture", transaction_type="BUY",
+                 status="open", filled_quantity=0, quantity=65)] if found else []
     with patch.object(AutoTrade.objects, "filter") as query, \
-         patch("autotrade.services.order_reconciliation.search_recent_buy", return_value=found), \
+         patch("autotrade.services.order_reconciliation._broker_books", return_value=(True, book, True, [])), \
          patch("autotrade.services.upstox_orders.UpstoxOrderService.place_market_buy") as submit:
         query.return_value.select_related.return_value = [row]
         assert reconcile_unknown_submissions() == int(found is not None)

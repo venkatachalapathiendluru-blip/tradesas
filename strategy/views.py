@@ -471,31 +471,19 @@ def tradingview_webhook(request, token):
     sl = float(payload.get("sl", 0))
     target = float(payload.get("target", 0))
 
-    # Paper trade execution
-    try:
-        from autotrade.models import FuturesPosition
+    # Event protection (shared gate; fails closed)
+    from autotrade.services.buyer_protection import event_entry_gate
 
-        meta = {"NIFTY_FUT": 65, "BANKNIFTY_FUT": 15, "SENSEX_FUT": 10}
-        lot_size = meta.get(instrument, 65)
-        FuturesPosition.objects.create(
-            user=wh.user,
-            strategy_name=wh.name,
-            instrument=instrument,
-            direction="LONG" if action == "BUY" else "SHORT",
-            lots=lots,
-            lot_size=lot_size,
-            quantity=lots * lot_size,
-            entry_price=price or 0,
-            sl_price=sl or 0,
-            target_price=target or 0,
-            paper_trade=True,
-            notes=f"TradingView webhook: {payload}",
-        )
-    except Exception as e:
-        logger.error(f"Webhook trade error: {e}")
+    _ev_ok, _ev_reason = event_entry_gate()
+    if not _ev_ok:
+        return JsonResponse({"error": _ev_reason}, status=409)
 
+    # The webhook only ever opened FUTURES paper positions; futures trading
+    # was removed (20 Oct 2026). Accept and log, but place nothing.
     return JsonResponse(
-        {"status": "queued", "action": action, "instrument": instrument}
+        {"status": "ignored", "action": action, "instrument": instrument,
+         "reason": "futures trading removed — this platform executes option-buyer signals only"},
+        status=410,
     )
 
 
@@ -550,11 +538,40 @@ def portfolio_dashboard(request):
 def kill_switch(request):
     from autotrade.rms import run_emergency_stop
 
-    result = run_emergency_stop(request.user)
-    messages.error(
-        request,
-        f"KILL SWITCH ACTIVATED — {result['options_closed']} option trades + {result['futures_closed']} futures positions closed. AutoTrade disabled.",
+    try:
+        result = run_emergency_stop(request.user)
+    except Exception as exc:  # noqa: BLE001 - the operator must see a failure, never a 500
+        from autotrade.services.safety_alerts import safety_alert
+
+        safety_alert(f"kill_crash:{request.user.pk}",
+                     f"Kill switch for user {request.user.pk} FAILED to run: {str(exc)[:200]}", user=request.user)
+        messages.error(request, "KILL SWITCH FAILED to run — new entries may NOT be disabled. Set the kill "
+                                "switch in AutoTrade settings and check your broker positions now. "
+                                f"Error: {str(exc)[:200]}")
+        return redirect("strategy:portfolio")
+    if not result["entries_disabled"]:
+        messages.error(request, "KILL SWITCH WARNING — the entry block could not be confirmed in the database "
+                                "(a fallback block was attempted). Check AutoTrade settings now.")
+    if result.get("in_progress"):
+        messages.warning(request, "A kill-switch run was already in progress; this request only re-applied "
+                                  "the entry block.")
+    _msg = (
+        f"KILL SWITCH ACTIVATED — new entries {'disabled' if result['entries_disabled'] else 'NOT CONFIRMED disabled'}. "
+        f"Paper trades closed: {result['options_closed']}. "
+        f"Broker BUY orders cancelled: {result['broker_orders_cancelled']}/{result['broker_orders_attempted']}"
+        f"{'' if result['broker_cancel_verified'] else ' (NOT verified)'}."
     )
+    if result["live_left_open"]:
+        _msg += (
+            f" LIVE positions NOT sold (still open under their stops): trades {result['live_left_open']} "
+            "— exit them yourself if needed."
+        )
+    if result.get("live_unprotected"):
+        _msg += (f" WITHOUT a broker-confirmed stop: trades {result['live_unprotected']} — protect or exit "
+                 "them in the Upstox app now.")
+    if result["errors"]:
+        _msg += " Problems: " + "; ".join(result["errors"])[:300]
+    messages.error(request, _msg)
     return redirect("strategy:portfolio")
 
 

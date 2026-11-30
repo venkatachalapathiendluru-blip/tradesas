@@ -23,6 +23,7 @@ logger = logging.getLogger(__name__)
 
 CACHE_TTL = 90  # seconds
 UPSTOX_BASE = "https://api.upstox.com/v2"
+UPSTOX_BASE_V3 = "https://api.upstox.com/v3"
 
 
 def get_candles_5m(
@@ -49,14 +50,17 @@ def get_candles_5m(
     if not instrument_key:
         return []
 
+    # The cache holds the FULL day; each caller trims. Caching the trimmed list
+    # (the key has no n_bars) gave the bot runner the scalp scanner's last 25
+    # bars: VWAP over ~2 h and no 09:15–09:30 bars for ORB (16 Oct 2026).
     cache_key = f"candles_5m_svc:{instrument_key}"
     cached = cache.get(cache_key)
     if cached is not None:
-        return cached
+        return cached[-n_bars:]
 
     candles = _fetch_from_upstox(instrument_key, interval="5minute")
     if candles:
-        cache.set(cache_key, candles[-n_bars:], CACHE_TTL)
+        cache.set(cache_key, candles, CACHE_TTL)
         return candles[-n_bars:]
 
     return []
@@ -70,11 +74,11 @@ def get_candles_1m(instrument_key: str, n_bars: int = 390) -> list:
     cache_key = f"candles_1m_svc:{instrument_key}"
     cached = cache.get(cache_key)
     if cached is not None:
-        return cached
+        return cached[-n_bars:]
 
     candles = _fetch_from_upstox(instrument_key, interval="1minute")
     if candles:
-        cache.set(cache_key, candles[-n_bars:], 60)
+        cache.set(cache_key, candles, 60)
         return candles[-n_bars:]
 
     return []
@@ -88,12 +92,11 @@ def get_candles_15m(instrument_key: str, n_bars: int = 26) -> list:
     cache_key = f"candles_15m_svc:{instrument_key}"
     cached = cache.get(cache_key)
     if cached is not None:
-        return cached
+        return cached[-n_bars:]
 
-    candles = _fetch_from_upstox(instrument_key, interval="30minute")
+    candles = _fetch_from_upstox(instrument_key, interval="15minute")
     if candles:
-        # aggregate pairs into 15m if needed — use 30m as best available intraday
-        cache.set(cache_key, candles[-n_bars:], 120)
+        cache.set(cache_key, candles, 120)
         return candles[-n_bars:]
 
     return []
@@ -116,7 +119,16 @@ def _fetch_from_upstox(instrument_key: str, interval: str = "5minute") -> list:
             logger.debug("[CANDLE SVC] No Upstox token — skipping %s", instrument_key)
             return []
 
-        url = f"{UPSTOX_BASE}/historical-candle/intraday/{quote(instrument_key, safe='')}/{interval}"
+        # v2 intraday accepts only 1minute / 30minute — "5minute" and
+        # "15minute" got HTTP 400 ("Interval accepts one of (1minute,30minute)")
+        # so get_candles_5m always returned [] and bots fell back to
+        # volume-less index-spot candles (16 Oct 2026). v3 serves N-minute bars.
+        _v3 = {"5minute": "minutes/5", "15minute": "minutes/15"}
+        if interval in _v3:
+            url = (f"{UPSTOX_BASE_V3}/historical-candle/intraday/"
+                   f"{quote(instrument_key, safe='')}/{_v3[interval]}")
+        else:
+            url = f"{UPSTOX_BASE}/historical-candle/intraday/{quote(instrument_key, safe='')}/{interval}"
         resp = requests.get(
             url,
             headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
@@ -160,19 +172,22 @@ def get_instrument_key_for_futures(instrument: str) -> Optional[str]:
     """
     Look up the Upstox instrument_key for a futures contract.
 
-    Delegates to futures_orders.get_futures_instrument_key — the order-
-    placement lookup, which correctly filters instrument_type="FUT". This
-    function used to query UpstoxInstrumentCache without that filter, so
-    once FUT rows existed alongside CE/PE rows for the same index name it
-    could non-deterministically return an option's instrument key instead
-    of the futures contract's.
+    Filters instrument_type="FUT": without it, once FUT rows existed beside
+    CE/PE rows for the same index name, the lookup could return an option's
+    key. Index futures supply volume for the option signals; futures
+    TRADING was removed (20 Oct 2026) — this is a data lookup only.
 
     instrument: e.g. "NIFTY_FUT", "RELIANCE_FUT", "GOLD_MCX"
     """
     try:
-        from autotrade.services.futures_orders import get_futures_instrument_key
+        from datetime import date
 
-        return get_futures_instrument_key(instrument)
+        from autotrade.models import UpstoxInstrumentCache
+
+        rec = (UpstoxInstrumentCache.objects
+               .filter(name=instrument.replace("_FUT", ""), instrument_type="FUT", expiry__gte=date.today())
+               .order_by("expiry").first())
+        return rec.instrument_key if rec else None
     except Exception as exc:
         logger.debug("[CANDLE SVC] instrument_key lookup failed for %s: %s", instrument, exc)
         return None

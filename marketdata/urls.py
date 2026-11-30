@@ -1,6 +1,9 @@
 from django.urls import path
 from django.views.generic import RedirectView
 from . import views
+from . import ai_studio_views
+from .news_analysis.api import news_analysis_v2_api
+from .news_ai.api import news_ai_api
 from django.conf import settings
 
 urlpatterns = [
@@ -14,15 +17,29 @@ urlpatterns = [
     path("sensex/", RedirectView.as_view(url="/marketdata/war-room/", permanent=True), name="sensex_list"),
     # Historical OHLCV data listing with filters (NIFTY/SENSEX/BANKNIFTY)
     path("history/", views.history_view, name="history_view"),
-    path("accordion/<int:rec_id>/<str:interval>/",
-        RedirectView.as_view(url="/marketdata/war-room/", permanent=True), name="accordion_view"),
+    # Session-row 1H/30M drill-down on the History page. Was pointed at a
+    # permanent War Room redirect in 5ad8ba5, so the row injected the whole
+    # War Room page instead of the bars (2026-10-09).
+    path("accordion/<int:rec_id>/<str:interval>/", views.accordion_view, name="accordion_view"),
     # Summary popup (multi-language)
     path("summary_api", views.summary_api, name="summary_api"),
     path("news/", views.news_page, name="news_page"),
+    path("news/board/", views.news_board_ajax, name="news_board_ajax"),
+    path("news/bullets/", views.news_bullets, name="news_bullets"),
+    path("news/predict/api/", views.news_predict_api, name="news_predict_api"),
+    path("news/position/api/", views.news_position_api, name="news_position_api"),
+    path("news/track-record/", views.news_track_record, name="news_track_record"),
     path("news/sector-sentiment/", views.sector_sentiment_view, name="sector_sentiment"),
     path("sector-screener/", views.sector_screener_view, name="sector_screener"),
     path("news/update/", views.update_news, name="update_news"),
+    path("news/ai/analyze-news/", ai_studio_views.ai_analyze_news, name="ai_analyze_news"),
+    path("news/ai/sentiment-stats/", ai_studio_views.news_sentiment_stats, name="news_sentiment_stats"),
+    path("news/ai/latest-alert/", ai_studio_views.latest_news_alert, name="latest_news_alert"),
     path("api/news/", views.news_api, name="news_api"),
+    path("api/news-counts/", views.news_counts_api, name="news_counts_api"),
+    path("api/news/v2/", news_analysis_v2_api, name="news_analysis_v2_api"),
+    # News AI Intelligence — read-only, informational summaries (never a signal)
+    path("api/news-ai/", news_ai_api, name="news_ai_api"),
     path("set_language/", views.set_language, name="set_language"),
     # Index Pulse (live multi-index monitor)
     path("index-pulse/", views.market_monitor, name="market_monitor"),
@@ -44,6 +61,8 @@ urlpatterns = [
     # 📊 HISTORICAL DATA API (React page)
     # =============================
     path("api/historical/", views.historical_data_api, name="historical_data_api"),
+    path("api/opening-candles/", views.opening_candles_api, name="opening_candles_api"),
+    path("api/opening-width/", views.opening_width_api, name="opening_width_api"),
     path("api/intraday/", views.intraday_candle_api, name="intraday_candle_api"),
     # =============================
     # 📊 PATTERN DETECTION APIS
@@ -72,6 +91,7 @@ urlpatterns = [
     path("trade-terminal/", views.unified_daily_setup, name="terminal"),
     path("api/live-setup/", views.live_setup_api, name="live_setup_api"),
     path("api/signal-state/", views.signal_state_api, name="signal_state_api"),
+    path("api/price-action-shadow/", views.price_action_shadow_api, name="price_action_shadow_api"),
     path("api/realtime/", views.realtime_api, name="realtime_api"),
     path("fetch-daily-data/", views.fetch_daily_data_api, name="fetch_daily_data_api"),
     path(
@@ -113,6 +133,8 @@ urlpatterns = [
     # ── Swing Brief (overnight hold plan) ──────────────────────────
     path("swing-brief/", views.night_plan_view, name="night_plan"),
     path("api/night-plan/", views.night_plan_api, name="night_plan_api"),
+    path("api/overnight-monitor/", views.overnight_monitor_api, name="overnight_monitor_api"),
+    path("api/feed-health/", views.feed_health_api, name="feed_health_api"),
     # ── Strategy Lab (backtest engine) ──────────────────────────────
     path("strategy-lab/", views.backtest_view, name="backtest"),
     path("api/backtest/run/", views.backtest_run_api, name="backtest_run_api"),
@@ -145,7 +167,7 @@ urlpatterns = [
     path("api/screener/", views.screener_data_api, name="screener_data_api"),
 
     # ── Legacy URL redirects (permanent — keeps old bookmarks working) ──────
-    path("daily-setup/",    RedirectView.as_view(url="/marketdata/war-room/",       permanent=True)),
+    path("daily-setup/",    RedirectView.as_view(url="/marketdata/war-room/",       permanent=True, query_string=True)),
     path("daily-setup/<path:rest>", RedirectView.as_view(url="/marketdata/war-room/", permanent=True)),
     path("terminal/",       RedirectView.as_view(url="/marketdata/trade-terminal/", permanent=True)),
     path("night-plan/",     RedirectView.as_view(url="/marketdata/swing-brief/",    permanent=True)),
@@ -225,6 +247,7 @@ from . import ai_chat_views
 urlpatterns += [
     path("ai-chat/", ai_chat_views.ai_chat_page, name="ai_chat"),
     path("ai-chat/api/", ai_chat_views.ai_chat_api, name="ai_chat_api"),
+    path("ai-chat/context/", ai_chat_views.ai_chat_context, name="ai_chat_context"),
 ]
 
 # ── 0DTE War Room ─────────────────────────────────────────────────────────────
@@ -233,4 +256,22 @@ from . import zero_dte_views
 urlpatterns += [
     path("0dte/", zero_dte_views.zero_dte_page, name="zero_dte"),
     path("0dte/api/", zero_dte_views.zero_dte_api, name="zero_dte_api"),
+]
+
+# ── Live AI Shadow (advisory-only; views self-gate on the flag) ───────────────
+from . import live_shadow_views
+
+urlpatterns += [
+    path("live-ai/panel/", live_shadow_views.live_ai_panel, name="live_ai_panel"),
+    path("live-ai/panel/<str:index>/", live_shadow_views.live_ai_panel, name="live_ai_panel_index"),
+    path("live-ai/api/", live_shadow_views.live_ai_api, name="live_ai_api"),
+    path("live-ai/trigger/", live_shadow_views.live_ai_trigger, name="live_ai_trigger"),
+]
+
+# ── CE–PE Meeting Point (research / display only) ────────────────────────────
+from . import meet_point_views  # noqa: E402
+
+urlpatterns += [
+    path("meet-point/", meet_point_views.meet_point_page, name="meet_point"),
+    path("api/meet-point/", meet_point_views.meet_point_api, name="meet_point_api"),
 ]

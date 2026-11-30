@@ -45,17 +45,15 @@ _EXIT_NARRATIVE = {
 
 
 def _strategy_label(signal_ref: str) -> str:
-    ref = (signal_ref or "").upper()
-    for key, label in (
-        ("SCALP", "Quick Scalp"), ("VOLPROFILE", "Volume Profile"),
-        ("SMARTMONEY", "Smart Money"), ("NIGHTPLAN", "Night Plan"),
-        ("HARMONICS", "Harmonics"), ("TRADESIGNAL", "Trend Signal"),
-        ("0DTE", "0DTE War Room"), ("TERMINAL", "Trade Terminal"),
-        ("WAR_ROOM_AUTO", "Auto Paper"),
-    ):
-        if key in ref:
-            return label
-    return "Manual"
+    """Delegate to the single ref parser in signal_tracking.
+
+    This used to be a second substring-matching table that drifted from the one
+    in views (it knew about 0DTE/TERMINAL, the views copy did not), so a trade
+    was labelled one way in the journal and another way in the P&L book.
+    """
+    from autotrade.signal_tracking import engine_label_from_ref
+
+    return engine_label_from_ref(signal_ref)
 
 
 def journal_trade_close(trade) -> bool:

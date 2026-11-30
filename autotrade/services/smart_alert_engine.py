@@ -9,7 +9,11 @@ Condition types and their data source:
     PCR_ABOVE/BELOW         → data_cache PCR
     VIX_ABOVE/BELOW         → data_cache VIX
     SCAN_SIGNAL             → latest ScanResult for instrument
-    SIGNAL_DIRECTION        → latest TradeSignal for index
+    SIGNAL_DIRECTION        → latest eligible (non-WAIT) TradeSignal for index,
+                              any strategy_source. The firing signal's source is
+                              always reported in the message and in every
+                              delivery payload, so a recipient can tell a News
+                              signal from a technical one.
 
 Delivery:
     notify_telegram → telegram_service.send_alert_message()
@@ -117,7 +121,14 @@ def _read_live_value(alert) -> Optional[float]:
             # Return 1.0 for CE, -1.0 for PE so we can do threshold comparison in _evaluate
             if alert.direction_filter and latest.direction != alert.direction_filter:
                 return None
-            return 1.0  # signal exists and matches direction filter (if set)
+            # Provenance for the message and delivery payloads. SIGNAL_DIRECTION is
+            # all-source by contract, so the recipient must be told *which* engine
+            # fired. Read straight off the row we already fetched — no extra query.
+            # Transient instance state, deliberately not persisted (no migration).
+            alert._signal_source = latest.strategy_source
+            alert._signal_id = latest.pk
+            alert._signal_confidence = latest.confidence
+            return 1.0
 
     except Exception as exc:
         logger.debug("[SMART ALERT] _read_live_value failed for alert %d: %s", alert.id, exc)
@@ -166,8 +177,13 @@ def _evaluate(alert, value: float) -> tuple[bool, str]:
         return value >= thresh, f"🔍 Scanner signal on {instrument} (score {value:.0f})"
 
     if ctype == "SIGNAL_DIRECTION":
+        from autotrade.signal_tracking import source_label
         direction_label = alert.direction_filter or "CE/PE"
-        return True, f"📡 Signal engine fired {direction_label} on {instrument}"
+        # Existing wording preserved; source appended in brackets.
+        return True, (
+            f"📡 Signal engine fired {direction_label} on {instrument} "
+            f"({source_label(getattr(alert, '_signal_source', None))})"
+        )
 
     return False, ""
 
@@ -186,6 +202,12 @@ def _fire_alert(alert, value: float, message: str):
 
     logger.info("[SMART ALERT] Firing alert %d '%s': %s", alert.id, alert.name, message)
 
+    # Provenance of the signal that satisfied SIGNAL_DIRECTION. Set by
+    # _read_live_value; absent for every other condition type.
+    _src = getattr(alert, "_signal_source", None)
+    _sig_id = getattr(alert, "_signal_id", None)
+    _conf = getattr(alert, "_signal_confidence", None)
+
     # Telegram
     if alert.notify_telegram:
         try:
@@ -193,7 +215,8 @@ def _fire_alert(alert, value: float, message: str):
             full_msg = (
                 f"🔔 *StrykeX Alert: {alert.name}*\n"
                 f"{message}\n"
-                f"_Alert ID #{alert.id}_"
+                + (f"_Source: {_src}_\n" if _src else "")
+                + f"_Alert ID #{alert.id}_"
             )
             send_message_to_user(alert.user, full_msg)
         except Exception as exc:
@@ -203,9 +226,10 @@ def _fire_alert(alert, value: float, message: str):
     if alert.notify_email:
         try:
             from django.core.mail import send_mail
+            body = message if not _src else f"{message}\n\nSource: {_src}"
             send_mail(
                 subject=f"[StrykeX Alert] {alert.name}",
-                message=message,
+                message=body,
                 from_email="alerts@strykex.ai",
                 recipient_list=[alert.user.email],
                 fail_silently=True,
@@ -227,6 +251,12 @@ def _fire_alert(alert, value: float, message: str):
                 "value": value,
                 "message": message,
             }
+            if _src:
+                payload["strategy_source"] = _src
+                if _sig_id is not None:
+                    payload["signal_id"] = _sig_id
+                if _conf:
+                    payload["confidence"] = _conf
             for wh in OutboundWebhook.objects.filter(user=alert.user, is_active=True):
                 try:
                     import requests as _req

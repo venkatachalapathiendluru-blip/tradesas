@@ -12,7 +12,7 @@ from datetime import datetime
 from typing import Optional, List, Dict, Any
 import json
 
-from mbie.schemas import MarketState, FieldMeta
+from mbie.schemas import MarketState, FieldMeta, _serialize
 
 
 @dataclass(frozen=True)
@@ -55,8 +55,8 @@ class StateDelta:
         result = {
             "domain": self.domain,
             "field": self.field,
-            "previous": self.previous,
-            "current": self.current,
+            "previous": _serialize(self.previous),
+            "current": _serialize(self.current),
             "change_type": self.change_type
         }
         if self.delta is not None:
@@ -130,7 +130,7 @@ class TemporalEvent:
             "event_type": self.event_type,
             "timestamp": self.timestamp,
             "index": self.index,
-            "details": self.details
+            "details": _serialize(self.details)
         }
 
 

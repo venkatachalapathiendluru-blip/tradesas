@@ -1,473 +1,413 @@
 {% extends "marketdata/base_trading.html" %}
 {% load static %}
 {% block title %}Broker Setup — TradeAssist{% endblock %}
-
-{% block extra_head %}
-<script src="https://cdn.tailwindcss.com"></script>
-<script>
-  /* Tailwind utilities only — preflight OFF so the app design system is untouched */
-  tailwind.config = { corePlugins: { preflight: false } };
-</script>
-<style>
-  @keyframes brk-pulse { 0%,100%{opacity:1} 50%{opacity:.35} }
-  .brk-dot-live { animation: brk-pulse 1.6s infinite; }
-  .brk-gradient-text { background:linear-gradient(90deg,#60A5FA,#A78BFA,#34D399); -webkit-background-clip:text; background-clip:text; color:transparent; }
-  .brk-card { transition:transform .2s ease,box-shadow .2s ease,border-color .2s ease; }
-  .brk-card:hover { transform:translateY(-3px); }
-</style>
-{% endblock %}
-
 {% block content %}
+<style>
+/* Broker Setup — one broker account per user, top-to-bottom setup flow.
+   Colours come from the theme tokens so light and dark both read correctly. */
+.bs{--bs-up:var(--green,#16A34A);--bs-dn:var(--red,#DC2626);--bs-warn:var(--amber,#B45309);--bs-acc:var(--blue,#2563EB);--bs-line:var(--border,rgba(127,127,127,.18));max-width:1080px;display:flex;flex-direction:column;gap:18px}
+.bs h1{font-size:22px;font-weight:800;letter-spacing:-.4px;color:var(--text-primary);margin:0}
+.bs-sub{font-size:13px;color:var(--text-muted);margin-top:4px;max-width:64ch}
+.bs-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.bs-chips{display:flex;gap:8px;flex-wrap:wrap}
+.bs-chip{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:600;color:var(--text-secondary);padding:7px 11px;border:1px solid var(--bs-line);border-radius:9px;background:var(--bg-card)}
+.bs-chip b{color:var(--text-primary)}
+.bs-dot{width:8px;height:8px;border-radius:50%;background:var(--text-muted)}
+.bs-dot.up{background:var(--bs-up)} .bs-dot.dn{background:var(--bs-dn)} .bs-dot.warn{background:var(--bs-warn)}
+.bs-msg{display:flex;gap:10px;align-items:flex-start;padding:11px 14px;border-radius:10px;font-size:13px;border:1px solid}
+.bs-msg.ok{color:var(--bs-up);border-color:color-mix(in srgb,var(--bs-up) 35%,transparent);background:color-mix(in srgb,var(--bs-up) 8%,transparent)}
+.bs-msg.err{color:var(--bs-dn);border-color:color-mix(in srgb,var(--bs-dn) 35%,transparent);background:color-mix(in srgb,var(--bs-dn) 7%,transparent)}
+.bs-msg.warn{color:var(--bs-warn);border-color:color-mix(in srgb,var(--bs-warn) 35%,transparent);background:color-mix(in srgb,var(--bs-warn) 8%,transparent)}
+.bs-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:18px;align-items:start}
+@media(max-width:920px){.bs-grid{grid-template-columns:1fr}}
+.bs-card{background:var(--bg-card);border:1px solid var(--bs-line);border-radius:14px;min-width:0}
+.bs-card-h{padding:16px 18px 0}
+.bs-step{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted)}
+.bs-card-t{font-size:16px;font-weight:800;color:var(--text-primary);margin-top:3px}
+.bs-card-d{font-size:12.5px;color:var(--text-muted);margin-top:3px;line-height:1.5}
+.bs-body{padding:14px 18px 18px;display:flex;flex-direction:column;gap:14px}
+.bs-acct{display:flex;align-items:center;gap:14px;padding:14px;border:1px solid color-mix(in srgb,var(--bs-up) 35%,transparent);background:color-mix(in srgb,var(--bs-up) 6%,transparent);border-radius:12px;flex-wrap:wrap}
+.bs-logo{width:44px;height:44px;border-radius:10px;background:#fff;display:flex;align-items:center;justify-content:center;border:1px solid var(--bs-line);flex:none}
+.bs-logo img{max-width:34px;max-height:26px;object-fit:contain}
+.bs-acct-main{flex:1;min-width:180px}
+.bs-acct-name{font-size:15px;font-weight:800;color:var(--text-primary)}
+.bs-acct-meta{font-size:12px;color:var(--text-muted);margin-top:2px}
+.bs-actions{display:flex;gap:8px;flex-wrap:wrap}
+.bs-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:9px 14px;border-radius:9px;font-size:13px;font-weight:700;font-family:inherit;cursor:pointer;text-decoration:none;border:1px solid var(--bs-line);background:var(--bg-card);color:var(--text-primary)}
+.bs-btn:hover{border-color:color-mix(in srgb,var(--bs-acc) 50%,transparent)}
+.bs-btn.primary{background:var(--bs-acc);border-color:var(--bs-acc);color:#fff}
+.bs-btn.danger{color:var(--bs-dn);border-color:color-mix(in srgb,var(--bs-dn) 40%,transparent)}
+.bs-btn[disabled]{opacity:.5;cursor:not-allowed}
+.bs-btn.block{width:100%}
+.bs-pick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media(max-width:520px){.bs-pick{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.bs-pick label{display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 8px;border:1px solid var(--bs-line);border-radius:12px;cursor:pointer;font-size:12px;font-weight:700;color:var(--text-secondary);background:var(--bg-card)}
+.bs-pick input{position:absolute;opacity:0;pointer-events:none}
+.bs-pick label:has(input:checked){border-color:var(--bs-acc);box-shadow:0 0 0 2px color-mix(in srgb,var(--bs-acc) 25%,transparent);color:var(--text-primary)}
+.bs-pick label:focus-within{outline:2px solid var(--bs-acc);outline-offset:2px}
+.bs-form{display:flex;flex-direction:column;gap:12px;padding:14px;border:1px dashed var(--bs-line);border-radius:12px}
+.bs-form[hidden]{display:none}
+.bs-field label{display:block;font-size:12px;font-weight:700;color:var(--text-secondary);margin-bottom:5px}
+.bs-field small{font-weight:500;color:var(--text-muted)}
+.bs-input{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:9px;border:1px solid var(--bs-line);background:var(--bg-card);color:var(--text-primary);font-size:14px;font-family:inherit}
+.bs-input:focus{outline:none;border-color:var(--bs-acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--bs-acc) 18%,transparent)}
+.bs-note{font-size:12px;color:var(--text-muted);line-height:1.55}
+.bs-note b{color:var(--text-secondary)}
+.bs-shield{display:flex;gap:8px;font-size:12px;color:var(--text-muted);line-height:1.5}
+.bs-mode{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.bs-mode label{display:flex;gap:10px;align-items:flex-start;padding:12px;border:1px solid var(--bs-line);border-radius:12px;cursor:pointer}
+.bs-mode label:has(input:checked){border-color:var(--bs-acc);background:color-mix(in srgb,var(--bs-acc) 6%,transparent)}
+.bs-mode .t{font-size:14px;font-weight:800;color:var(--text-primary)} .bs-mode .d{font-size:12px;color:var(--text-muted)}
+.bs-check{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:12.5px}
+.bs-check li{display:flex;gap:8px;align-items:flex-start;color:var(--text-secondary)}
+.bs-two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:520px){.bs-two{grid-template-columns:1fr}}
+.bs-idx{display:flex;gap:8px;flex-wrap:wrap}
+.bs-idx label{display:inline-flex;gap:6px;align-items:center;padding:8px 12px;border:1px solid var(--bs-line);border-radius:9px;font-size:13px;font-weight:700;color:var(--text-secondary);cursor:pointer}
+.bs-idx label:has(input:checked){border-color:var(--bs-acc);color:var(--text-primary);background:color-mix(in srgb,var(--bs-acc) 6%,transparent)}
+.bs-kill{border-color:color-mix(in srgb,var(--bs-dn) 30%,transparent)}
+.bs-tv-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.bs-tv-title{font-size:15px;font-weight:800;color:var(--text-primary)}
+.bs-search{display:flex;align-items:center;gap:6px;padding:6px 10px;border:1px solid var(--bs-line);border-radius:9px;color:var(--text-muted)}
+.bs-search input{border:none!important;box-shadow:none!important;padding:0!important;outline:none;background:transparent!important;color:var(--text-primary);font-size:13px;font-family:inherit;width:150px}
+.bs-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.bs-tile{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;padding:20px 10px 16px;border:1px solid var(--bs-line);border-radius:12px;background:var(--bg-card);cursor:pointer;font-family:inherit;text-align:center;transition:border-color .15s,box-shadow .15s,transform .15s}
+.bs-tile:hover{border-color:color-mix(in srgb,var(--bs-acc) 45%,transparent);box-shadow:0 4px 14px color-mix(in srgb,var(--text-primary) 8%,transparent);transform:translateY(-1px)}
+.bs-tile:focus-visible{outline:2px solid var(--bs-acc);outline-offset:2px}
+.bs-tile[hidden]{display:none}
+.bs-tile-logo{width:52px;height:52px;border-radius:12px;background:#fff;border:1px solid var(--bs-line);display:flex;align-items:center;justify-content:center;margin-bottom:4px}
+.bs-tile-logo img{max-width:40px;max-height:32px;object-fit:contain}
+.bs-tile-logo.paper{background:var(--text-primary);color:var(--bg-card);font-size:24px;border:none}
+.bs-tile-logo.sm{width:36px;height:36px;margin:0;border-radius:9px} .bs-tile-logo.sm img{max-width:28px;max-height:22px}
+.bs-tile-name{font-size:14px;font-weight:700;color:var(--text-primary)}
+.bs-tile-sub{font-size:11.5px;color:var(--text-muted);line-height:1.35}
+.bs-tile-badge{position:absolute;top:8px;left:8px;font-size:9px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:2px 6px;border-radius:5px;background:var(--text-primary);color:var(--bg-card)}
+.bs-empty{text-align:center;font-size:13px;color:var(--text-muted);padding:10px}
+dialog.bs-dialog{position:fixed;inset:0;margin:auto;height:fit-content;max-height:calc(100vh - 32px);overflow:auto;border:1px solid var(--bs-line);border-radius:16px;padding:0;width:min(460px,calc(100vw - 32px));background:var(--bg-card);color:var(--text-primary);box-shadow:0 24px 60px rgba(0,0,0,.35)}
+dialog.bs-dialog::backdrop{background:rgba(10,14,26,.55)}
+.bs-dlg-head{display:flex;align-items:center;gap:10px;padding:16px 18px;border-bottom:1px solid var(--bs-line)}
+.bs-dlg-title{flex:1;font-size:16px;font-weight:800}
+.bs-dlg-x{border:none;background:transparent;color:var(--text-muted);font-size:24px;line-height:1;cursor:pointer;padding:2px 6px;border-radius:6px}
+.bs-dlg-x:hover{color:var(--text-primary)}
+.bs-dlg-body{padding:16px 18px 18px;display:flex;flex-direction:column;gap:14px}
+.bs-dlg-body .bs-form{border:none;padding:0}
+.bs-how{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--text-secondary);line-height:1.5}
+.bs-how b{color:var(--text-primary)}
+.bs-tile.off{cursor:not-allowed;opacity:.62}
+.bs-tile.off:hover{border-color:var(--bs-line);box-shadow:none;transform:none}
+.bs-perm{display:flex;gap:8px;font-size:12.5px;line-height:1.5;color:var(--text-secondary);padding:10px 12px;border-radius:10px;background:color-mix(in srgb,var(--bs-acc) 6%,transparent)}
+.bs-code{font-family:'JetBrains Mono',monospace;font-size:11.5px;word-break:break-all;color:var(--text-primary)}
+</style>
 
-<div class="max-w-6xl px-4 md:px-0 mx-auto">
+<div class="bs">
+
+  <!-- ── Header ── -->
+  <div class="bs-head">
+    <div>
+      <h1>Broker Setup</h1>
+      <div class="bs-sub">Connect the one broker account AutoTrade should trade, choose Paper or Live, and set your safety limits.</div>
+    </div>
+    <div class="bs-chips">
+      <span class="bs-chip"><span class="bs-dot {% if account.connected and not account.expired %}up{% elif account.expired %}dn{% else %}warn{% endif %}"></span>Broker <b>{% if account.connected %}{{ account.label }}{% if account.expired %} · session expired{% endif %}{% else %}not connected{% endif %}</b></span>
+      <span class="bs-chip"><span class="bs-dot {% if profile.paper_mode %}warn{% else %}dn{% endif %}"></span>Mode <b>{% if profile.paper_mode %}Paper{% else %}Live{% endif %}</b></span>
+    </div>
+  </div>
+
+  {% if not account.connected %}
+  <!-- ── New-user guide: what this page is (and is not) ── -->
+  <section class="bs-card" aria-labelledby="bs-how-t">
+    <div class="bs-card-h">
+      <div class="bs-card-t" id="bs-how-t">How broker setup works</div>
+    </div>
+    <div class="bs-body">
+      <ol class="bs-how">
+        <li><b>You're signed in.</b> Signals, prices and the option chain already work — no broker needed.</li>
+        <li><b>Market data is separate.</b> The platform data feed is managed by the administrator; you never connect it.</li>
+        <li><b>Your broker is optional and yours alone.</b> Connect one only to let AutoTrade place orders on your own account. Or start with Paper Trading — no broker at all.</li>
+        <li><b>You approve access on the broker's site.</b> Each broker below says what the connection allows before you log in there.</li>
+        <li><b>Connecting never starts trading.</b> AutoTrade stays off until you switch it on, and Live needs its own checklist (Step 2).</li>
+      </ol>
+    </div>
+  </section>
+  {% endif %}
 
   {% for msg in messages %}
-  <div class="mb-4 flex items-center gap-3 rounded-xl border px-4 py-3 text-sm font-medium {% if msg.level == 25 %}border-green-500/30 bg-green-500/10 text-green-400{% else %}border-red-500/30 bg-red-500/10 text-red-400{% endif %}">
-    <i class="bi bi-{% if msg.level == 25 %}check-circle-fill{% else %}exclamation-circle-fill{% endif %}"></i>
-    <span>{{ msg }}</span>
-  </div>
+  <div class="bs-msg {% if msg.level == 25 %}ok{% elif msg.level == 30 %}warn{% else %}err{% endif %}" role="{% if msg.level >= 40 %}alert{% else %}status{% endif %}"><i class="bi bi-{% if msg.level == 25 %}check-circle-fill{% else %}exclamation-circle-fill{% endif %}"></i><span>{{ msg }}</span></div>
   {% endfor %}
 
-  <!-- ══════════ HERO HEADER ══════════ -->
-  <div class="relative mb-6 overflow-hidden rounded-2xl border border-slate-700/60 bg-gradient-to-br from-indigo-600/25 via-blue-600/10 to-slate-900 p-6 md:p-8">
-    <div class="pointer-events-none absolute -top-16 -right-16 h-48 w-48 rounded-full bg-blue-500/20 blur-3xl"></div>
-    <div class="pointer-events-none absolute -bottom-20 left-1/3 h-40 w-40 rounded-full bg-violet-500/20 blur-3xl"></div>
-    <div class="relative flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
-      <div>
-        <a href="{% url 'autotrade:portfolio' %}" class="mb-3 inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-blue-400"><i class="bi bi-arrow-left"></i> Back to Portfolio</a>
-        <div class="text-[11px] font-bold uppercase tracking-[.2em] text-blue-300">Connect · Protect · Automate</div>
-        <h1 class="mt-1 text-2xl font-extrabold text-white md:text-3xl">Broker <span class="brk-gradient-text">Setup</span></h1>
-        <p class="mt-1.5 max-w-xl text-sm leading-relaxed text-slate-400">Link your trading account so AutoTrade can place real orders — or keep it in <span class="font-semibold text-amber-400">Paper Mode</span> to test with virtual money first. No risk until you switch to Live.</p>
+  <div class="bs-grid">
+  <div style="display:flex;flex-direction:column;gap:18px;min-width:0">
+
+    <!-- ── 1. Broker account ── -->
+    <section class="bs-card" aria-labelledby="bs-acct-t">
+      <div class="bs-card-h">
+        <div class="bs-step">Step 1</div>
+        <div class="bs-card-t" id="bs-acct-t">Your broker account</div>
+        <div class="bs-card-d">One broker account per user. Orders, stop-losses and exits all go to this account.</div>
       </div>
-      <div class="flex flex-wrap items-center gap-2.5">
-        <div class="flex items-center gap-2.5 rounded-xl border border-slate-700 bg-slate-900/80 px-4 py-2.5">
-          <span class="relative flex h-2.5 w-2.5">
-            <span class="absolute inline-flex h-full w-full rounded-full {% if broker_connected %}bg-green-400 opacity-75 animate-ping{% endif %}"></span>
-            <span class="relative inline-flex h-2.5 w-2.5 rounded-full {% if broker_connected %}bg-green-400{% else %}bg-amber-400{% endif %}"></span>
-          </span>
-          <span class="text-xs">
-            <span class="block text-[10px] uppercase tracking-wider text-slate-500">Status</span>
-            <span class="font-bold {% if broker_connected %}text-green-400{% else %}text-amber-400{% endif %}">{% if broker_connected %}Connected{% else %}Not Connected{% endif %}</span>
-          </span>
-        </div>
-        <div class="flex items-center gap-2.5 rounded-xl border border-blue-500/30 bg-blue-500/10 px-4 py-2.5">
-          <i class="bi bi-bolt-fill text-lg text-blue-400"></i>
-          <span class="text-xs">
-            <span class="block text-[10px] uppercase tracking-wider text-slate-500">Order broker</span>
-            <span class="font-bold text-blue-300">{{ profile.active_broker_label|default:"Upstox" }}</span>
-          </span>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div class="grid grid-cols-1 gap-6 lg:grid-cols-5">
-
-    <!-- ══════════ LEFT — BROKER CONNECTION ══════════ -->
-    <div class="lg:col-span-3">
-      <div class="rounded-2xl border border-slate-700/60 bg-slate-900/60 p-5 md:p-6">
-        <div class="mb-5 flex items-center justify-between">
-          <div>
-            <h2 class="flex items-center gap-2 text-sm font-bold text-white"><span class="flex h-6 w-6 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 text-[11px] font-extrabold text-white">1</span> Choose Your Broker</h2>
-            <p class="mt-1 text-xs text-slate-500">Tap a broker below to see connection options.</p>
-          </div>
-          <span class="hidden rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400 sm:block"><i class="bi bi-shield-check mr-1 text-green-400"></i> Tokens encrypted</span>
-        </div>
-
-        <!-- Broker selector tabs -->
-        <div class="mb-6 grid grid-cols-3 gap-2.5 sm:grid-cols-3 md:grid-cols-6">
-          <div class="brk-card cursor-pointer rounded-xl border p-3 text-center relative {% if profile.broker == 'upstox' %}border-violet-400 bg-violet-500/10{% else %}border-slate-700 bg-slate-800/60{% endif %}" onclick="switchBroker('upstox')">
-            <span class="absolute right-2.5 top-2.5 h-2 w-2 rounded-full {% if profile.upstox_access_token %}brk-dot-live bg-green-400{% else %}bg-slate-600{% endif %}"></span>
-            <div class="flex h-9 items-center justify-center"><img src="{% static 'accounts/upstox.webp' %}" alt="Upstox" class="h-7 object-contain"></div>
-            <div class="mt-1.5 text-center text-[9px] font-bold uppercase tracking-wider {% if profile.broker == 'upstox' %}text-violet-300{% else %}text-slate-500{% endif %}">Upstox</div>
-          </div>
-          <div class="brk-card cursor-pointer rounded-xl border p-3 text-center relative {% if profile.broker == 'kite' %}border-blue-400 bg-blue-500/10{% else %}border-slate-700 bg-slate-800/60{% endif %}" onclick="switchBroker('kite')">
-            <span class="absolute right-2.5 top-2.5 h-2 w-2 rounded-full {% if profile.kite_access_token %}brk-dot-live bg-green-400{% else %}bg-slate-600{% endif %}"></span>
-            <div class="flex h-9 items-center justify-center"><img src="{% static 'accounts/kite.webp' %}" alt="Zerodha Kite" class="h-7 object-contain"></div>
-            <div class="mt-1.5 text-center text-[9px] font-bold uppercase tracking-wider {% if profile.broker == 'kite' %}text-blue-300{% else %}text-slate-500{% endif %}">Kite</div>
-          </div>
-          <div class="brk-card cursor-pointer rounded-xl border p-3 text-center relative {% if profile.broker == 'dhan' %}border-indigo-400 bg-indigo-500/10{% else %}border-slate-700 bg-slate-800/60{% endif %}" onclick="switchBroker('dhan')">
-            <span class="absolute right-2.5 top-2.5 h-2 w-2 rounded-full {% if profile.dhan_access_token %}brk-dot-live bg-green-400{% else %}bg-slate-600{% endif %}"></span>
-            <div class="flex h-9 items-center justify-center"><img src="{% static 'accounts/dhan.webp' %}" alt="Dhan" class="h-7 object-contain"></div>
-            <div class="mt-1.5 text-center text-[9px] font-bold uppercase tracking-wider {% if profile.broker == 'dhan' %}text-indigo-300{% else %}text-slate-500{% endif %}">Dhan</div>
-          </div>
-          <div class="brk-card cursor-pointer rounded-xl border p-3 text-center relative {% if profile.broker == 'fyers' %}border-sky-400 bg-sky-500/10{% else %}border-slate-700 bg-slate-800/60{% endif %}" onclick="switchBroker('fyers')">
-            <span class="absolute right-2.5 top-2.5 h-2 w-2 rounded-full {% if profile.fyers_access_token %}brk-dot-live bg-green-400{% else %}bg-slate-600{% endif %}"></span>
-            <div class="flex h-9 items-center justify-center"><img src="{% static 'accounts/fyers.webp' %}" alt="Fyers" class="h-6 object-contain"></div>
-            <div class="mt-1.5 text-center text-[9px] font-bold uppercase tracking-wider {% if profile.broker == 'fyers' %}text-sky-300{% else %}text-slate-500{% endif %}">Fyers</div>
-          </div>
-          <div class="brk-card cursor-pointer rounded-xl border p-3 text-center relative {% if profile.broker == 'angelone' %}border-red-400 bg-red-500/10{% else %}border-slate-700 bg-slate-800/60{% endif %}" onclick="switchBroker('angelone')">
-            <span class="absolute right-2.5 top-2.5 h-2 w-2 rounded-full {% if profile.angel_one_access_token %}brk-dot-live bg-green-400{% else %}bg-slate-600{% endif %}"></span>
-            <div class="flex h-9 items-center justify-center"><img src="{% static 'accounts/angelone.webp' %}" alt="Angel One" class="h-6 object-contain"></div>
-            <div class="mt-1.5 text-center text-[9px] font-bold uppercase tracking-wider {% if profile.broker == 'angelone' %}text-red-300{% else %}text-slate-500{% endif %}">Angel One</div>
-          </div>
-          <div class="brk-card cursor-pointer rounded-xl border p-3 text-center relative {% if profile.broker == 'icici' %}border-orange-400 bg-orange-500/10{% else %}border-slate-700 bg-slate-800/60{% endif %}" onclick="switchBroker('icici')">
-            <span class="absolute right-2.5 top-2.5 h-2 w-2 rounded-full {% if profile.icici_access_token %}brk-dot-live bg-green-400{% else %}bg-slate-600{% endif %}"></span>
-            <div class="flex h-9 items-center justify-center"><img src="{% static 'accounts/icic.webp' %}" alt="ICICI Breeze" class="h-6 object-contain"></div>
-            <div class="mt-1.5 text-center text-[9px] font-bold uppercase tracking-wider {% if profile.broker == 'icici' %}text-orange-300{% else %}text-slate-500{% endif %}">ICICI</div>
+      <div class="bs-body">
+      {% if account.connected %}
+        <div class="bs-acct">
+          <div class="bs-logo"><img src="{% static account.logo %}" alt="" onerror="this.style.display='none'"></div>
+          <div class="bs-acct-main">
+            <div class="bs-acct-name"><i class="bi bi-check-circle-fill" style="color:var(--bs-up)"></i> {{ account.label }} connected</div>
+            <div class="bs-acct-meta">{% if account.since %}Since {{ account.since|date:"d M Y, H:i" }}{% endif %}{% if account.account_masked %} · Account {{ account.account_masked }}{% endif %}</div>
+            {% if account.daily_login %}<div class="bs-acct-meta">Session ends at midnight — reconnect each trading morning before 9:15 AM.</div>{% endif %}
           </div>
         </div>
 
-        <!-- ── UPSTOX panel ─────────────────────────── -->
-        <div id="panel-upstox" class="broker-panel {% if profile.broker == 'upstox' %}active{% endif %}">
-          <p class="mb-4 rounded-lg border border-slate-700/70 bg-slate-800/50 px-3.5 py-3 text-xs leading-relaxed text-slate-400">
-            <i class="bi bi-info-circle mr-1 text-violet-400"></i> Connect via <strong class="text-slate-200">Upstox OAuth</strong> — your existing Upstox trading account. You'll be redirected to Upstox to log in once. Token is valid until midnight IST.
-          </p>
-          {% if profile.upstox_access_token %}
-          <div class="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-green-500/25 bg-green-500/10 px-4 py-3">
-            <div>
-              <div class="flex items-center gap-2 text-sm font-bold text-green-400"><i class="bi bi-check-circle-fill"></i> Connected</div>
-              <div class="mt-0.5 text-xs text-slate-400">Since {% if profile.upstox_connected_at %}{{ profile.upstox_connected_at|date:"d M Y H:i" }}{% endif %}</div>
-            </div>
-            <a href="{% url 'autotrade:disconnect_upstox' %}" class="inline-flex items-center gap-1.5 rounded-lg border border-red-500/35 px-3.5 py-2 text-xs font-bold text-red-400 transition hover:bg-red-500/10"><i class="bi bi-x-lg"></i> Disconnect</a>
-          </div>
-          {% if profile.broker == 'upstox' %}
-          <span class="mb-2 inline-flex items-center gap-1.5 rounded-lg border border-violet-400/40 bg-violet-500/10 px-3 py-1.5 text-[11px] font-bold text-violet-300"><i class="bi bi-check-lg"></i> Active broker for orders</span>
-          {% else %}
-          <form method="post" action="{% url 'autotrade:api_set_broker' %}">{% csrf_token %}<input type="hidden" name="broker" value="upstox">
-            <button type="submit" class="mb-2 inline-flex items-center gap-1.5 rounded-lg border border-violet-400/40 px-3.5 py-2 text-xs font-bold text-violet-300 transition hover:bg-violet-500/10"><i class="bi bi-bolt-fill"></i> Use Upstox for orders</button>
-          </form>
-          {% endif %}
-          {% else %}
-          <a href="{% url 'autotrade:connect_upstox' %}" class="group flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-500 to-purple-600 px-4 py-3 text-sm font-bold text-white shadow-lg shadow-violet-900/40 transition hover:brightness-110"><i class="bi bi-plug-fill"></i> Connect Upstox Account <i class="bi bi-arrow-right transition group-hover:translate-x-0.5"></i></a>
-          {% endif %}
-          <p class="mt-3 text-[11px] text-slate-500"><i class="bi bi-clock-history mr-1"></i> Reconnect each morning before 9:15 AM — Upstox tokens expire at midnight.</p>
-        </div>
-
-        <!-- ── KITE panel ───────────────────────────── -->
-        <div id="panel-kite" class="broker-panel {% if profile.broker == 'kite' %}active{% endif %}">
-          <p class="mb-4 rounded-lg border border-slate-700/70 bg-slate-800/50 px-3.5 py-3 text-xs leading-relaxed text-slate-400">
-            <i class="bi bi-info-circle mr-1 text-blue-400"></i> Connect your <strong class="text-slate-200">Zerodha Kite</strong> account via KiteConnect OAuth. You need a Kite Connect developer app — get yours at <span class="text-blue-400">developers.kite.trade</span>
-          </p>
-          {% if profile.kite_access_token %}
-          <div class="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-green-500/25 bg-green-500/10 px-4 py-3">
-            <div>
-              <div class="flex items-center gap-2 text-sm font-bold text-green-400"><i class="bi bi-check-circle-fill"></i> Connected</div>
-              <div class="mt-0.5 text-xs text-slate-400">Since {% if profile.kite_connected_at %}{{ profile.kite_connected_at|date:"d M Y H:i" }}{% endif %}</div>
-            </div>
-            <a href="{% url 'autotrade:disconnect_kite' %}" class="inline-flex items-center gap-1.5 rounded-lg border border-red-500/35 px-3.5 py-2 text-xs font-bold text-red-400 transition hover:bg-red-500/10"><i class="bi bi-x-lg"></i> Disconnect</a>
-          </div>
-          <div class="flex flex-wrap items-center gap-2">
-            {% if profile.broker == 'kite' %}
-            <span class="inline-flex items-center gap-1.5 rounded-lg border border-blue-400/40 bg-blue-500/10 px-3 py-1.5 text-[11px] font-bold text-blue-300"><i class="bi bi-check-lg"></i> Active broker for orders</span>
-            {% else %}
-            <form method="post" action="{% url 'autotrade:api_set_broker' %}">{% csrf_token %}<input type="hidden" name="broker" value="kite">
-              <button type="submit" class="inline-flex items-center gap-1.5 rounded-lg border border-blue-400/40 px-3.5 py-2 text-xs font-bold text-blue-300 transition hover:bg-blue-500/10"><i class="bi bi-bolt-fill"></i> Use Kite for orders</button>
-            </form>
-            {% endif %}
-            <a href="{% url 'autotrade:connect_kite' %}" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3.5 py-2 text-xs font-bold text-slate-300 transition hover:border-slate-600"><i class="bi bi-arrow-repeat"></i> Re-authorise</a>
-          </div>
-          {% else %}
-          <form method="post" action="{% url 'autotrade:connect_kite' %}">{% csrf_token %}
-            <div class="mb-3">
-              <label class="mb-1.5 block text-xs font-semibold text-slate-300">Kite API Key</label>
-              <input type="text" name="kite_api_key" value="{{ profile.kite_api_key }}" placeholder="e.g. xxxxxxxxxxxxxxxx" class="w-full rounded-lg border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-sm text-slate-100 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/25">
-            </div>
-            <div class="mb-4">
-              <label class="mb-1.5 block text-xs font-semibold text-slate-300">Kite API Secret</label>
-              <input type="password" name="kite_api_secret" placeholder="Your app secret" class="w-full rounded-lg border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-sm text-slate-100 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/25">
-            </div>
-            <button type="submit" class="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-500 to-indigo-600 px-4 py-3 text-sm font-bold text-white shadow-lg shadow-blue-900/40 transition hover:brightness-110"><i class="bi bi-plug-fill"></i> Save &amp; Authorise with Kite</button>
-          </form>
-          {% endif %}
-          <p class="mt-3 text-[11px] text-slate-500"><i class="bi bi-clock-history mr-1"></i> Kite access tokens expire at midnight — re-authorise daily.</p>
-        </div>
-
-        <!-- ── DHAN panel ───────────────────────────── -->
-        <div id="panel-dhan" class="broker-panel {% if profile.broker == 'dhan' %}active{% endif %}">
-          <p class="mb-4 rounded-lg border border-slate-700/70 bg-slate-800/50 px-3.5 py-3 text-xs leading-relaxed text-slate-400">
-            <i class="bi bi-info-circle mr-1 text-indigo-400"></i> Connect your <strong class="text-slate-200">Dhan</strong> account using your Client ID and Access Token. Get your token from <span class="text-indigo-400">dhanhq.co → API Access</span>. Tokens are long-lived (30+ days).
-          </p>
-          {% if profile.dhan_access_token %}
-          <div class="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-green-500/25 bg-green-500/10 px-4 py-3">
-            <div>
-              <div class="flex items-center gap-2 text-sm font-bold text-green-400"><i class="bi bi-check-circle-fill"></i> Connected</div>
-              <div class="mt-0.5 text-xs text-slate-400">Since {% if profile.dhan_connected_at %}{{ profile.dhan_connected_at|date:"d M Y H:i" }}{% endif %}{% if profile.dhan_client_id %} · Client: {{ profile.dhan_client_id }}{% endif %}</div>
-            </div>
-            <a href="{% url 'autotrade:disconnect_dhan' %}" class="inline-flex items-center gap-1.5 rounded-lg border border-red-500/35 px-3.5 py-2 text-xs font-bold text-red-400 transition hover:bg-red-500/10"><i class="bi bi-x-lg"></i> Disconnect</a>
-          </div>
-          {% if profile.broker == 'dhan' %}
-          <span class="inline-flex items-center gap-1.5 rounded-lg border border-indigo-400/40 bg-indigo-500/10 px-3 py-1.5 text-[11px] font-bold text-indigo-300"><i class="bi bi-check-lg"></i> Active broker for orders</span>
-          {% else %}
-          <form method="post" action="{% url 'autotrade:api_set_broker' %}">{% csrf_token %}<input type="hidden" name="broker" value="dhan">
-            <button type="submit" class="inline-flex items-center gap-1.5 rounded-lg border border-indigo-400/40 px-3.5 py-2 text-xs font-bold text-indigo-300 transition hover:bg-indigo-500/10"><i class="bi bi-bolt-fill"></i> Use Dhan for orders</button>
-          </form>
-          {% endif %}
-          {% else %}
-          <form method="post" action="{% url 'autotrade:connect_dhan' %}">{% csrf_token %}
-            <div class="mb-3">
-              <label class="mb-1.5 block text-xs font-semibold text-slate-300">Dhan Client ID</label>
-              <input type="text" name="dhan_client_id" value="{{ profile.dhan_client_id }}" placeholder="Your Dhan client ID" class="w-full rounded-lg border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-sm text-slate-100 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/25">
-            </div>
-            <div class="mb-4">
-              <label class="mb-1.5 block text-xs font-semibold text-slate-300">Access Token</label>
-              <input type="password" name="dhan_access_token" placeholder="Paste your Dhan access token" class="w-full rounded-lg border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-sm text-slate-100 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/25">
-            </div>
-            <button type="submit" class="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-blue-600 px-4 py-3 text-sm font-bold text-white shadow-lg shadow-indigo-900/40 transition hover:brightness-110"><i class="bi bi-plug-fill"></i> Connect Dhan Account</button>
-          </form>
-          {% endif %}
-          <p class="mt-3 text-[11px] text-slate-500"><i class="bi bi-clock-history mr-1"></i> Dhan tokens are long-lived (30–90 days) — re-enter when expired.</p>
-        </div>
-
-        <!-- ── FYERS panel ──────────────────────────── -->
-        <div id="panel-fyers" class="broker-panel {% if profile.broker == 'fyers' %}active{% endif %}">
-          <p class="mb-4 rounded-lg border border-slate-700/70 bg-slate-800/50 px-3.5 py-3 text-xs leading-relaxed text-slate-400">
-            <i class="bi bi-info-circle mr-1 text-sky-400"></i> Connect your <strong class="text-slate-200">Fyers</strong> account via OAuth2. You need a Fyers API app — create one at <span class="text-sky-400">myapi.fyers.in</span>. Token is valid until midnight IST.
-          </p>
-          {% if profile.fyers_access_token %}
-          <div class="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-green-500/25 bg-green-500/10 px-4 py-3">
-            <div>
-              <div class="flex items-center gap-2 text-sm font-bold text-green-400"><i class="bi bi-check-circle-fill"></i> Connected</div>
-              <div class="mt-0.5 text-xs text-slate-400">Since {% if profile.fyers_connected_at %}{{ profile.fyers_connected_at|date:"d M Y H:i" }}{% endif %}</div>
-            </div>
-            <a href="{% url 'autotrade:disconnect_fyers' %}" class="inline-flex items-center gap-1.5 rounded-lg border border-red-500/35 px-3.5 py-2 text-xs font-bold text-red-400 transition hover:bg-red-500/10"><i class="bi bi-x-lg"></i> Disconnect</a>
-          </div>
-          {% if profile.broker == 'fyers' %}
-          <span class="inline-flex items-center gap-1.5 rounded-lg border border-sky-400/40 bg-sky-500/10 px-3 py-1.5 text-[11px] font-bold text-sky-300"><i class="bi bi-check-lg"></i> Active broker for orders</span>
-          {% else %}
-          <form method="post" action="{% url 'autotrade:api_set_broker' %}">{% csrf_token %}<input type="hidden" name="broker" value="fyers">
-            <button type="submit" class="inline-flex items-center gap-1.5 rounded-lg border border-sky-400/40 px-3.5 py-2 text-xs font-bold text-sky-300 transition hover:bg-sky-500/10"><i class="bi bi-bolt-fill"></i> Use Fyers for orders</button>
-          </form>
-          {% endif %}
-          {% else %}
-          <form method="post" action="{% url 'autotrade:connect_fyers' %}">{% csrf_token %}
-            <div class="mb-3">
-              <label class="mb-1.5 block text-xs font-semibold text-slate-300">Fyers App ID (Client ID)</label>
-              <input type="text" name="app_id" value="{{ profile.fyers_app_id }}" placeholder="e.g. XXXXXXXX-100" class="w-full rounded-lg border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-sm text-slate-100 outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-500/25">
-            </div>
-            <div class="mb-4">
-              <label class="mb-1.5 block text-xs font-semibold text-slate-300">App Secret</label>
-              <input type="password" name="app_secret" placeholder="Your Fyers app secret" class="w-full rounded-lg border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-sm text-slate-100 outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-500/25">
-            </div>
-            <button type="submit" class="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 px-4 py-3 text-sm font-bold text-white shadow-lg shadow-sky-900/40 transition hover:brightness-110"><i class="bi bi-plug-fill"></i> Authorise with Fyers</button>
-          </form>
-          {% endif %}
-          <p class="mt-3 text-[11px] text-slate-500"><i class="bi bi-clock-history mr-1"></i> Fyers tokens expire at midnight — re-authorise each morning before 9:15 AM.</p>
-        </div>
-
-        <!-- ── ANGEL ONE panel ──────────────────────── -->
-        <div id="panel-angelone" class="broker-panel {% if profile.broker == 'angelone' %}active{% endif %}">
-          <p class="mb-4 rounded-lg border border-slate-700/70 bg-slate-800/50 px-3.5 py-3 text-xs leading-relaxed text-slate-400">
-            <i class="bi bi-info-circle mr-1 text-red-400"></i> Connect your <strong class="text-slate-200">Angel One</strong> account via SmartAPI. You need an API key from <span class="text-red-400">smartapi.angelone.in</span>. TOTP is generated automatically from your TOTP secret.
-          </p>
-          {% if profile.angel_one_access_token %}
-          <div class="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-green-500/25 bg-green-500/10 px-4 py-3">
-            <div>
-              <div class="flex items-center gap-2 text-sm font-bold text-green-400"><i class="bi bi-check-circle-fill"></i> Connected</div>
-              <div class="mt-0.5 text-xs text-slate-400">Since {% if profile.angel_one_connected_at %}{{ profile.angel_one_connected_at|date:"d M Y H:i" }}{% endif %}{% if profile.angel_one_client_id %} · Client: {{ profile.angel_one_client_id }}{% endif %}</div>
-            </div>
-            <a href="{% url 'autotrade:disconnect_angel_one' %}" class="inline-flex items-center gap-1.5 rounded-lg border border-red-500/35 px-3.5 py-2 text-xs font-bold text-red-400 transition hover:bg-red-500/10"><i class="bi bi-x-lg"></i> Disconnect</a>
-          </div>
-          <div class="flex flex-wrap items-center gap-2">
-            {% if profile.broker == 'angelone' %}
-            <span class="inline-flex items-center gap-1.5 rounded-lg border border-red-400/40 bg-red-500/10 px-3 py-1.5 text-[11px] font-bold text-red-300"><i class="bi bi-check-lg"></i> Active broker for orders</span>
-            {% else %}
-            <form method="post" action="{% url 'autotrade:api_set_broker' %}">{% csrf_token %}<input type="hidden" name="broker" value="angelone">
-              <button type="submit" class="inline-flex items-center gap-1.5 rounded-lg border border-red-400/40 px-3.5 py-2 text-xs font-bold text-red-300 transition hover:bg-red-500/10"><i class="bi bi-bolt-fill"></i> Use Angel One for orders</button>
-            </form>
-            {% endif %}
-            <a href="{% url 'autotrade:connect_angel_one' %}" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3.5 py-2 text-xs font-bold text-slate-300 transition hover:border-slate-600"><i class="bi bi-arrow-repeat"></i> Re-connect</a>
-          </div>
-          {% else %}
-          <form method="post" action="{% url 'autotrade:connect_angel_one' %}">{% csrf_token %}
-            <div class="mb-3">
-              <label class="mb-1.5 block text-xs font-semibold text-slate-300">API Key</label>
-              <input type="text" name="api_key" value="{{ profile.angel_one_api_key }}" placeholder="Your SmartAPI key" class="w-full rounded-lg border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-sm text-slate-100 outline-none transition focus:border-red-500 focus:ring-2 focus:ring-red-500/25">
-            </div>
-            <div class="mb-3">
-              <label class="mb-1.5 block text-xs font-semibold text-slate-300">Client ID</label>
-              <input type="text" name="client_id" value="{{ profile.angel_one_client_id }}" placeholder="Your Angel One Client ID" class="w-full rounded-lg border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-sm text-slate-100 outline-none transition focus:border-red-500 focus:ring-2 focus:ring-red-500/25">
-            </div>
-            <div class="mb-3">
-              <label class="mb-1.5 block text-xs font-semibold text-slate-300">MPIN <span class="font-normal text-slate-500">(4-digit)</span></label>
-              <input type="password" name="mpin" placeholder="Your Angel One MPIN" class="w-full rounded-lg border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-sm text-slate-100 outline-none transition focus:border-red-500 focus:ring-2 focus:ring-red-500/25">
-            </div>
-            <div class="mb-4">
-              <label class="mb-1.5 block text-xs font-semibold text-slate-300">TOTP Secret <span class="font-normal text-slate-500">(from Angel One app → Enable TOTP)</span></label>
-              <input type="password" name="totp_secret" value="{{ profile.angel_one_totp_secret }}" placeholder="Base32 TOTP secret key" class="w-full rounded-lg border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-sm text-slate-100 outline-none transition focus:border-red-500 focus:ring-2 focus:ring-red-500/25">
-            </div>
-            <button type="submit" class="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-red-500 to-rose-600 px-4 py-3 text-sm font-bold text-white shadow-lg shadow-red-900/40 transition hover:brightness-110"><i class="bi bi-plug-fill"></i> Connect Angel One</button>
-          </form>
-          {% endif %}
-          <p class="mt-3 text-[11px] text-slate-500"><i class="bi bi-clock-history mr-1"></i> Angel One JWT tokens expire after ~24h. TOTP secret allows automatic renewal.</p>
-        </div>
-
-        <!-- ── ICICI BREEZE panel ───────────────────── -->
-        <div id="panel-icici" class="broker-panel {% if profile.broker == 'icici' %}active{% endif %}">
-          <p class="mb-4 rounded-lg border border-slate-700/70 bg-slate-800/50 px-3.5 py-3 text-xs leading-relaxed text-slate-400">
-            <i class="bi bi-info-circle mr-1 text-orange-400"></i> Connect your <strong class="text-slate-200">ICICI Direct</strong> account via Breeze Connect. You need an API key from <span class="text-orange-400">api.icicidirect.com</span>. Session token is generated daily after ICICI login.
-          </p>
-          {% if profile.icici_access_token %}
-          <div class="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-green-500/25 bg-green-500/10 px-4 py-3">
-            <div>
-              <div class="flex items-center gap-2 text-sm font-bold text-green-400"><i class="bi bi-check-circle-fill"></i> Connected</div>
-              <div class="mt-0.5 text-xs text-slate-400">Since {% if profile.icici_connected_at %}{{ profile.icici_connected_at|date:"d M Y H:i" }}{% endif %}</div>
-            </div>
-            <a href="{% url 'autotrade:disconnect_icici' %}" class="inline-flex items-center gap-1.5 rounded-lg border border-red-500/35 px-3.5 py-2 text-xs font-bold text-red-400 transition hover:bg-red-500/10"><i class="bi bi-x-lg"></i> Disconnect</a>
-          </div>
-          {% if profile.broker == 'icici' %}
-          <span class="inline-flex items-center gap-1.5 rounded-lg border border-orange-400/40 bg-orange-500/10 px-3 py-1.5 text-[11px] font-bold text-orange-300"><i class="bi bi-check-lg"></i> Active broker for orders</span>
-          {% else %}
-          <form method="post" action="{% url 'autotrade:api_set_broker' %}">{% csrf_token %}<input type="hidden" name="broker" value="icici">
-            <button type="submit" class="inline-flex items-center gap-1.5 rounded-lg border border-orange-400/40 px-3.5 py-2 text-xs font-bold text-orange-300 transition hover:bg-orange-500/10"><i class="bi bi-bolt-fill"></i> Use ICICI for orders</button>
-          </form>
-          {% endif %}
-          {% else %}
-          <form method="post" action="{% url 'autotrade:connect_icici' %}">{% csrf_token %}
-            <div class="mb-3">
-              <label class="mb-1.5 block text-xs font-semibold text-slate-300">API Key</label>
-              <input type="text" name="api_key" value="{{ profile.icici_api_key }}" placeholder="Your Breeze API key" class="w-full rounded-lg border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-sm text-slate-100 outline-none transition focus:border-orange-400 focus:ring-2 focus:ring-orange-400/25">
-            </div>
-            <div class="mb-4">
-              <label class="mb-1.5 block text-xs font-semibold text-slate-300">API Secret</label>
-              <input type="password" name="api_secret" placeholder="Your Breeze API secret" class="w-full rounded-lg border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-sm text-slate-100 outline-none transition focus:border-orange-400 focus:ring-2 focus:ring-orange-400/25">
-            </div>
-            <button type="submit" class="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-orange-400 to-amber-500 px-4 py-3 text-sm font-bold text-slate-900 shadow-lg shadow-orange-900/40 transition hover:brightness-110"><i class="bi bi-plug-fill"></i> Authorise with ICICI</button>
-          </form>
-          {% endif %}
-          <p class="mt-3 text-[11px] text-slate-500"><i class="bi bi-clock-history mr-1"></i> ICICI session tokens expire daily — reconnect each morning via the ICICI login redirect.</p>
-        </div>
-
-      </div>
-
-      <!-- Risk Disclaimer -->
-      <div class="mt-6 rounded-2xl border border-amber-500/25 bg-gradient-to-br from-amber-500/10 to-transparent p-5 md:p-6">
-        <h2 class="flex items-center gap-2 text-sm font-bold text-amber-400"><i class="bi bi-shield-exclamation text-base"></i> Risk Disclaimer</h2>
-        <div class="mt-3 space-y-2 text-xs leading-relaxed text-slate-400">
-          <div class="font-semibold text-amber-400/90">⚠️ Automated trading carries significant risk.</div>
-          <div class="flex items-start gap-2"><span class="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-slate-500"></span>Always start with <span class="font-semibold text-amber-300">Paper Mode</span> to verify signals match your expectation.</div>
-          <div class="flex items-start gap-2"><span class="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-slate-500"></span>Set a daily loss limit you are 100% comfortable losing.</div>
-          <div class="flex items-start gap-2"><span class="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-slate-500"></span>The system places MIS (intraday) orders — all positions auto-close by 3:20 PM.</div>
-          <div class="flex items-start gap-2"><span class="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-slate-500"></span>This platform is not SEBI registered. You are responsible for your own trades.</div>
-          <div class="flex items-start gap-2"><span class="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-slate-500"></span>Never trade with capital you cannot afford to lose.</div>
-        </div>
-      </div>
-    </div>
-
-    <!-- ══════════ RIGHT — TRADE CONFIGURATION ══════════ -->
-    <div class="lg:col-span-2">
-      <div class="rounded-2xl border border-slate-700/60 bg-slate-900/60 p-5 md:p-6">
-        <h2 class="flex items-center gap-2 text-sm font-bold text-white"><span class="flex h-6 w-6 items-center justify-center rounded-lg bg-gradient-to-br from-emerald-500 to-teal-600 text-[11px] font-extrabold text-white">2</span> Trade Configuration</h2>
-        <p class="mt-1 mb-5 text-xs text-slate-500">Safety rails for AutoTrade. All settings apply instantly.</p>
-
-        <form method="post">
-          {% csrf_token %}
-
-          <!-- Mode -->
-          <div class="mb-5">
-            <label class="mb-2 block text-xs font-semibold text-slate-300">Mode</label>
-            <div class="grid grid-cols-2 gap-3">
-              <label class="cursor-pointer rounded-xl border px-3.5 py-3 transition {% if profile.paper_mode %}border-amber-400/60 bg-amber-500/10 shadow-lg shadow-amber-900/20{% else %}border-slate-700 bg-slate-800/60{% endif %}">
-                <input type="radio" name="paper_mode" value="1" class="mr-2 accent-amber-400" {% if profile.paper_mode %}checked{% endif %}>
-                <span>
-                  <span class="block text-sm font-bold text-amber-400"><i class="bi bi-shield-check mr-1"></i>Paper</span>
-                  <span class="block text-[10px] text-slate-500">Simulated · no real orders</span>
-                </span>
-              </label>
-              <label class="cursor-pointer rounded-xl border px-3.5 py-3 transition {% if not profile.paper_mode %}border-red-400/60 bg-red-500/10 shadow-lg shadow-red-900/20{% else %}border-slate-700 bg-slate-800/60{% endif %}">
-                <input type="radio" name="paper_mode" value="0" class="mr-2 accent-red-500" {% if not profile.paper_mode %}checked{% endif %}>
-                <span>
-                  <span class="block text-sm font-bold text-red-400"><i class="bi bi-lightning-fill mr-1"></i>Live</span>
-                  <span class="block text-[10px] text-slate-500">Real orders · real money</span>
-                </span>
-              </label>
-            </div>
-          </div>
-
-          <!-- Indices -->
-          <div class="mb-5">
-            <label class="mb-2 block text-xs font-semibold text-slate-300">Indices to trade</label>
-            <div class="flex flex-wrap gap-2">
-              <label class="cursor-pointer rounded-lg border px-3.5 py-2 text-xs font-semibold transition {% if 'NIFTY' in profile.indices %}border-blue-400/60 bg-blue-500/15 text-blue-300{% else %}border-slate-700 bg-slate-800/60 text-slate-400{% endif %}"><input type="checkbox" name="indices" value="NIFTY" id="idx-n" class="mr-1.5 accent-blue-500" {% if "NIFTY" in profile.indices %}checked{% endif %}><span for="idx-n">NIFTY</span></label>
-              <label class="cursor-pointer rounded-lg border px-3.5 py-2 text-xs font-semibold transition {% if 'SENSEX' in profile.indices %}border-indigo-400/60 bg-indigo-500/15 text-indigo-300{% else %}border-slate-700 bg-slate-800/60 text-slate-400{% endif %}"><input type="checkbox" name="indices" value="SENSEX" id="idx-s" class="mr-1.5 accent-indigo-500" {% if "SENSEX" in profile.indices %}checked{% endif %}><span for="idx-s">SENSEX</span></label>
-              <label class="cursor-pointer rounded-lg border px-3.5 py-2 text-xs font-semibold transition {% if 'BANKNIFTY' in profile.indices %}border-violet-400/60 bg-violet-500/15 text-violet-300{% else %}border-slate-700 bg-slate-800/60 text-slate-400{% endif %}"><input type="checkbox" name="indices" value="BANKNIFTY" id="idx-b" class="mr-1.5 accent-violet-500" {% if "BANKNIFTY" in profile.indices %}checked{% endif %}><span for="idx-b">BANKNIFTY</span></label>
-            </div>
-          </div>
-
-          <!-- Numeric fields -->
-          <div class="mb-4">
-            <label class="mb-1.5 flex items-center justify-between text-xs font-semibold text-slate-300">Lots per trade <span class="text-[10px] font-normal text-slate-500">NIFTY lot = 65 qty</span></label>
-            <div class="relative">
-              <input type="number" name="lots" value="{{ profile.lots_per_trade }}" min="1" max="10" class="w-full rounded-lg border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-sm text-slate-100 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/25">
-            </div>
-            <p class="mt-1.5 text-[10.5px] text-slate-500">1 lot at ₹180 = ₹11,700 capital needed.</p>
-          </div>
-
-          <div class="mb-4">
-            <label class="mb-1.5 block text-xs font-semibold text-slate-300">Max open trades at once</label>
-            <input type="number" name="max_trades" value="{{ profile.max_open_trades }}" min="1" max="5" class="w-full rounded-lg border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-sm text-slate-100 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/25">
-          </div>
-
-          <div class="mb-4">
-            <label class="mb-1.5 block text-xs font-semibold text-slate-300">Daily loss limit (₹)</label>
-            <div class="relative">
-              <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-red-400/70">₹</span>
-              <input type="number" name="loss_limit" value="{{ profile.daily_loss_limit|floatformat:0 }}" min="500" step="500" class="w-full rounded-lg border border-slate-700 bg-slate-900 py-2.5 pl-8 pr-3.5 text-sm text-slate-100 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/25">
-            </div>
-            <p class="mt-1.5 text-[10.5px] text-slate-500">AutoTrade stops for the day when this loss is hit.</p>
-          </div>
-
-          <div class="mb-4">
-            <label class="mb-1.5 flex items-center justify-between text-xs font-semibold text-slate-300">Max consecutive losses <span class="rounded-md px-2 py-0.5 text-[10px] font-bold {% if profile.consecutive_losses > 0 %}bg-red-500/15 text-red-400{% else %}bg-slate-800 text-slate-500{% endif %}">streak: {{ profile.consecutive_losses }}</span></label>
-            <input type="number" name="max_consecutive_losses" value="{{ profile.max_consecutive_losses }}" min="1" max="10" class="w-full rounded-lg border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-sm text-slate-100 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/25">
-            <p class="mt-1.5 text-[10.5px] text-slate-500">AutoTrade auto-pauses after this many back-to-back losses.</p>
-          </div>
-
-          <div class="mb-4">
-            <label class="mb-1.5 flex items-center justify-between text-xs font-semibold text-slate-300">Max trades per day <span class="rounded-md px-2 py-0.5 text-[10px] font-bold bg-blue-500/15 text-blue-300">today: {{ profile.trades_today }}</span></label>
-            <input type="number" name="max_trades_per_day" value="{{ profile.max_trades_per_day }}" min="1" max="20" class="w-full rounded-lg border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-sm text-slate-100 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/25">
-            <p class="mt-1.5 text-[10.5px] text-slate-500">Hard limit on total orders placed today.</p>
-          </div>
-
-          <!-- Confidence -->
-          <div class="mb-5">
-            <label class="mb-1.5 block text-xs font-semibold text-slate-300">Minimum signal confidence</label>
-            <select name="confidence" class="w-full cursor-pointer rounded-lg border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-sm text-slate-100 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/25">
-              <option value="HIGH" {% if profile.min_confidence == "HIGH" %}selected{% endif %}>HIGH signals only (safer)</option>
-              <option value="MEDIUM" {% if profile.min_confidence == "MEDIUM" %}selected{% endif %}>MEDIUM + HIGH signals</option>
-            </select>
-          </div>
-
-          <button type="submit" class="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-500 to-indigo-600 px-4 py-3 text-sm font-bold text-white shadow-lg shadow-blue-900/40 transition hover:brightness-110">
-            <i class="bi bi-check-lg text-base"></i> Save Settings
-          </button>
-        </form>
-
-        <!-- Kill Switch -->
-        {% if profile.kill_switch %}
-        <div class="mt-6 rounded-xl border border-red-500/40 bg-red-500/10 p-4">
-          <div class="mb-3 flex items-center gap-3">
-            <i class="bi bi-slash-circle-fill text-2xl text-red-500"></i>
-            <div>
-              <div class="text-sm font-bold text-red-400">KILL SWITCH ACTIVE</div>
-              <div class="text-xs text-red-300/80">{{ profile.kill_switch_reason|default:"Manually activated" }}</div>
-            </div>
-          </div>
-          <form method="post" action="/autotrade/kill-switch/">{% csrf_token %}<input type="hidden" name="action" value="reset">
-            <button type="submit" class="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-red-500 to-rose-600 px-4 py-3 text-sm font-bold text-white transition hover:brightness-110"><i class="bi bi-power"></i> Reset Kill Switch &amp; Resume Trading</button>
-          </form>
-        </div>
-        {% else %}
-        <div class="mt-6 rounded-xl border border-slate-700 bg-slate-800/40 p-4">
-          <div class="mb-3 flex items-center gap-2 text-xs font-semibold text-slate-400"><i class="bi bi-slash-circle text-base text-slate-500"></i> Emergency Kill Switch — stops ALL trading instantly</div>
-          <form method="post" action="/autotrade/kill-switch/">{% csrf_token %}<input type="hidden" name="action" value="activate">
-            <button type="submit" onclick="return confirm('This will immediately stop all AutoTrade activity. Are you sure?')" class="flex w-full items-center justify-center gap-2 rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm font-bold text-red-400 transition hover:bg-red-500/20"><i class="bi bi-slash-circle"></i> Activate Kill Switch</button>
-          </form>
+        {% if account.expired %}
+        <div class="bs-msg err" role="alert"><i class="bi bi-clock-history"></i>
+          <span><b>Session expired.</b> {{ account.label }} sessions last one trading day. Reconnect below to use broker features today — your settings are kept.</span>
         </div>
         {% endif %}
-      </div>
-    </div>
 
+        {% if account.active_mismatch %}
+        <div class="bs-msg warn"><i class="bi bi-exclamation-triangle-fill"></i>
+          <div>Orders are set to go to <b>{{ profile.broker|title }}</b>, which is not connected.
+            <form method="post" action="{% url 'autotrade:api_set_broker' %}" style="display:inline">{% csrf_token %}<input type="hidden" name="broker" value="{{ account.broker }}"><button class="bs-btn" type="submit" style="margin-left:8px;padding:5px 10px">Use {{ account.label }} for orders</button></form>
+          </div>
+        </div>
+        {% endif %}
+
+        {% for b in account.extra_connected %}
+        <div class="bs-msg warn"><i class="bi bi-exclamation-triangle-fill"></i>
+          <div>{{ b|title }} is also connected. Only one broker account is allowed — disconnect the one you don't use.
+            <form method="post" action="{% if b == 'kite' %}{% url 'autotrade:disconnect_kite' %}{% elif b == 'dhan' %}{% url 'autotrade:disconnect_dhan' %}{% elif b == 'fyers' %}{% url 'autotrade:disconnect_fyers' %}{% elif b == 'angelone' %}{% url 'autotrade:disconnect_angel_one' %}{% elif b == 'icici' %}{% url 'autotrade:disconnect_icici' %}{% else %}{% url 'autotrade:disconnect_upstox' %}{% endif %}" style="display:inline">{% csrf_token %}<button class="bs-btn danger" type="submit" style="margin-left:8px;padding:5px 10px" {% if change_block %}disabled title="{{ change_block }}"{% endif %}>Disconnect {{ b|title }}</button></form>
+          </div>
+        </div>
+        {% endfor %}
+
+        <div class="bs-actions">
+          {% if account.broker == 'upstox' %}<a class="bs-btn primary" href="{% url 'autotrade:connect_upstox' %}"><i class="bi bi-arrow-repeat"></i> Reconnect Upstox</a>
+          {% elif account.broker == 'kite' %}<a class="bs-btn primary" href="{% url 'autotrade:connect_kite' %}"><i class="bi bi-arrow-repeat"></i> Reconnect Kite</a>
+          {% else %}<button class="bs-btn primary" type="button" onclick="bsShow('{{ account.broker }}')"><i class="bi bi-key"></i> Update credentials</button>{% endif %}
+          <form method="post" action="{% if account.broker == 'kite' %}{% url 'autotrade:disconnect_kite' %}{% elif account.broker == 'dhan' %}{% url 'autotrade:disconnect_dhan' %}{% elif account.broker == 'fyers' %}{% url 'autotrade:disconnect_fyers' %}{% elif account.broker == 'angelone' %}{% url 'autotrade:disconnect_angel_one' %}{% elif account.broker == 'icici' %}{% url 'autotrade:disconnect_icici' %}{% else %}{% url 'autotrade:disconnect_upstox' %}{% endif %}">
+            {% csrf_token %}
+            <button class="bs-btn danger" type="submit" {% if change_block %}disabled title="{{ change_block }}"{% endif %} onclick="return bsConfirm(this, 'Disconnect {{ account.label }}? Stored credentials will be deleted.')"><i class="bi bi-plug"></i> Disconnect</button>
+          </form>
+        </div>
+        {% if change_block %}<div class="bs-note"><i class="bi bi-lock"></i> {{ change_block }}</div>{% endif %}
+      {% else %}
+        <div class="bs-tv-head">
+          <div class="bs-tv-title">Trade with your broker</div>
+          <label class="bs-search"><i class="bi bi-search" aria-hidden="true"></i><input id="bs-q" type="search" placeholder="Search brokers" aria-label="Search brokers" oninput="bsFilter(this.value)"></label>
+        </div>
+        <div class="bs-tiles" id="bs-tiles">
+          <button type="button" class="bs-tile" data-name="paper trading simulator" onclick="bsPaper()">
+            <span class="bs-tile-logo paper"><i class="bi bi-journal-check"></i></span>
+            <span class="bs-tile-name">Paper Trading</span>
+            <span class="bs-tile-sub">Practice with virtual money · no broker needed</span>
+          </button>
+          {% for b in account.brokers %}
+          {% if b.why %}
+          <button type="button" class="bs-tile off" data-name="{{ b.label|lower }} {{ b.key }}" aria-disabled="true" title="{{ b.why }}">
+            <span class="bs-tile-logo"><img src="{% static b.logo %}" alt="" onerror="this.style.display='none'"></span>
+            <span class="bs-tile-name">{{ b.label }}</span>
+            <span class="bs-tile-sub">Not available yet · {{ b.why }}</span>
+          </button>
+          {% else %}
+          <button type="button" class="bs-tile" data-name="{{ b.label|lower }} {{ b.key }}" data-perm="{{ b.permissions }}" onclick="bsShow('{{ b.key }}')">
+            {% if b.key == 'upstox' %}<span class="bs-tile-badge">Best supported</span>{% endif %}
+            <span class="bs-tile-logo"><img src="{% static b.logo %}" alt="" onerror="this.style.display='none'"></span>
+            <span class="bs-tile-name">{{ b.label }}</span>
+            <span class="bs-tile-sub">{% if b.key == 'dhan' %}Access token{% elif b.key == 'angelone' %}SmartAPI · MPIN + TOTP{% else %}Log in on {{ b.label }}{% endif %}</span>
+          </button>
+          {% endif %}
+          {% endfor %}
+        </div>
+        <div class="bs-empty" id="bs-none" hidden>No broker matches your search.</div>
+      {% endif %}
+
+      <div class="bs-shield"><i class="bi bi-shield-lock"></i><span>Keys and tokens are stored encrypted, never shown again, and deleted when you disconnect. A broker account can be linked to only one TradeAssist user.</span></div>
+      </div>
+    </section>
+
+    <!-- ── Emergency stop ── -->
+    <section class="bs-card bs-kill" aria-labelledby="bs-kill-t">
+      <div class="bs-card-h">
+        <div class="bs-card-t" id="bs-kill-t">Emergency stop</div>
+        <div class="bs-card-d">Stops all AutoTrade activity immediately. Open positions are not closed by this switch.</div>
+      </div>
+      <div class="bs-body">
+        {% if profile.kill_switch %}
+        <div class="bs-msg err"><i class="bi bi-slash-circle-fill"></i><span><b>Kill switch is ON</b> — {{ profile.kill_switch_reason|default:"manually activated" }}</span></div>
+        <form method="post" action="/autotrade/kill-switch/">{% csrf_token %}<input type="hidden" name="action" value="reset"><button class="bs-btn block" type="submit">Turn kill switch off</button></form>
+        {% else %}
+        <form method="post" action="/autotrade/kill-switch/">{% csrf_token %}<input type="hidden" name="action" value="activate"><button class="bs-btn danger block" type="submit" onclick="return bsConfirm(this, 'Stop all AutoTrade activity now?')"><i class="bi bi-slash-circle"></i> Stop all trading now</button></form>
+        {% endif %}
+      </div>
+    </section>
+  </div>
+
+  <!-- ── 2 + 3. Mode and limits (one form → settings_view) ── -->
+  <section class="bs-card" aria-labelledby="bs-risk-t">
+    <form method="post">
+      {% csrf_token %}
+      <div class="bs-card-h">
+        <div class="bs-step">Step 2</div>
+        <div class="bs-card-t">Trading mode</div>
+      </div>
+      <div class="bs-body">
+        <div class="bs-mode">
+          <label><input type="radio" name="paper_mode" value="1" {% if profile.paper_mode %}checked{% endif %}><span><span class="t">Paper</span><br><span class="d">Simulated · no real money</span></span></label>
+          <label><input type="radio" name="paper_mode" value="0" {% if not profile.paper_mode %}checked{% endif %}><span><span class="t">Live</span><br><span class="d">Real orders · real money</span></span></label>
+        </div>
+        <ul class="bs-check" aria-label="Live trading checklist">
+          {% if live_ready %}
+          <li><i class="bi bi-check-circle-fill" style="color:var(--bs-up)"></i>Ready for live trading.</li>
+          {% else %}
+          {% for i in live_issues %}<li><i class="bi bi-x-circle-fill" style="color:var(--bs-dn)"></i>{{ i.msg }}</li>{% endfor %}
+          {% endif %}
+        </ul>
+      </div>
+
+      <div class="bs-card-h" style="border-top:1px solid var(--bs-line);padding-top:16px">
+        <div class="bs-step">Step 3</div>
+        <div class="bs-card-t" id="bs-risk-t">Safety limits</div>
+        <div class="bs-card-d">AutoTrade stops on its own when any limit is reached.</div>
+      </div>
+      <div class="bs-body">
+        <div class="bs-field"><label>Indices to trade</label>
+          <div class="bs-idx">
+            <label><input type="checkbox" name="indices" value="NIFTY" {% if "NIFTY" in profile.indices %}checked{% endif %}> NIFTY</label>
+            <label><input type="checkbox" name="indices" value="SENSEX" {% if "SENSEX" in profile.indices %}checked{% endif %}> SENSEX</label>
+            <label><input type="checkbox" name="indices" value="BANKNIFTY" {% if "BANKNIFTY" in profile.indices %}checked{% endif %}> BANKNIFTY</label>
+          </div>
+        </div>
+        <div class="bs-two">
+          <div class="bs-field"><label for="bs-lots">Lots per trade</label><input class="bs-input" id="bs-lots" type="number" name="lots" value="{{ profile.lots_per_trade }}" min="1" max="10"></div>
+          <div class="bs-field"><label for="bs-maxopen">Max open trades</label><input class="bs-input" id="bs-maxopen" type="number" name="max_trades" value="{{ profile.max_open_trades }}" min="1" max="5"></div>
+          <div class="bs-field"><label for="bs-loss">Daily loss limit (₹)</label><input class="bs-input" id="bs-loss" type="number" name="loss_limit" value="{{ profile.daily_loss_limit|floatformat:0 }}" min="500" step="500"></div>
+          <div class="bs-field"><label for="bs-perday">Max trades per day <small>today {{ profile.trades_today }}</small></label><input class="bs-input" id="bs-perday" type="number" name="max_trades_per_day" value="{{ profile.max_trades_per_day }}" min="1" max="20"></div>
+          <div class="bs-field"><label for="bs-streak">Pause after losses in a row <small>now {{ profile.consecutive_losses }}</small></label><input class="bs-input" id="bs-streak" type="number" name="max_consecutive_losses" value="{{ profile.max_consecutive_losses }}" min="1" max="10"></div>
+          <div class="bs-field"><label for="bs-conf">Signals to take</label>
+            <select class="bs-input" id="bs-conf" name="confidence">
+              <option value="HIGH" {% if profile.min_confidence == "HIGH" %}selected{% endif %}>HIGH confidence only (safer)</option>
+              <option value="MEDIUM" {% if profile.min_confidence == "MEDIUM" %}selected{% endif %}>MEDIUM and HIGH</option>
+            </select></div>
+        </div>
+        <div class="bs-field"><label>Day-end close</label>
+          <div class="bs-idx">
+            <label><input type="radio" name="carry_forward" value="0" {% if not profile.carry_forward %}checked{% endif %}> Auto-close at day end (3:24 PM)</label>
+            <label><input type="radio" name="carry_forward" value="1" {% if profile.carry_forward %}checked{% endif %}> Carry forward past the session</label>
+          </div>
+          <div class="bs-note">Carry-forward skips the automatic day-end square-off, so positions are held overnight. A 10-second popup at <b>3:23:50 PM</b> lets you cancel today's close without changing this setting. Note: a <b>live MIS</b> position is still squared off by your broker at its own cutoff — carry-forward is guaranteed for Paper and NRML positions.</div>
+        </div>
+        <div class="bs-note">Choose signal engines and capital-based sizing in <a href="{% url 'autotrade:my_account' %}#trading-prefs" style="color:var(--bs-acc)">Trader Profile</a>.</div>
+        {% if can_save %}
+        <button class="bs-btn primary block" type="submit" onclick="return bsLiveConfirm(this.form)"><i class="bi bi-check-lg"></i> Save mode &amp; limits</button>
+        {% else %}
+        <div class="bs-msg warn" role="note"><i class="bi bi-lock"></i><span>Saving trading mode and limits needs an active plan or free trial. You can still connect a broker now. <a href="/pricing/" style="color:inherit;font-weight:700">See plans</a></span></div>
+        <button class="bs-btn primary block" type="submit" disabled><i class="bi bi-lock"></i> Save mode &amp; limits</button>
+        {% endif %}
+        <div class="bs-note">Automated trading can lose money quickly. Start in Paper mode, use a loss limit you can afford, and remember intraday positions are closed automatically before the market closes. TradeAssist is not SEBI registered; you are responsible for your trades.</div>
+      </div>
+    </form>
+  </section>
   </div>
 </div>
 
+<dialog class="bs-dialog" id="bs-dialog" aria-labelledby="bs-dlg-title">
+  <div class="bs-dlg-head">
+    <span class="bs-tile-logo sm"><img id="bs-dlg-logo" src="" alt=""></span>
+    <div class="bs-dlg-title" id="bs-dlg-title">Connect broker</div>
+    <button type="button" class="bs-dlg-x" onclick="document.getElementById('bs-dialog').close()" aria-label="Close">×</button>
+  </div>
+  <div class="bs-dlg-body">
+      <div class="bs-perm" id="bs-dlg-perm" hidden><i class="bi bi-info-circle" aria-hidden="true"></i><span><b>This connection allows TradeAssist to:</b> <span id="bs-dlg-perm-t"></span> Connecting does not turn AutoTrade on.</span></div>
+      <!-- Connect forms: one visible at a time -->
+      <div class="bs-form" id="bs-form-upstox" hidden>
+        <div class="bs-note">You'll be sent to <b>Upstox</b> to log in. TradeAssist never sees your Upstox password.</div>
+        <a class="bs-btn primary block" href="{% url 'autotrade:connect_upstox' %}"><i class="bi bi-box-arrow-up-right"></i> Log in with Upstox</a>
+      </div>
+      <form class="bs-form" id="bs-form-kite" method="post" action="{% url 'autotrade:connect_kite' %}" hidden>
+        {% csrf_token %}
+        <div class="bs-note">Needs your own Kite Connect app (developers.kite.trade) with this redirect URL: <span class="bs-code">{{ callback_base }}kite/callback/</span>. You'll then log in on Zerodha's site.</div>
+        <div class="bs-field"><label for="kite_api_key">Kite API key</label><input class="bs-input" id="kite_api_key" name="kite_api_key" autocomplete="off" required></div>
+        <div class="bs-field"><label for="kite_api_secret">Kite API secret</label><input class="bs-input" id="kite_api_secret" type="password" name="kite_api_secret" autocomplete="new-password" required></div>
+        <button class="bs-btn primary block" type="submit">Continue to Zerodha login</button>
+      </form>
+      <form class="bs-form" id="bs-form-dhan" method="post" action="{% url 'autotrade:connect_dhan' %}" hidden>
+        {% csrf_token %}
+        <div class="bs-note">Create an access token at dhanhq.co → API Access. The token is checked with Dhan before it is saved.</div>
+        <div class="bs-field"><label for="dhan_client_id">Dhan client ID</label><input class="bs-input" id="dhan_client_id" name="dhan_client_id" autocomplete="off" required></div>
+        <div class="bs-field"><label for="dhan_access_token">Access token</label><input class="bs-input" id="dhan_access_token" type="password" name="dhan_access_token" autocomplete="new-password" required></div>
+        <button class="bs-btn primary block" type="submit">Connect Dhan</button>
+      </form>
+      <form class="bs-form" id="bs-form-fyers" method="post" action="{% url 'autotrade:connect_fyers' %}" hidden>
+        {% csrf_token %}
+        <div class="bs-note">Needs your own Fyers API app (myapi.fyers.in) with this redirect URL: <span class="bs-code">{{ callback_base }}fyers/callback/</span>. You'll then log in on Fyers' site.</div>
+        <div class="bs-field"><label for="fyers_app_id">App ID</label><input class="bs-input" id="fyers_app_id" name="app_id" autocomplete="off" required></div>
+        <div class="bs-field"><label for="fyers_app_secret">App secret</label><input class="bs-input" id="fyers_app_secret" type="password" name="app_secret" autocomplete="new-password" required></div>
+        <button class="bs-btn primary block" type="submit">Continue to Fyers login</button>
+      </form>
+      <form class="bs-form" id="bs-form-angelone" method="post" action="{% url 'autotrade:connect_angel_one' %}" hidden>
+        {% csrf_token %}
+        <div class="bs-msg warn"><i class="bi bi-exclamation-triangle-fill"></i><span>Angel One has no login redirect: TradeAssist must store your <b>MPIN and TOTP secret</b> (encrypted) to renew the session each day. Together they can log in to your account. Connect only if you accept that.</span></div>
+        <div class="bs-field"><label for="ao_api_key">SmartAPI key</label><input class="bs-input" id="ao_api_key" name="api_key" autocomplete="off" required></div>
+        <div class="bs-field"><label for="ao_client_id">Client ID</label><input class="bs-input" id="ao_client_id" name="client_id" autocomplete="off" required></div>
+        <div class="bs-two">
+          <div class="bs-field"><label for="ao_mpin">MPIN <small>4 digits</small></label><input class="bs-input" id="ao_mpin" type="password" name="mpin" inputmode="numeric" autocomplete="new-password" required></div>
+          <div class="bs-field"><label for="ao_totp">TOTP secret <small>Angel One app → Enable TOTP</small></label><input class="bs-input" id="ao_totp" type="password" name="totp_secret" autocomplete="new-password" required></div>
+        </div>
+        <button class="bs-btn primary block" type="submit">Connect Angel One</button>
+      </form>
+      <form class="bs-form" id="bs-form-icici" method="post" action="{% url 'autotrade:connect_icici' %}" hidden>
+        {% csrf_token %}
+        <div class="bs-note">Needs a Breeze API key (api.icicidirect.com). You'll then log in on ICICI's site.</div>
+        <div class="bs-field"><label for="icici_api_key">API key</label><input class="bs-input" id="icici_api_key" name="api_key" autocomplete="off" required></div>
+        <div class="bs-field"><label for="icici_api_secret">API secret</label><input class="bs-input" id="icici_api_secret" type="password" name="api_secret" autocomplete="new-password" required></div>
+        <button class="bs-btn primary block" type="submit">Continue to ICICI login</button>
+      </form>
+
+    <div class="bs-shield"><i class="bi bi-shield-lock"></i><span>Stored encrypted, never shown again, deleted when you disconnect. One TradeAssist user per broker account.</span></div>
+  </div>
+</dialog>
+
 <script>
-function switchBroker(b) {
-  document.querySelectorAll('.broker-tab').forEach(el => el.classList.remove('active'));
-  document.querySelectorAll('.broker-panel').forEach(el => el.classList.remove('active'));
-  document.querySelector('[onclick="switchBroker(\''+b+'\')"]').classList.add('active');
-  document.getElementById('panel-'+b).classList.add('active');
+var BS_PAPER = {{ profile.paper_mode|yesno:"true,false" }};
+function bsShow(b){
+  document.querySelectorAll('.bs-form').forEach(function(f){ f.hidden = (f.id !== 'bs-form-' + b); });
+  var tile = document.querySelector('.bs-tile[onclick*="\'' + b + '\'"]');
+  var img = tile ? tile.querySelector('img') : document.querySelector('.bs-acct .bs-logo img');
+  var name = tile ? tile.querySelector('.bs-tile-name').textContent : '';
+  var perm = tile ? (tile.dataset.perm || '') : '';
+  document.getElementById('bs-dlg-perm-t').textContent = perm;
+  document.getElementById('bs-dlg-perm').hidden = !perm;
+  document.getElementById('bs-dlg-logo').src = img ? img.src : '';
+  document.getElementById('bs-dlg-title').textContent = name ? 'Connect ' + name : 'Update credentials';
+  var dlg = document.getElementById('bs-dialog');
+  if (dlg.showModal) { dlg.showModal(); } else { dlg.setAttribute('open', ''); }
+  var f = document.getElementById('bs-form-' + b);
+  if (f) { var i = f.querySelector('input:not([type=hidden])'); if (i) setTimeout(function(){ i.focus(); }, 50); }
+}
+function bsFilter(q){
+  q = (q || '').trim().toLowerCase(); var shown = 0;
+  document.querySelectorAll('#bs-tiles .bs-tile').forEach(function(t){
+    var hit = !q || t.dataset.name.indexOf(q) !== -1; t.hidden = !hit; if (hit) shown++;
+  });
+  document.getElementById('bs-none').hidden = shown > 0;
+}
+function bsPaper(){
+  var r = document.querySelector('input[name=paper_mode][value="1"]');
+  if (r) { r.checked = true; r.closest('label').scrollIntoView({behavior:'smooth', block:'center'}); r.focus(); }
+}
+/* Inline two-step confirm (window.confirm is unreliable in embedded views). */
+function bsConfirm(btn, text){
+  if (btn.dataset.armed === '1') return true;
+  btn.dataset.armed = '1'; btn.dataset.label = btn.innerHTML;
+  btn.innerHTML = 'Tap again to confirm';
+  btn.title = text;
+  setTimeout(function(){ btn.dataset.armed = ''; btn.innerHTML = btn.dataset.label; }, 4000);
+  return false;
+}
+function bsLiveConfirm(form){
+  var live = form.querySelector('input[name=paper_mode][value="0"]');
+  if (live && live.checked && BS_PAPER) {
+    return bsConfirm(form.querySelector('button[type=submit]'), 'Switch to LIVE trading with real money?');
+  }
+  return true;
 }
 </script>
-
 {% endblock %}

@@ -12,7 +12,12 @@ urlpatterns = [
     path("token/", views.api_token_info, name="api_token_info"),
     # Phase 7: new endpoints
     path("scanner/", views.api_scanner, name="api_scanner"),
-    path("futures/positions/", views.api_futures_positions, name="api_futures_positions"),
     path("risk/", views.api_risk_summary, name="api_risk_summary"),
     path("keys/", views.api_key_info, name="api_key_info"),
+    # Read-only paper account value (FundFlow practice treasury)
+    path("paper/summary/", views.api_paper_summary, name="api_paper_summary"),
+    # FundFlow advisory portal: read the client's account, and stop (never start) the algo
+    path("advisory/account/", views.api_advisory_account, name="api_advisory_account"),
+    path("advisory/daily/", views.api_advisory_daily, name="api_advisory_daily"),
+    path("advisory/pause/", views.api_advisory_pause, name="api_advisory_pause"),
 ]

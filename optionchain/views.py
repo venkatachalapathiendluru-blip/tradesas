@@ -9,6 +9,19 @@ from accounts.decorators import pro_required, preview_for_non_pro
 from .services import fetch_option_chain, STEP_MAP, _expiry_list
 
 
+
+def _oc_vix_info(direct, cached):
+    """VIX card fields (optionchain.vix): value text or 'N/A', status, source,
+    time, and the card's existing bands (>22 elevated, <14 low) only for a
+    current reading."""
+    from optionchain import vix as _vixmod
+
+    r = direct if direct is not None and direct.status() == _vixmod.AVAILABLE else _vixmod.best_reading(cached)
+    f = _vixmod.display_fields(r)
+    f["status_label"] = _vixmod.status_label(f)
+    f["tone"] = _vixmod.tone(f["vix"], f["vix_status"], low_below=14, high_above=22)
+    return f
+
 def _normalize(val, min_val, max_val):
     if max_val == min_val:
         return 50.0
@@ -52,14 +65,79 @@ def _cache_to_option_data(chain_map: dict, expiry: str) -> list:
                 "straddle": v.get("straddle", 0),
                 "ce_delta": v.get("ce_delta", 0),
                 "pe_delta": v.get("pe_delta", 0),
-                "gamma": 0,
+                "gamma": v.get("gamma", 0),
                 "ce_theta": v.get("ce_theta", 0),
-                "pe_theta": 0,
+                "pe_theta": v.get("pe_theta", 0),
                 "vega": v.get("vega", 0),
                 "dte": dte,
             }
         )
     return rows
+
+
+_CALL_RESULT = {"WIN_T2": "T2 hit", "WIN_T1": "T1 hit", "LOSS": "Stopped out",
+                "PENDING": "Open", "EXPIRED": "Closed at exit"}
+
+
+def _today_call_status(index, now=None):
+    """Today's official calls for ``index`` and why the card shows no trade.
+
+    {"open_call": TradeSignal|None, "calls": [...], "headline": str, "detail": str}.
+    Display only; never fails the page.
+    """
+    import pytz
+    from django.utils import timezone
+
+    ist = pytz.timezone("Asia/Kolkata")
+    now = (now or timezone.now()).astimezone(ist)
+    out = {"open_call": None, "calls": [], "headline": "", "detail": ""}
+    try:
+        from accounts.models import TradeSignal
+        from accounts.official_call import official_ids
+
+        sigs = list(TradeSignal.objects.filter(
+            index=index, direction__in=["CE", "PE"], generated_at__date=now.date(),
+            generated_at__lte=now))
+        ids = official_ids(sigs)
+        for s in sorted((s for s in sigs if s.id in ids), key=lambda r: r.generated_at):
+            # outcome as of ``now`` (a later resolution is not known yet)
+            outcome = s.outcome if s.resolved_at and s.resolved_at <= now else "PENDING"
+            if outcome == "PENDING":
+                out["open_call"] = s
+            out["calls"].append({
+                "time": s.generated_at.astimezone(ist).strftime("%H:%M"),
+                "side": s.direction,
+                "strike": s.strike,
+                "result": _CALL_RESULT.get(outcome, outcome),
+                "css": ("win" if outcome in ("WIN_T1", "WIN_T2") else
+                        "loss" if outcome == "LOSS" else "open" if outcome == "PENDING" else "flat"),
+                "pnl_pct": s.pnl_pct if outcome != "PENDING" else None,
+            })
+    except Exception:
+        pass
+
+    try:
+        from marketdata.holidays import is_trading_day
+        trading_day = is_trading_day(now.date())
+    except Exception:
+        trading_day = now.weekday() < 5
+    hm = (now.hour, now.minute)
+    last = out["calls"][-1] if out["calls"] else None
+    if not trading_day:
+        out["headline"], out["detail"] = "Market closed today", "Calls start on the next trading day after 09:55."
+    elif hm < (9, 15):
+        out["headline"], out["detail"] = "Pre-open", "Calls start after 09:55 — the first 40 minutes are too noisy to trade."
+    elif hm < (9, 55):
+        out["headline"], out["detail"] = "Opening window", "No calls before 09:55 — opening moves reverse too often (21 Oct: 1 win, 5 losses)."
+    elif hm >= (15, 30):
+        out["headline"] = "Market closed"
+        out["detail"] = "Next calls tomorrow after 09:55." if out["calls"] else "No call was made today."
+    elif last:
+        out["headline"] = f"Last call: BUY {last['side']} {last['strike']} — {last['result']}"
+        out["detail"] = "Don't chase the old call. Wait for the next one — engines check every 5 minutes."
+    else:
+        out["headline"], out["detail"] = "No call yet today", "Engines check every 5 minutes; a call appears here when one fires."
+    return out
 
 
 @login_required
@@ -94,6 +172,7 @@ def option_chain(request):
     # ── 1. Try Upstox direct API (best data: real OI, Greeks, Volume) ──
     _upstox_used = False
     _direct_live_observed_at = None
+    _vix_direct = None          # provenance of a VIX read straight from Upstox quotes
     if _upstox.is_authenticated() and _target_expiry:
         try:
             _result = _upstox.fetch_option_chain(index, _target_expiry)
@@ -104,6 +183,10 @@ def option_chain(request):
                 _quotes = _upstox.fetch_market_quotes(index)
                 if _quotes:
                     vix = float(_quotes.get("vix") or 0)
+                    if _quotes.get("vix"):
+                        from optionchain import vix as _vixmod_q
+
+                        _vix_direct = _vixmod_q.reading(_quotes.get("vix"), "upstox", _quotes.get("vix_observed_at"))
                     if not underlying:
                         underlying = float(_quotes.get("spot") or 0)
                 import datetime as _dt, pytz as _pytz
@@ -401,10 +484,11 @@ def option_chain(request):
         + iv_score * 0.15
     )
 
+    # Grades describe option prices, not a direction (it used to say STRONG BUY)
     if buyer_score >= 75:
-        buyer_grade = "STRONG BUY"
+        buyer_grade = "FAVOURABLE"
     elif buyer_score >= 60:
-        buyer_grade = "BUY"
+        buyer_grade = "GOOD"
     elif buyer_score >= 45:
         buyer_grade = "NEUTRAL"
     elif buyer_score >= 30:
@@ -430,25 +514,13 @@ def option_chain(request):
 
     # The Option Chain must not manufacture a competing plan. Project the
     # current primary master TradeSignal through the canonical adaptor.
+    # The open OFFICIAL call (same call alerts and the Signal Log carry). It
+    # used to be TREND-only and PENDING-only: on 21 Oct NIFTY showed a trade
+    # ~80 of 375 minutes and "No Clear Setup" through the whole PE fall.
     master_signal = None
-    try:
-        from accounts.models import TradeSignal as _MasterTradeSignal
-        from django.utils import timezone as _master_tz
-
-        master_signal = (
-            _MasterTradeSignal.objects.filter(
-                index=index,
-                strategy_source="TREND",
-                signal_type="MAIN",
-                direction__in=["CE", "PE"],
-                outcome="PENDING",
-                generated_at__date=_master_tz.localdate(),
-            )
-            .order_by("-generated_at")
-            .first()
-        )
-    except Exception:
-        master_signal = None
+    call_status = _today_call_status(index)
+    if call_status["open_call"] is not None:
+        master_signal = call_status["open_call"]
 
     # DTE
     try:
@@ -458,6 +530,16 @@ def option_chain(request):
     except Exception:
         dte_val = None
 
+    # Time decay near expiry: the components above ignore it, so 12 Oct (1 DTE)
+    # read "83/100 Excellent" under the page's own "high theta decay" banner.
+    buyer_theta_note = ""
+    if dte_val is not None and dte_val <= 2:
+        _tf = {0: 0.6, 1: 0.8, 2: 0.9}[dte_val]
+        buyer_score = buyer_score * _tf
+        buyer_theta_note = (
+            "Expiry today — time decay is fastest" if dte_val == 0
+            else f"{dte_val} day{'s' if dte_val > 1 else ''} to expiry — time decay cuts this score"
+        )
     primary_trade = None
     buyer_setup = None
     if master_signal:
@@ -498,6 +580,7 @@ def option_chain(request):
             cache_payload=_quote_payload,
             cache_age_seconds=_quote_age,
             direct=_direct,
+            source_signal=master_signal,
         )
         _plan = buyer_setup["trade_plan"]
         _market = buyer_setup["option_market_data"]
@@ -525,47 +608,42 @@ def option_chain(request):
         }
 
     # ── Top Strike Rankings ──────────────────────────────────────────────
-    top_ce, top_pe = [], []
-    for r in option_data:
-        if atm_strike - step * 5 <= r["strikePrice"] <= atm_strike + step * 5:
-            ce_s = min(
-                100,
-                (
-                    r["call_oi_pct"] * 20
-                    + (r["call_oi"] / max(max_coi, 1)) * 30
-                    + max(0, 100 - r["call_iv_pct"]) * 0.15 * 20
-                    + r["ce_delta"] * 40
-                    if r["ce_delta"] >= 0
-                    else 0
-                ),
-            )
-            pe_s = min(
-                100,
-                r["put_oi_pct"] * 20
-                + (r["put_oi"] / max(max_poi, 1)) * 30
-                + max(0, 100 - r["put_iv_pct"]) * 0.15 * 20
-                + abs(r["pe_delta"]) * 40,
-            )
-            top_ce.append(
-                {
-                    "strike": int(r["strikePrice"]),
-                    "score": round(ce_s, 1),
-                    "ltp": r["call_ltp"],
-                    "oi": r["call_oi"],
-                    "iv": r["call_iv"],
-                }
-            )
-            top_pe.append(
-                {
-                    "strike": int(r["strikePrice"]),
-                    "score": round(pe_s, 1),
-                    "ltp": r["put_ltp"],
-                    "oi": r["put_oi"],
-                    "iv": r["put_iv"],
-                }
-            )
-    top_ce.sort(key=lambda x: x["score"], reverse=True)
-    top_pe.sort(key=lambda x: x["score"], reverse=True)
+    # Option writers defend strikes with the most open interest: the biggest
+    # CALL OI at/above spot caps the upside (resistance), the biggest PUT OI
+    # at/below spot floors the downside (support). The previous composite
+    # score multiplied a 0–100 percentage by 20, so every strike capped at
+    # 100 and the list came out in plain strike order.
+    _win = step * 12
+    _ce_rows = [r for r in option_data
+                if r.get("call_oi") and atm_strike <= r["strikePrice"] <= atm_strike + _win]
+    _pe_rows = [r for r in option_data
+                if r.get("put_oi") and atm_strike - _win <= r["strikePrice"] <= atm_strike]
+    _ce_max = max((r["call_oi"] for r in _ce_rows), default=0) or 1
+    _pe_max = max((r["put_oi"] for r in _pe_rows), default=0) or 1
+    top_ce = [
+        {
+            "strike": int(r["strikePrice"]),
+            "score": round(r["call_oi"] / _ce_max * 100, 1),
+            "ltp": r["call_ltp"],
+            "oi": r["call_oi"],
+            "iv": r["call_iv"],
+            "dist": int(r["strikePrice"] - underlying) if underlying else None,
+        }
+        for r in _ce_rows
+    ]
+    top_pe = [
+        {
+            "strike": int(r["strikePrice"]),
+            "score": round(r["put_oi"] / _pe_max * 100, 1),
+            "ltp": r["put_ltp"],
+            "oi": r["put_oi"],
+            "iv": r["put_iv"],
+            "dist": int(underlying - r["strikePrice"]) if underlying else None,
+        }
+        for r in _pe_rows
+    ]
+    top_ce.sort(key=lambda x: x["oi"], reverse=True)
+    top_pe.sort(key=lambda x: x["oi"], reverse=True)
     # Add breakeven to top strike items (can't do subtraction in Django templates)
     for item in top_ce:
         item["ce_breakeven"] = round(item["strike"] + item["ltp"])
@@ -622,25 +700,16 @@ def option_chain(request):
                 "severity": "high",
             }
         )
-    if not primary_trade:
-        warnings.append(
-            {
-                "type": "avoid",
-                "label": "Avoid Entry",
-                "detail": "No high-quality setup found across strikes",
-                "severity": "high",
-            }
-        )
-
     # ── AI Explanation ────────────────────────────────────────────────────
     parts = []
+    # PCR is positioning, not a direction (backtest: 'PCR > 1 ⇒ up' right 52%)
     if sentiment == "Bullish":
         parts.append(
-            f"Market showing bullish bias with PCR at {pcr:.2f} (put writing dominance)."
+            f"PCR {pcr:.2f} — put writers dominate (positioning, not a direction call)."
         )
     elif sentiment == "Bearish":
         parts.append(
-            f"Market showing bearish bias with PCR at {pcr:.2f} (call writing dominance)."
+            f"PCR {pcr:.2f} — call writers dominate (positioning, not a direction call)."
         )
     else:
         parts.append(
@@ -767,6 +836,7 @@ def option_chain(request):
         _strat_labels = {
             "TREND": "Trend", "SCALP": "Scalp", "VOLPROFILE": "Vol Profile",
             "SMARTMONEY": "Smart Money", "NIGHTPLAN": "Night Plan", "HARMONICS": "Harmonics",
+            "OCCHAIN": "Option Chain", "NEWS": "News",
         }
         for s in (
             _TS_oc.objects.filter(
@@ -833,12 +903,17 @@ def option_chain(request):
             "pcr": pcr,
             "max_pain": max_pain,
             "vix": vix,
+            "vix_info": _oc_vix_info(_vix_direct, _cached),
             "note": note,
             "step": step,
             # Buyer Decision Terminal fields
             "buyer_score": round(buyer_score),
+            "buyer_theta_note": buyer_theta_note,
             "buyer_grade": buyer_grade,
             "primary_trade": primary_trade,
+            "call_status": call_status,
+            "call_wall": top_ce[0] if top_ce else None,
+            "put_wall": top_pe[0] if top_pe else None,
             "buyer_setup": buyer_setup,
             "key_levels": key_levels,
             "score_components": score_components,
@@ -956,7 +1031,7 @@ def oi_patterns_api(request):
 
     Returns the 4-quadrant OI pattern classification for the current chain.
     """
-    from optionchain.services import classify_oi_patterns, summarize_oi_patterns, fetch_option_chain
+    from optionchain.services import classify_oi_patterns, summarize_oi_patterns
 
     index = request.GET.get("index", "NIFTY").upper()
     try:

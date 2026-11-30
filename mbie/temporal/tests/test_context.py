@@ -3,11 +3,14 @@ Tests for mbie.temporal.context
 """
 from __future__ import annotations
 
+import json
+
 from mbie.schemas import MarketState, Identity, Price, MarketStructure, VwapProfile, Options, Orderflow, Traps, Institutional, SignalContext, DataQuality, FieldMeta, Provenance
 from mbie.temporal.context import (
     create_temporal_reference,
     compute_state_deltas,
     build_temporal_context,
+    detect_temporal_events,
     _compare_field_meta
 )
 from mbie.schemas import _missing, _present
@@ -221,6 +224,22 @@ def test_build_temporal_context():
     assert timestamp_delta.previous == "2026-09-10T10:05:00Z"
     assert timestamp_delta.current == "2026-09-10T10:10:00Z"
     assert timestamp_delta.change_type == "VALUE_CHANGE"
+
+
+def test_temporal_structural_event_serializes_provenance_and_nested_values():
+    previous = create_test_marketstate(timestamp="2026-09-10T10:00:00Z")
+    current = create_test_marketstate(timestamp="2026-09-10T10:05:00Z")
+    current.market_structure.bos = _present(
+        {"level": _present(19550.0, source="test.level")},
+        source="test.bos",
+    )
+
+    events = detect_temporal_events(previous, current)
+    bos = next(event for event in events if event.event_type == "BOS")
+    encoded = json.dumps(bos.to_dict())
+
+    assert '"source": "test.bos"' in encoded
+    assert '"value": 19550.0' in encoded
 
 
 def test_build_temporal_context_empty():

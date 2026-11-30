@@ -43,7 +43,7 @@
     <span class="sc-mini mini-vix">VIX {{ signal.vix }}</span>
     <span class="sc-mini mini-pcr">PCR {{ signal.pcr }}</span>
     {% if signal.event_risk %}
-    <span class="sc-mini" style="background:rgba(239,83,80,.12);color:#ef5350;border-color:rgba(239,83,80,.2)">
+    <span class="sc-mini" style="background:rgba(239,83,80,.12);color:light-dark(#B91C1C,#ef5350);border-color:rgba(239,83,80,.2)">
       <i class="bi bi-exclamation-triangle-fill"></i> {{ signal.event_risk }}
     </span>
     {% endif %}
@@ -58,8 +58,8 @@
 
   {% if signal.trap_type and signal.failure_reason %}
   <div style="margin-top:8px;background:rgba(239,83,80,.07);border:1px solid rgba(239,83,80,.2);border-radius:8px;padding:10px 12px;font-size:12px;color:var(--t2)">
-    <i class="bi bi-exclamation-triangle-fill" style="color:#ef5350;margin-right:5px"></i>
-    <strong style="color:#ef5350">{{ signal.trap_type }}</strong> — {{ signal.failure_reason }}
+    <i class="bi bi-exclamation-triangle-fill" style="color:light-dark(#B91C1C,#ef5350);margin-right:5px"></i>
+    <strong style="color:light-dark(#B91C1C,#ef5350)">{{ signal.trap_type }}</strong> — {{ signal.failure_reason }}
   </div>
   {% endif %}
 

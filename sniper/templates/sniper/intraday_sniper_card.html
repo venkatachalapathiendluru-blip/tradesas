@@ -1,0 +1,268 @@
+{% extends "marketdata/base_trading.html" %}
+{% load static %}
+
+{% block title %}Intraday Sniper — {{ index }} · TradeAssist{% endblock %}
+
+{% block extra_css %}
+.is-card{background:var(--bg-card);border:1px solid var(--border);border-radius:16px;padding:18px 20px;margin-bottom:14px;}
+.is-tag{font-size:9px;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;color:var(--muted-2);margin-bottom:10px;display:flex;align-items:center;gap:6px;}
+.is-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px;}
+.is-kpi{background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent);border:1px solid var(--border,rgba(255,255,255,.05));border-radius:10px;padding:10px 12px;}
+.is-kpi .lbl{font-size:8px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--muted-2);}
+.is-kpi .val{font-size:16px;font-weight:900;font-family:var(--mono);color:var(--text);margin-top:2px;}
+.is-kpi .sub{font-size:9px;color:var(--muted-2);margin-top:2px;}
+.is-pill{display:inline-flex;align-items:center;gap:6px;padding:6px 13px;border-radius:9px;font-size:12px;font-weight:800;}
+.is-pill.wait{background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);border:1px solid var(--border);color:var(--muted-2);}
+.is-pill.ce{background:rgba(22,199,132,.1);border:1px solid rgba(22,199,132,.3);color:var(--success);}
+.is-pill.pe{background:rgba(255,77,109,.1);border:1px solid rgba(255,77,109,.3);color:var(--danger);}
+.is-pill.unresolved{background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.35);color:light-dark(#B45309,#f59e0b);}
+.is-chip{font-family:var(--mono);font-size:10px;padding:3px 9px;border-radius:6px;border:1px solid var(--border);color:var(--muted);}
+.is-chip.ok{color:var(--success);border-color:rgba(22,199,132,.3);}
+.is-chip.bad{color:var(--danger);border-color:rgba(255,77,109,.3);}
+.is-levels{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;}
+.is-lv{border-radius:10px;padding:12px 14px;}
+.is-lv.ce{background:rgba(22,199,132,.05);border:1px solid rgba(22,199,132,.18);}
+.is-lv.pe{background:rgba(255,77,109,.05);border:1px solid rgba(255,77,109,.18);}
+.is-lv .tag{font-size:8px;font-weight:800;letter-spacing:1px;text-transform:uppercase;}
+.is-lv.ce .tag{color:var(--success);}
+.is-lv.pe .tag{color:var(--danger);}
+.is-lv .base{font-size:22px;font-weight:900;font-family:var(--mono);color:var(--text);margin:4px 0;}
+.is-lv .band{font-size:12px;font-weight:700;font-family:var(--mono);color:var(--muted);}
+.is-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+.is-muted{color:var(--muted-2);font-size:10.5px;line-height:1.55;}
+.is-mono{font-family:var(--mono);}
+.is-code{background:color-mix(in srgb,var(--text,#FFFFFF) 3%,transparent);border:1px solid var(--border,rgba(255,255,255,.05));border-radius:8px;padding:14px 16px;font-family:var(--mono);font-size:11px;color:var(--muted);line-height:1.9;}
+.is-btn{background:rgba(59,130,246,.1);border:1px solid rgba(59,130,246,.25);color:var(--info);font-size:11px;font-weight:700;border-radius:8px;padding:6px 12px;cursor:pointer;}
+.is-note{border-left:3px solid rgba(245,158,11,.6);background:rgba(245,158,11,.06);padding:10px 14px;border-radius:0 8px 8px 0;font-size:11px;color:light-dark(#B45309,#fbbf24);line-height:1.6;}
+.is-status-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+{% endblock %}
+
+{% block content %}
+<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:14px;">
+  <div>
+    <div style="font-size:10px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;color:var(--danger);margin-bottom:4px;display:flex;align-items:center;gap:6px;">
+      <i class="bi bi-crosshair2"></i> Intraday Sniper · First 5-min candle
+    </div>
+    <h1 style="font-size:22px;font-weight:900;margin:0;letter-spacing:-.3px;">{{ index }} Sniper Signal</h1>
+    <div style="font-size:11px;color:var(--muted-2);margin-top:3px;">Converted from the manual strategy workbook · formula v{{ p.formula_version }}</div>
+  </div>
+  <div class="is-row">
+    {% for idx in card_indexes %}
+    <a href="?index={{ idx }}" style="padding:6px 16px;border-radius:20px;font-size:11px;font-weight:700;border:1.5px solid {{ idx|yesno:"var(--border),var(--border),var(--border)" }};color:{% if idx == index %}var(--info){% else %}var(--muted){% endif %};text-decoration:none;{% if idx == index %}background:rgba(59,130,246,.12);{% endif %}">{{ idx }}</a>
+    {% endfor %}
+    <span id="isp-fresh-chip" class="is-chip">…</span>
+  </div>
+</div>
+
+{% if provisional_on %}
+<div class="is-note">Trigger rules v{{ p.formula_version }}: Focus CE when PE LTP &lt; average · Focus PE when CE LTP &lt; average · both below → WAIT · confirmed on 2 consecutive checks · no new signal after 14:30. SL = base−step; targets = next levels ≥ half a step above entry. Signal only — not connected to AutoTrade.</div>
+{% if p.trade_plan %}
+<div class="is-card">
+  <div class="is-tag"><i class="bi bi-flag"></i> Trade plan · {{ index }} {{ p.trade_plan.strike }} {{ p.trade_plan.side }}</div>
+  {% if p.trade_plan.valid %}
+  <div class="is-grid">
+    <div class="is-kpi"><div class="lbl">Entry</div><div class="val">{{ p.trade_plan.entry }}</div><div class="sub">LTP at confirmation</div></div>
+    <div class="is-kpi"><div class="lbl">Stop loss</div><div class="val">{{ p.trade_plan.sl }}</div><div class="sub">{% if p.trade_plan.lot_risk %}₹{{ p.trade_plan.lot_risk }}/lot{% endif %}</div></div>
+    <div class="is-kpi"><div class="lbl">Target 1</div><div class="val">{{ p.trade_plan.t1 }}</div><div class="sub">{% if p.trade_plan.lot_t1 %}₹{{ p.trade_plan.lot_t1 }}/lot{% endif %}</div></div>
+    <div class="is-kpi"><div class="lbl">Target 2</div><div class="val">{{ p.trade_plan.t2 }}</div><div class="sub">{% if p.trade_plan.lot_t2 %}₹{{ p.trade_plan.lot_t2 }}/lot{% endif %}</div></div>
+  </div>
+  {% else %}<div class="is-muted">{{ p.trade_plan.note }}</div>{% endif %}
+</div>
+{% endif %}
+{% else %}
+<div class="is-note">The workbook's "Focus CE / Focus PE" trigger semantics are <b>UNRESOLVED</b>. Levels are computed exactly; a signal is NOT emitted until the strategy owner confirms the trigger rules. Execution is not connected.</div>
+{% endif %}
+
+<div id="is-root">
+
+<div class="is-status-row" style="margin-bottom:14px;">
+  <span id="isp-status" class="is-pill {% if p.signal == 'CE' %}ce{% elif p.signal == 'PE' %}pe{% elif p.signal %}wait{% else %}unresolved{% endif %}">
+    {% if p.signal == 'CE' %}▲ FOCUS CE{% elif p.signal == 'PE' %}▼ FOCUS PE{% else %}{% if p.signal_status == 'DATA_UNAVAILABLE' or p.status == 'DATA_UNAVAILABLE' %}✕ DATA UNAVAILABLE{% else %}WAIT{% endif %}{% endif %}
+  </span>
+  <span id="isp-state" class="is-chip">{{ p.state }}</span>
+  <span class="is-chip">{{ p.signal_status }}</span>
+  <span id="isp-trigger" class="is-chip">{% if p.trigger_reason %}{{ p.trigger_reason }}{% else %}trigger: —{% endif %}</span>
+</div>
+
+{% if p.status == 'DATA_UNAVAILABLE' %}
+<div style="margin-bottom:14px;">
+  <div style="font-size:13px;font-weight:800;color:var(--danger);margin-bottom:6px;">Data provisioning failed</div>
+  <div style="font-size:12px;color:var(--muted);line-height:1.6;">Available data could not produce a genuine Intraday Sniper signal today. The engine refuses to fabricate one.</div>
+  {% if p.live %}
+  <div class="is-row" style="margin-top:8px;">
+    <span class="is-chip">spot {{ p.live.spot|default:"—" }}</span>
+    <span class="is-chip">source {{ p.live.source|default:"—" }}</span>
+    <span class="is-chip">market {{ p.expiry_info.market_session }}</span>
+  </div>
+  {% endif %}
+  {% if p.reference_candle.warnings %}
+  <div class="is-code" style="margin-top:10px;">{% for w in p.reference_candle.warnings %}warning: {{ w }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</div>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if p.reference_candle.status != 'no_bars' %}
+<!-- Reference candle -->
+<div class="is-card">
+  <div class="is-tag"><i class="bi bi-clock-history"></i> Reference candle · {{ p.reference_candle.window|default:"09:15-09:20 IST" }}</div>
+  <div class="is-grid">
+    <div class="is-kpi"><div class="lbl">Open</div><div class="val" id="isp-c-open">{{ p.reference_candle.open|default:"—" }}</div></div>
+    <div class="is-kpi"><div class="lbl">High</div><div class="val" id="isp-c-high">{{ p.reference_candle.high|default:"—" }}</div></div>
+    <div class="is-kpi"><div class="lbl">Low</div><div class="val" id="isp-c-low">{{ p.reference_candle.low|default:"—" }}</div></div>
+    <div class="is-kpi"><div class="lbl">Close</div><div class="val" id="isp-c-close">{{ p.reference_candle.close|default:"—" }}</div></div>
+    <div class="is-kpi"><div class="lbl">Finalised</div><div class="val" id="isp-c-final">{{ p.reference_candle.finalised|yesno:"YES,PENDING" }}</div><div class="sub">{{ p.reference_candle.bars_used|default:"0" }} bars · status {{ p.reference_candle.status }}</div></div>
+  </div>
+  {% if p.reference_candle.warnings %}<div class="is-code" style="margin-top:10px;">{% for w in p.reference_candle.warnings %}warning: {{ w }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</div>{% endif %}
+</div>
+{% endif %}
+
+{% if p.inputs.spot_close %}
+<!-- Inputs -->
+<div class="is-card">
+  <div class="is-tag"><i class="bi bi-sliders2"></i> Strategy inputs (lock-in)</div>
+  <div class="is-grid">
+    <div class="is-kpi"><div class="lbl">Spot (1st candle close)</div><div class="val" id="isp-in-spot">{{ p.inputs.spot_close }}</div><div class="sub">{{ p.inputs.spot_source|default:"first_5m_candle_close" }}</div></div>
+    <div class="is-kpi"><div class="lbl">{{ p.inputs.ce_strike }} CE @</div><div class="val" id="isp-in-ce">{{ p.inputs.ce_premium }}</div><div class="sub">{{ p.inputs.premium_source|default:"LTP at finalisation" }}</div></div>
+    <div class="is-kpi"><div class="lbl">{{ p.inputs.pe_strike }} PE @</div><div class="val" id="isp-in-pe">{{ p.inputs.pe_premium }}</div><div class="sub">{{ p.inputs.premium_source|default:"LTP at finalisation" }}</div></div>
+    <div class="is-kpi"><div class="lbl">Captured at</div><div class="val" style="font-size:12px;">{{ p.reference_candle.ts_end|default:"—" }}</div></div>
+  </div>
+</div>
+
+<!-- Calculation path -->
+<div class="is-card">
+  <div class="is-tag"><i class="bi bi-calculator"></i> Calculation path</div>
+  <div class="is-grid">
+    <div class="is-kpi"><div class="lbl">Combined (CE+PE)</div><div class="val">{{ p.calculations.combined_premium }}</div><div class="sub">{{ p.inputs.ce_premium }} + {{ p.inputs.pe_premium }}</div></div>
+    <div class="is-kpi"><div class="lbl">Average</div><div class="val">{{ p.calculations.average_premium }}</div><div class="sub">combined ÷ 2</div></div>
+    <div class="is-kpi"><div class="lbl">CE intrinsic</div><div class="val">{{ p.calculations.ce_intrinsic }}</div><div class="sub">spot − CE strike</div></div>
+    <div class="is-kpi"><div class="lbl">PE intrinsic</div><div class="val">{{ p.calculations.pe_intrinsic }}</div><div class="sub">PE strike − spot</div></div>
+    <div class="is-kpi"><div class="lbl">CE base</div><div class="val" id="isp-base-ce">{{ p.calculations.ce_base }}</div><div class="sub">average + CE intrinsic</div></div>
+    <div class="is-kpi"><div class="lbl">PE base</div><div class="val" id="isp-base-pe">{{ p.calculations.pe_base }}</div><div class="sub">average + PE intrinsic</div></div>
+  </div>
+</div>
+
+<!-- Levels -->
+<div class="is-card">
+  <div class="is-tag"><i class="bi bi-bullseye"></i> Sniper levels</div>
+  <div class="is-levels">
+    <div class="is-lv ce">
+      <div class="tag">CE LEVELS</div>
+      <div class="base" id="isp-lv-ce-base">{{ p.levels.ce_base }}</div>
+      <div class="band">{{ p.levels.ce_levels.0 }} &nbsp;/&nbsp; <b>{{ p.levels.ce_levels.1 }}</b> &nbsp;/&nbsp; {{ p.levels.ce_levels.2 }}</div>
+    </div>
+    <div class="is-lv pe">
+      <div class="tag">PE LEVELS</div>
+      <div class="base" id="isp-lv-pe-base">{{ p.levels.pe_base }}</div>
+      <div class="band">{{ p.levels.pe_levels.0 }} &nbsp;/&nbsp; <b>{{ p.levels.pe_levels.1 }}</b> &nbsp;/&nbsp; {{ p.levels.pe_levels.2 }}</div>
+    </div>
+  </div>
+</div>
+
+<!-- IV check + focus rules -->
+<div class="is-card">
+  <div class="is-tag"><i class="bi bi-shield-check"></i> IV check &nbsp;·&nbsp; focus rules</div>
+  <div class="is-row" style="margin-bottom:12px;">
+    <span class="is-chip {% if p.iv_check.ce_ok %}ok{% else %}bad{% endif %}" id="isp-iv-ce">CE intrinsic {{ p.iv_check.ce_value }} {% if p.iv_check.ce_ok %}&gt;{% else %}≤{% endif %} 20</span>
+    <span class="is-chip {% if p.iv_check.pe_ok %}ok{% else %}bad{% endif %}" id="isp-iv-pe">PE intrinsic {{ p.iv_check.pe_value }} {% if p.iv_check.pe_ok %}&gt;{% else %}≤{% endif %} 100</span>
+    <span class="is-chip" id="isp-focus-ce">focus CE rule: {{ p.focus_rules.focus_ce.rule }} {{ p.focus_rules.focus_ce.threshold_value }}</span>
+    <span class="is-chip" id="isp-focus-pe">focus PE rule: {{ p.focus_rules.focus_pe.rule }} {{ p.focus_rules.focus_pe.threshold_value }}</span>
+  </div>
+  <div class="is-muted is-mono">
+    provisional focus: CE={{ p.focus_rules.provisional_results.focus_ce|yesno:"HIT,no" }} · PE={{ p.focus_rules.provisional_results.focus_pe|yesno:"HIT,no" }} · {{ p.focus_rules.provisional_results.compare_note|default:"" }}{{ p.focus_rules.provisional_results.object_note|default:"" }}
+  </div>
+</div>
+{% endif %}
+
+<!-- Live strip -->
+{% if p.live %}
+<div class="is-card">
+  <div class="is-tag"><i class="bi bi-activity"></i> Live market</div>
+  <div class="is-grid">
+    <div class="is-kpi"><div class="lbl">Live spot</div><div class="val" id="isp-live-spot">{{ p.live.spot|default:"—" }}</div></div>
+    <div class="is-kpi"><div class="lbl">CE LTP</div><div class="val" id="isp-live-ce">{{ p.live.ce_ltp|default:"—" }}</div></div>
+    <div class="is-kpi"><div class="lbl">PE LTP</div><div class="val" id="isp-live-pe">{{ p.live.pe_ltp|default:"—" }}</div></div>
+    <div class="is-kpi"><div class="lbl">Market / Source</div><div class="val" style="font-size:12px;">{{ p.expiry_info.market_session }}</div><div class="sub">{{ p.live.source|default:"—" }}</div></div>
+    <div class="is-kpi"><div class="lbl">Expiry / DTE</div><div class="val" style="font-size:12px;">{{ p.expiry_info.expiry_date|default:"—" }}</div><div class="sub">DTE {{ p.expiry_info.dte|default:"—" }} days</div></div>
+  </div>
+</div>
+{% endif %}
+
+<!-- Calculation details (expandable) -->
+<details style="margin-bottom:14px;">
+  <summary style="cursor:pointer;font-size:11px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--info);margin-bottom:8px;"><i class="bi bi-zoom-in"></i> Calculation Details</summary>
+  <div class="is-code">
+{% if p.calculations %}
+Average Premium = (CE {{ p.inputs.ce_premium }} + PE {{ p.inputs.pe_premium }}) / 2 = {{ p.calculations.average_premium }}
+CE Intrinsic = Spot {{ p.inputs.spot_close }} - Strike {{ p.inputs.ce_strike }} = {{ p.calculations.ce_intrinsic }}
+PE Intrinsic = Strike {{ p.inputs.pe_strike }} - Spot {{ p.inputs.spot_close }} = {{ p.calculations.pe_intrinsic }}
+CE Base = Average {{ p.calculations.average_premium }} + CE Intrinsic {{ p.calculations.ce_intrinsic }} = {{ p.calculations.ce_base }}
+PE Base = Average {{ p.calculations.average_premium }} + PE Intrinsic {{ p.calculations.pe_intrinsic }} = {{ p.calculations.pe_base }}
+CE Levels = [{{ p.levels.ce_levels.0 }}, {{ p.levels.ce_levels.1 }}, {{ p.levels.ce_levels.2 }}]  (base ± 50)
+PE Levels = [{{ p.levels.pe_levels.0 }}, {{ p.levels.pe_levels.1 }}, {{ p.levels.pe_levels.2 }}]  (base ± 50)
+{% else %}
+Calculation path unavailable — no valid levels.
+{% endif %}
+  </div>
+</details>
+<details style="margin-bottom:14px;">
+  <summary style="cursor:pointer;font-size:11px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--muted-2);margin-bottom:8px;"><i class="bi bi-question-circle"></i> Rules the workbook leaves open (and the default used)</summary>
+  <div class="is-code">{% for r in p.unresolved_rules %}{{ forloop.counter }}. {{ r.id }} — {{ r.question }}<br>&nbsp;&nbsp;&nbsp;→ {{ r.default }}<br>{% endfor %}</div>
+</details>
+
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  const index = '{{ index|escapejs }}';
+  let started = false;
+  function fmtAge(s) {
+    if (s == null || s >= 999) return 'stale';
+    if (s < 0) return '—';
+    return s.toFixed(0) + 's';
+  }
+  function paint(d) {
+    const sig = d.signal;
+    const st = document.getElementById('isp-state');
+    const sEl = document.getElementById('isp-status');
+    if (sEl) {
+      sEl.className = 'is-pill ' + (sig === 'CE' ? 'ce' : (sig === 'PE' ? 'pe' : 'unresolved'));
+      const txt = sig === 'CE' ? '▲ FOCUS CE' : (sig === 'PE' ? '▼ FOCUS PE' :
+        (d.signal_status === 'DATA_UNAVAILABLE' || d.status === 'DATA_UNAVAILABLE' ? '✕ DATA UNAVAILABLE' : 'WAIT'));
+      sEl.innerHTML = txt;
+    }
+    if (st) st.textContent = d.state || '—';
+    const tr = document.getElementById('isp-trigger');
+    if (tr) tr.textContent = d.trigger_reason || 'trigger: —';
+    const set = (id, v) => { const el = document.getElementById(id); if (el && v != null && v !== '') el.textContent = v; };
+    set('isp-live-spot', d.live && d.live.spot);
+    set('isp-live-ce', d.live && d.live.ce_ltp);
+    set('isp-live-pe', d.live && d.live.pe_ltp);
+    const chip = document.getElementById('isp-fresh-chip');
+    if (chip) {
+      const src = d.live ? d.live.source : null;
+      chip.textContent = (src ? src.toUpperCase() + ' · ' : '') + fmtAge(d.live && d.live.age_s) + ' · ' + (d.data_timestamp || '');
+    }
+    const fce = document.getElementById('isp-focus-ce');
+    const fpe = document.getElementById('isp-focus-pe');
+    const fr = d.focus_rules && d.focus_rules.provisional_results || {};
+    if (fce) fce.className = 'is-chip' + (fr.focus_ce ? ' ok' : '');
+    if (fpe) fpe.className = 'is-chip' + (fr.focus_pe ? ' ok' : '');
+    if (fce) fce.innerHTML = (fr.focus_ce ? '● ' : '○ ') + (d.focus_rules && d.focus_rules.focus_ce ? d.focus_rules.focus_ce.rule : '') + ' …';
+    if (fpe) fpe.innerHTML = (fr.focus_pe ? '● ' : '○ ') + (d.focus_rules && d.focus_rules.focus_pe ? d.focus_rules.focus_pe.rule : '') + ' …';
+  }
+  function poll() {
+    fetch('/sniper/intraday/api/?index=' + encodeURIComponent(index), { headers: { 'Accept': 'application/json' } })
+      .then(r => r.ok ? r.json() : null)
+      .then(d => { if (d) paint(d); })
+      .catch(() => {});
+  }
+  window.addEventListener('load', function () {
+    if (started) return; started = true;
+    poll();
+    setInterval(poll, 5000);
+  });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Prove a nightly backup restores (25 Oct 2026). NEVER touches the production
+# database: the dump is loaded into a throwaway PostgreSQL container with no
+# network and no production volume, a few sanity counts are printed, and the
+# container AND its own anonymous data volume are removed whatever happens.
+#
+#   sudo tradeassist-restore-test                       # newest /opt/tradeassist-backups/ta_*.sql.gz
+#   sudo tradeassist-restore-test /path/ta_<date>.sql.gz
+#
+# Output: table count, migration count and row counts of key tables — compare
+# with the live DB (read-only) to judge the backup. Exit 0 only when the
+# restore ran without SQL errors and found the Django tables.
+# Overrides: TA_BACKUP_DIR, TA_PG_IMAGE (default postgres:16-alpine, same as prod), TA_RESTORE_NAME (tests).
+set -euo pipefail
+DIR="${TA_BACKUP_DIR:-/opt/tradeassist-backups}"
+IMAGE="${TA_PG_IMAGE:-postgres:16-alpine}"
+DUMP="${1:-$(ls -t "$DIR"/ta_*.sql.gz 2>/dev/null | head -1)}"
+[ -n "$DUMP" ] && [ -f "$DUMP" ] || { echo "no backup file found"; exit 1; }
+gzip -t "$DUMP" || { echo "corrupt gzip: $DUMP"; exit 1; }
+
+NAME="${TA_RESTORE_NAME:-ta-restore-test-$$}"
+cid=""
+# Remove only the container THIS run created — by its ID, never by name — plus
+# its anonymous volume (-v): the postgres image declares VOLUME for its data
+# dir, so every run gets one, and a plain `rm -f` racing --rm leaked it (25 Oct).
+cleanup() { [ -n "$cid" ] && docker rm -f -v "$cid" >/dev/null 2>&1 || true; }
+trap cleanup EXIT
+if docker ps -a --format '{{.Names}}' | grep -qx "$NAME"; then echo "container $NAME already exists — refusing"; exit 1; fi
+
+echo "restore test: $DUMP ($(du -h "$DUMP" | cut -f1)) into throwaway $IMAGE (no network)"
+# --network none: cannot reach the production db container or anything else.
+# No -v/--volumes-from: cannot see the production pgdata volume. --pull never:
+# uses the image already on the host. CPU/memory capped so production keeps priority.
+# create + start (not run -d): the ID is known before start, so a start failure
+# still gets cleaned up.
+cid=$(docker create --rm --name "$NAME" --label tradeassist.restore-test=1 \
+  --network none --pull never --memory 512m --cpus 0.5 \
+  -e POSTGRES_USER=tradeassist -e POSTGRES_DB=tradeassist -e POSTGRES_HOST_AUTH_METHOD=trust \
+  "$IMAGE")
+docker start "$cid" >/dev/null
+for _ in $(seq 1 60); do docker exec "$NAME" pg_isready -U tradeassist -d tradeassist >/dev/null 2>&1 && break; sleep 1; done
+sleep 2   # the image restarts postgres once after init
+for _ in $(seq 1 30); do docker exec "$NAME" pg_isready -U tradeassist -d tradeassist >/dev/null 2>&1 && break; sleep 1; done
+
+errs=$(zcat "$DUMP" | docker exec -i "$NAME" psql -q -v ON_ERROR_STOP=0 -U tradeassist -d tradeassist 2>&1 >/dev/null \
+       | grep -E "^(psql:.*)?ERROR" || true)
+q() { docker exec "$NAME" psql -At -U tradeassist -d tradeassist -c "$1" 2>/dev/null; }
+tables=$(q "select count(*) from information_schema.tables where table_schema='public'")
+migs=$(q "select count(*) from django_migrations" || echo 0)
+echo "tables=$tables django_migrations=${migs:-0}"
+for t in auth_user accounts_tradesignal autotrade_autotradeprofile autotrade_autotrade accounts_subscription; do
+  echo "  $t: $(q "select count(*) from $t" || echo missing)"
+done
+if [ -n "$errs" ]; then echo "SQL errors during restore:"; echo "$errs" | head -10; exit 1; fi
+[ "${migs:-0}" -gt 0 ] || { echo "no django_migrations rows — not a TradeAssist dump"; exit 1; }
+echo "restore test OK"

@@ -61,9 +61,10 @@ def verify_fill(svc, order_id: str, expected_qty: int) -> FillResult:
                 continue
 
             data = resp.get("data", {})
-            # Upstox sometimes returns data as a list (order history)
+            # Upstox sometimes returns data as a list (order history, oldest
+            # first) — the latest state is the last entry.
             if isinstance(data, list):
-                data = data[0] if data else {}
+                data = data[-1] if data else {}
 
             raw_status = str(data.get("status", "")).lower().strip()
             filled_qty = int(data.get("filled_quantity", 0) or 0)
@@ -105,7 +106,17 @@ def verify_fill(svc, order_id: str, expected_qty: int) -> FillResult:
                     raw_response=data,
                 )
 
-            # Rejected or cancelled
+            # Cancelled after filling everything that was asked: a fill, not a reject.
+            if raw_status in _TERMINAL_DEAD and filled_qty >= expected_qty > 0:
+                return FillResult(
+                    order_id=order_id,
+                    status="FILLED",
+                    filled_qty=filled_qty,
+                    fill_price=avg_price,
+                    raw_response=data,
+                )
+
+            # Rejected or cancelled with nothing filled
             if raw_status in _TERMINAL_DEAD:
                 reason = (
                     data.get("status_message")
@@ -142,23 +153,25 @@ def verify_fill(svc, order_id: str, expected_qty: int) -> FillResult:
     )
 
 
-def handle_partial_fill(svc, instrument_key: str, remaining_qty: int) -> Optional[str]:
+def handle_partial_fill(
+    svc, instrument_key: str, remaining_qty: int, tag: Optional[str] = None
+) -> Optional[str]:
     """
     Place a follow-up market BUY for the remaining unFilled quantity.
-    Returns new order_id on success, None on failure.
+    Returns new order_id on success, None when the broker refused it.
+    Raises SubmissionUncertain when the outcome is unclear (the order may
+    exist) — the caller must not treat that as a refusal or retry blindly.
     """
+    from autotrade.services.order_outcome import UNKNOWN, SubmissionUncertain, classify_reply
+
     if remaining_qty <= 0:
         return None
-    try:
-        resp = svc.place_market_buy(instrument_key, remaining_qty)
-        if resp.get("status") == "success":
-            new_id = resp["data"]["order_id"]
-            logger.info(
-                "Partial fill retry: placed %s for %d units", new_id, remaining_qty
-            )
-            return new_id
-        logger.warning("Partial fill retry order rejected: %s", resp)
-        return None
-    except Exception as e:
-        logger.error("Partial fill retry exception: %s", e)
-        return None
+    resp = svc.place_market_buy(instrument_key, remaining_qty, **({"tag": tag} if tag else {}))
+    new_id, outcome = classify_reply(resp)
+    if new_id:
+        logger.info("Partial fill retry: placed %s for %d units", new_id, remaining_qty)
+        return new_id
+    if outcome == UNKNOWN:
+        raise SubmissionUncertain(f"partial-fill follow-up BUY outcome unclear: {str(resp)[:160]}")
+    logger.warning("Partial fill retry order rejected: %s", resp)
+    return None

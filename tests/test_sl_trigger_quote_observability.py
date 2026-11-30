@@ -203,8 +203,10 @@ class TestNullTelemetry:
 @pytest.mark.django_db
 class TestOtherCloseReasons:
 
-    def test_target_close_persists_trigger_meta(self, user_and_profile):
-        """TARGET exit receives the quote_meta from _check_trade's _ltp_and_quote."""
+    def test_target_close_persists_trigger_meta(self, user_and_profile, monkeypatch):
+        """TARGET exit receives the quote_meta from _check_trade's _ltp_and_quote.
+        (Exit v2 off: with it on, paper rides past T2 instead of a TARGET close.)"""
+        monkeypatch.setattr("autotrade.services.trailing_sl.exit_v2_active", lambda t: False)
         trade = _make_trade(user_and_profile[0], target_price=Decimal("115.00"))
         _run_check(trade, ltp=120.00, meta={**LIVE_META, "ltp": 120.00})
         assert trade.status == "CLOSED"
@@ -269,17 +271,19 @@ class TestMoveExtremes:
         trade.refresh_from_db()
         assert float(trade.max_favorable_ltp) == 120.00
 
-        with patch.object(tasks, "_ltp_and_quote", return_value=(115.00, {**LIVE_META, "ltp": 115.00})):
+        # 118 stays above the 116.24 stop (115 used to close the trade, and the
+        # next assertion only passed because closed trades kept updating).
+        with patch.object(tasks, "_ltp_and_quote", return_value=(118.00, {**LIVE_META, "ltp": 118.00})):
             tasks._check_trade(trade)
         trade.refresh_from_db()
         assert float(trade.max_favorable_ltp) == 120.00  # unchanged
-        assert float(trade.max_adverse_ltp) == 115.00  # updated
+        assert float(trade.max_adverse_ltp) == 118.00  # updated
 
         with patch.object(tasks, "_ltp_and_quote", return_value=(125.00, {**LIVE_META, "ltp": 125.00})):
             tasks._check_trade(trade)
         trade.refresh_from_db()
         assert float(trade.max_favorable_ltp) == 125.00  # updated
-        assert float(trade.max_adverse_ltp) == 115.00  # unchanged
+        assert float(trade.max_adverse_ltp) == 118.00  # unchanged
 
     def test_extremes_not_overwritten_after_close(self, user_and_profile):
         """Once a trade is CLOSED, _check_trade exits early — extremes are frozen."""

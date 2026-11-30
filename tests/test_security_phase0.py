@@ -50,7 +50,7 @@ class TestSecretKeyFailClosed:
             env[k] = "sqlite:///db.sqlite3-test" if k == "DATABASE_URL" else k.lower() + "-test-placeholder"
         proc = subprocess.run(
             [
-                os.path.join(os.path.dirname(__file__), "..", ".venv", "bin", "python"),
+                sys.executable,
                 "-c",
                 "import trading_assistant.settings as s; print('IMPORTED'); print(bool(s.SECRET_KEY))",
             ],
@@ -207,8 +207,9 @@ class TestUpstoxOAuthState:
 
     def test_missing_state_with_code_not_treated_as_autotrade(self):
         """
-        Missing state → platform flow branch (no per-user token storage).
-        exchange_code (the platform branch's only HTTP call) is mocked offline.
+        Missing state → rejected before any token exchange. It used to fall
+        through to the platform flow, so any visitor could replace the shared
+        platform token (see tests/test_upstox_platform_oauth.py).
         """
         from unittest import mock
         from autotrade.models import AutoTradeProfile
@@ -220,11 +221,8 @@ class TestUpstoxOAuthState:
         ) as mock_exchange:
             resp = c.get(self._callback_url(state=None))
 
-        # The platform branch was taken, offline (failed exchange → 500), and
-        # crucially NOT treated as per-user autotrade (no broker-setup redirect,
-        # no per-user token row).
-        assert mock_exchange.called
-        assert resp.status_code == 500
+        assert resp.status_code == 400
+        assert not mock_exchange.called
         assert not AutoTradeProfile.objects.filter(user=user).exists()
 
     def test_expired_state_rejected(self):

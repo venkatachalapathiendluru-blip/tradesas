@@ -16,16 +16,23 @@ bash stop_trading.sh
 
 # Start only Daphne (template changes)
 fuser -k 8002/tcp 2>/dev/null; sleep 1
-nohup .venv/bin/daphne -b 0.0.0.0 -p 8002 trading_assistant.asgi:application > /tmp/daphne.log 2>&1 &
+nohup venv/bin/daphne -b 0.0.0.0 -p 8002 trading_assistant.asgi:application > /tmp/daphne.log 2>&1 &
 
 # Run migrations after model changes
-.venv/bin/python manage.py makemigrations && .venv/bin/python manage.py migrate
+venv/bin/python manage.py makemigrations && venv/bin/python manage.py migrate
 
 # Django shell
-.venv/bin/python manage.py shell
+venv/bin/python manage.py shell
 
-# Celery (signals, alerts, autotrade monitoring)
-nohup .venv/bin/celery -A trading_assistant worker -B --loglevel=warning --logfile=logs/celery.log &
+# Celery (signals, alerts, autotrade monitoring) — main worker+beat (queue celery)
+# and the dedicated exits worker (queue exits: SL/target/EOD). Starts only missing
+# roles, reaps orphans, refuses duplicates. Status: bash scripts/celery_ctl.sh status
+CELERY_DEDICATED_EXIT_QUEUE=1 bash scripts/celery_ctl.sh start
+
+# Health snapshot (web, DB, Redis, workers per queue, backlog, heartbeats, exit drops)
+venv/bin/python manage.py service_health --no-web
+# Paper-validation preflight / daily evidence (docs/PAPER_VALIDATION_CHECKLIST.md)
+venv/bin/python manage.py paper_validation preflight
 
 # Frontend React (Vite dev server, port 5173)
 cd frontend && npm run dev
@@ -41,7 +48,7 @@ cd frontend && npm run build
 Django 4.2 uses `cached.Loader` — **always restart Daphne after editing any `.html` template**:
 ```bash
 fuser -k 8002/tcp 2>/dev/null; sleep 1
-nohup .venv/bin/daphne -b 0.0.0.0 -p 8002 trading_assistant.asgi:application > /tmp/daphne.log 2>&1 &
+nohup venv/bin/daphne -b 0.0.0.0 -p 8002 trading_assistant.asgi:application > /tmp/daphne.log 2>&1 &
 ```
 
 Use `fuser -k 8002/tcp` not `pkill` — pkill can silently fail if process already exited.
@@ -50,24 +57,22 @@ Use `fuser -k 8002/tcp` not `pkill` — pkill can silently fail if process alrea
 
 ## Project Architecture
 
+Full map: **`docs/ARCHITECTURE.md`** (process topology, signal flow, per-app responsibilities).
+
 ```
-trading_assistant/          ← Django project root
-├── accounts/               ← SaaS auth, signals, subscriptions
-├── autotrade/              ← Automated order execution engine
-├── dashboard/              ← Main dashboard + Trade Now views
-├── fastapi_app/            ← FastAPI layer (port 8003, high-perf endpoints)
-├── frontend/               ← React + Vite + TypeScript (port 5173 dev)
-│   └── src/
-│       ├── pages/          ← 12 /app/* pages (Signals, Chain, Safety, etc.)
-│       ├── components/     ← Layout, Trading, UI widgets
-│       └── store/          ← Zustand global state
-├── marketdata/             ← Core market data, safety, patterns, backtest
-├── optionchain/            ← Option chain live view + Upstox integration
-├── option_reversal/        ← PRI reversal signals
-├── sniper/                 ← Sniper entry level calculator
-├── trade_plans/            ← AI trade plan generator
-├── traps/                  ← SMC / Trap detector / CVD / GEX / Order blocks
-└── trading_assistant/      ← Django settings, URLs, ASGI, Celery config
+accounts/       SaaS auth, billing, TradeSignal + signal engine
+autotrade/      Order execution (paper/live), broker adapters, SL/trailing, EOD close
+marketdata/     Market data hub, indicators, backtest, AI chat, daily-setup view
+optionchain/    Live option chain (Upstox/AngelOne), WS ticks, cache
+option_reversal/ sniper/ traps/   Reversal, sniper entry, SMC/CVD/GEX signal modules
+strategy/  copytrade/  portfolio/  publicapi/   Strategy builder, copy trading, P&L, public REST API
+mbie/  knowledge/  cai/           Market intelligence engine, RAG, continuous-AI loop (advisory)
+dashboard/      Dashboard + Trade Now views
+fastapi_app/    FastAPI service (port 8003)
+frontend/       React + Vite + TS (port 5173 dev)
+backtesting/ analytics/           Shared backtest metrics / orderflow validation helpers
+trading_assistant/                Django settings, URLs, ASGI, Celery config
+tests/          Central pytest suite     docs/  Architecture + living reference docs
 ```
 
 ---
@@ -368,7 +373,7 @@ OUTCOME_LABEL = {
 All lot sizes now live in **`marketdata.IndexConfig`** DB model.
 - Admin-editable: `/admin/marketdata/indexconfig/` — change lot size once, it applies everywhere immediately.
 - Code access: `from marketdata.models import get_index_config; cfg = get_index_config("NIFTY")` → `{"lot_size": 65, "strike_step": 50, ...}`
-- Re-seed after fresh deploy: `.venv/bin/python manage.py seed_index_config`
+- Re-seed after fresh deploy: `venv/bin/python manage.py seed_index_config`
 - Fallback: if DB row missing, hardcoded defaults in `get_index_config()` keep the system running.
 
 **ATM Premium Estimation (off-market-hours)**:
@@ -380,7 +385,7 @@ return max(atm_premium, 30)
 
 **When NSE changes lot sizes:**
 1. Update `marketdata.IndexConfig` via `/admin/marketdata/indexconfig/` — immediate, no restart needed.
-2. Also run `.venv/bin/python manage.py seed_index_config` to refresh the DB rows.
+2. Also run `venv/bin/python manage.py seed_index_config` to refresh the DB rows.
 3. The `get_index_config()` in-memory cache auto-clears on admin save.
 4. Engines that still use hardcoded `LOT_MAP` dicts (legacy) also need manual update — but new code should use `get_index_config()` instead.
 
@@ -426,6 +431,10 @@ REDIS_URL=redis://localhost:6379/0
 UPSTOX_API_KEY=
 UPSTOX_API_SECRET=
 UPSTOX_REDIRECT_URI=http://127.0.0.1:8002/marketdata/upstox/callback/
+# API ORDERS must come from a registered static IP (SEBI retail-algo rules).
+# Proxy on a static-IP server (free: Oracle Always Free VM) — order calls only.
+# Setup: docs/UPSTOX_STATIC_IP.md · check: manage.py upstox_ip_check
+UPSTOX_ORDER_PROXY=
 
 # Google OAuth
 GOOGLE_CLIENT_ID=
@@ -443,6 +452,19 @@ RAZORPAY_PLAN_MONTHLY_ID=
 # Email
 SMTP_USER=
 SMTP_PASSWORD=
+
+# Option-buyer focus (default true): hides the Fund Manager menu and drops the
+# copy-trade beat job (settings.NON_BUYER_BEAT_TASKS). Futures TRADING code was
+# deleted outright on 20 Oct 2026 (see "Option buyers only" below).
+BUYER_FOCUS=true
+
+# Public track record + success-ratio baseline (trial data erased 20 Oct 2026)
+TRACKING_START=2026-10-20
+
+# Business details, SEBI RA number, legal review and PLAN PRICES are NOT env
+# vars: edit them in Django Admin → Site settings (accounts.SiteSettings,
+# one row). Bracketed values are dummies; legal pages show them as "to be
+# filled". Razorpay charges and every pricing page read the same prices.
 ```
 
 ---
@@ -618,16 +640,56 @@ The trailing stop-loss has two phases:
 - Sets `half_exited = True`
 
 **Phase 2 — Continuous Trail** (in `autotrade/services/trailing_sl.py:update_trailing_sl`):
-- Activates when LTP >= `entry × 1.5` (50% profit on remaining half)
+- **Exit v2 (paper always; live only with `EXIT_V2_LIVE=true`)**: trails from T1 onwards, **12% below HWM** (`V2_TRAIL_DISTANCE_PCT`), floored at the cost+5% lock
+- v1 (live while `EXIT_V2_LIVE` is off): activates at LTP >= `entry × 1.5`, **20% below HWM** (`TRAIL_DISTANCE_PCT = 20`)
 - Maintains `trail_high_water` — the highest premium seen since trailing activated
-- Trail distance: **20% below HWM** (`TRAIL_DISTANCE_PCT = 20`)
 - Min improvement step: **₹5.0** (`MIN_TRAIL_STEP`) — prevents broker API churn
 - For live trades: also calls `recreate_sl_order` to update broker SL via Upstox API
 
+
+**Protect winner** (`trailing_sl.protect_winner`, exit v2, before T1): once the premium has been ≥ +15% (`PROTECT_AT_PCT`, from `max_favorable_ltp`), the stop moves to entry +5% (`PROTECT_LOCK_PCT`) — a trade that was green can't end as a time-stop/SL loss. Why: 2026-10-07 capture analysis — trailing exits kept 18% of the best move; 3 time-stop trades up ₹8.4k closed at −₹6.8k.
+
 **Key files:**
 - `autotrade/services/trailing_sl.py` — continuous trailing logic
-- `autotrade/tasks.py:_check_trade()` — hook point (runs every 60s via `monitor_positions`)
+- `autotrade/tasks.py:_check_trade()` — hook point; runs every **1 s** via `autotrade.fast_exit_check` (exits) and every 60 s via `monitor_positions` (also drawdown). Per-trade lock prevents double booking.
 - `autotrade/models.py:AutoTrade` — `trail_high_water` field (added in migration 0016)
+
+## Option buyers only (20 Oct 2026)
+
+Futures trading was removed: futures views/templates (war room, marketplace,
+creator, PMS, managed algo, portfolio optimizer), services (executor, copy,
+monitor, audit, orders, rollover), conditional orders, futures tasks/beat
+entries, the scanner's futures ticket, the webhook's futures path (now 410).
+`strategy/futures_runner.py` keeps its name but runs OPTION bots only.
+Kept on purpose: `autotrade/futures_config.py` and index-futures instrument
+lookups (`candle_service.get_instrument_key_for_futures`) — index futures
+VOLUME feeds the option signals. The `FuturesPosition` / `FuturesAuditLog` /
+`ConditionalOrder` / `StrategyListing` models and `futures_*` profile fields
+still exist (dropping them needs an approved migration); nothing writes them.
+
+## Entry-time gate (21 Oct 2026)
+
+A signal can be right at 10:00 and wrong to enter at 10:10. Every entry path —
+manual, live AutoTrade (`_legacy_execute`) and PAPER (`paper_trade_signal` via
+`_paper_entry_gate`) — runs `buyer_protection.pre_trade_checks`: event/IV gate
+→ `entry_chase_guard` (premium above the signal's entry-zone top, collapsed, or
+wide spread) → `resistance_room_guard` (CE with call wall ≤ 1 strike above
+spot / PE with put wall ≤ 1 strike below; stale chain → fail-open). Paper used
+to skip all of this and rescale levels to a chased fill. The War Room hero
+shows the same verdict (`entry_timing_view`): buy-up-to, valid till, next wall.
+Tests open the paper gate by default (conftest); mark `@pytest.mark.paper_entry_gate`
+to apply it.
+
+## Points display (20 Oct 2026)
+
+Every buyer surface shows premium points ("entry 100 → T1 155 = +55 pts"):
+`accounts/signal_pnl.py` `points()` / `signal_points()` / `fmt_points()` and
+template tags `{% load points_tags %}` → `{% pts entry price %}`,
+`{% sig_pts entry_lo entry_hi level %}`, `{{ n|points_text }}`. Signals use
+the entry-range midpoint (same base as the P&L %); trades use the fill. Used
+on Signal Log (+ "Points captured" total), War Room hero + history, landing
+track record, trade tables / P&L Book, Night Plan and Telegram alerts. New
+pages showing levels should use these, not their own arithmetic.
 
 ## Common Patterns & Gotchas
 
@@ -720,18 +782,25 @@ The `name=` kwarg in `@shared_task` must match what's in `CELERY_BEAT_SCHEDULE`.
 # Use fuser, not pkill (pkill can silently fail)
 fuser -k 8002/tcp 2>/dev/null
 sleep 1
-nohup .venv/bin/daphne -b 0.0.0.0 -p 8002 trading_assistant.asgi:application > /tmp/daphne.log 2>&1 &
+nohup venv/bin/daphne -b 0.0.0.0 -p 8002 trading_assistant.asgi:application > /tmp/daphne.log 2>&1 &
 ```
 
 ---
 
 ## Subscription Tiers
 
-| Plan | Price | Signals | Features |
-|---|---|---|---|
-| Free | ₹0 | 3/day | Option chain, Pattern scanner |
-| Pro Monthly | ₹99/mo | Unlimited | All signals, Telegram, Sniper, Safety, AutoTrade |
-| Pro Yearly | ₹999/yr | Unlimited | All Pro features, priority support |
+Source of truth: `accounts/views.py` → `PLAN_PRICES` (Razorpay amounts).
+
+| Plan | Price | Notes |
+|---|---|---|
+| Free | ₹0 | Limited signals, option chain |
+| Daily | ₹299/day | Pro features for a day |
+| Monthly | ₹2,999/mo | All signals, Telegram, Sniper, Safety, AutoTrade |
+| Yearly | ₹27,999/yr | Same as Monthly |
+| Lifetime | ₹44,999 once | Same as Monthly |
+| Legacy starter/pro/institutional | various | Kept for existing subscribers |
+
+**Telegram alerts** (`accounts/telegram_access.py`): a chat is linked only through the one-time deep link started from the logged-in site (Profile → Connect Telegram); private chats only; one Telegram chat per account; alerts go only to linked chats of users with an active plan who left Telegram + signal alerts on. The bot ignores everyone else.
 
 Subscription model: `accounts.Subscription` — `is_pro` property checks plan + status + expiry.
 
@@ -759,7 +828,7 @@ tail -f /tmp/daphne.log
 tail -f logs/celery.log
 
 # Check today's signals
-.venv/bin/python manage.py shell -c "
+venv/bin/python manage.py shell -c "
 from accounts.models import TradeSignal
 from django.utils import timezone
 sigs = TradeSignal.objects.filter(generated_at__date=timezone.now().date()).order_by('-generated_at')[:5]
@@ -768,7 +837,7 @@ for s in sigs:
 "
 
 # Check 30-day NIFTY signal stats
-.venv/bin/python manage.py shell -c "
+venv/bin/python manage.py shell -c "
 from accounts.models import TradeSignal
 from django.utils import timezone
 import datetime
@@ -780,30 +849,30 @@ print(f'Total: {total}, Wins: {wins}, Win rate: {wins/total*100:.1f}%' if total 
 "
 
 # Check Upstox auth status
-.venv/bin/python manage.py shell -c "from optionchain.upstox import is_authenticated; print(is_authenticated())"
+venv/bin/python manage.py shell -c "from optionchain.upstox import is_authenticated; print(is_authenticated())"
 
 # Check AutoTrade profile
-.venv/bin/python manage.py shell -c "
+venv/bin/python manage.py shell -c "
 from autotrade.models import AutoTradeProfile
 for p in AutoTradeProfile.objects.all():
     print(p.user.username, p.enabled, p.paper_mode, p.daily_pnl)
 "
 
 # Reset stuck BacktestRun
-.venv/bin/python manage.py shell -c "
+venv/bin/python manage.py shell -c "
 from marketdata.models import BacktestRun
 BacktestRun.objects.filter(status='RUNNING').update(status='FAILED', error_msg='Manual reset')
 "
 
 # Run backtest manually
-.venv/bin/python manage.py shell -c "
+venv/bin/python manage.py shell -c "
 from accounts.tasks import run_single_backtest
 t = run_single_backtest.delay('NIFTY', 90)
 print('Task:', t.id)
 "
 
 # Check backtest results
-.venv/bin/python manage.py shell -c "
+venv/bin/python manage.py shell -c "
 from marketdata.models import BacktestRun
 for r in BacktestRun.objects.filter(status='DONE').order_by('-run_date')[:5]:
     print(r.index, r.period_days, r.total_trades, r.accuracy_pct, r.data_quality)
@@ -832,7 +901,7 @@ for r in BacktestRun.objects.filter(status='DONE').order_by('-run_date')[:5]:
 ## Files NOT to Edit
 
 - `db.sqlite3` — use Django shell/admin for data changes
-- `.venv/` — virtual environment
+- `venv/` — virtual environment
 - `staticfiles/` — collected static files (run `collectstatic`)
 - `frontend/dist/` — built React output
 - `celerybeat-schedule` — Celery beat state file

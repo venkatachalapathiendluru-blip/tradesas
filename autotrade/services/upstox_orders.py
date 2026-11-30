@@ -4,14 +4,37 @@ import logging
 import requests
 from requests.adapters import HTTPAdapter, Retry
 
+from autotrade.services.order_outcome import (
+    REJECTED, UNKNOWN, classify_exception, classify_http, rows_from_reply,
+)
+
 logger = logging.getLogger(__name__)
 
 BASE = "https://api.upstox.com/v2"
 
 
+def order_proxy() -> str:
+    """UPSTOX_ORDER_PROXY (e.g. http://user:pass@<static-ip>:8888) or "".
+
+    SEBI's retail-algo rules make brokers accept API ORDERS only from a
+    registered static IP; a home connection's IP changes. Order calls (and
+    only order calls) can be sent through a proxy on a static-IP server so
+    Upstox sees that IP. TLS stays end-to-end (HTTPS CONNECT) — the proxy never
+    sees the access token. Empty = direct, as before."""
+    try:
+        from django.conf import settings
+
+        return str(getattr(settings, "UPSTOX_ORDER_PROXY", "") or "").strip()
+    except Exception:
+        return ""
+
+
 def _session():
     s = requests.Session()
     s.mount("https://", HTTPAdapter(max_retries=Retry(total=2, backoff_factor=0.3)))
+    proxy = order_proxy()
+    if proxy:
+        s.proxies = {"https": proxy, "http": proxy}
     return s
 
 
@@ -24,26 +47,35 @@ class UpstoxOrderService:
         }
 
     def _post(self, path, payload):
+        # Every error reply carries "outcome" (order_outcome): NOT_SENT and
+        # REJECTED are definite; UNKNOWN means the broker may hold the order.
         try:
             r = _session().post(
                 f"{BASE}{path}", json=payload, headers=self.headers, timeout=10
             )
             # Check HTTP status to prevent silent failures on auth errors
             if r.status_code == 401:
-                return {"status": "error", "message": "Token expired or invalid", "http_status": 401}
+                return {"status": "error", "message": "Token expired or invalid", "http_status": 401,
+                        "outcome": REJECTED}
             if r.status_code == 429:
-                return {"status": "error", "message": "Rate limit exceeded", "http_status": 429}
+                return {"status": "error", "message": "Rate limit exceeded", "http_status": 429,
+                        "outcome": REJECTED}
             if r.status_code >= 400:
                 try:
                     data = r.json()
                 except Exception:
                     data = {"raw": r.text[:500]}
-                return {"status": "error", "message": f"HTTP {r.status_code}: {data}", "http_status": r.status_code}
-            return r.json()
-        except requests.exceptions.Timeout:
-            return {"status": "error", "message": "Request timed out"}
+                return {"status": "error", "message": f"HTTP {r.status_code}: {data}", "http_status": r.status_code,
+                        "outcome": classify_http(r.status_code)}
+            try:
+                return r.json()
+            except ValueError:
+                return {"status": "error", "message": "unreadable broker reply", "http_status": r.status_code,
+                        "outcome": UNKNOWN}
+        except requests.exceptions.Timeout as e:
+            return {"status": "error", "message": "Request timed out", "outcome": classify_exception(e)}
         except Exception as e:
-            return {"status": "error", "message": str(e)}
+            return {"status": "error", "message": str(e), "outcome": classify_exception(e)}
 
     def _get(self, path, params=None):
         try:
@@ -67,7 +99,7 @@ class UpstoxOrderService:
         except Exception as e:
             return {"status": "error", "message": str(e)}
 
-    def place_market_buy(self, instrument_token: str, qty: int, product: str = "I") -> dict:
+    def place_market_buy(self, instrument_token: str, qty: int, product: str = "I", tag: str | None = None) -> dict:
         # product: "I" = MIS intraday (default), "D" = delivery/NRML carry
         return self._post(
             "/order/place",
@@ -76,7 +108,7 @@ class UpstoxOrderService:
                 "product": product,
                 "validity": "DAY",
                 "price": 0,
-                "tag": "TA_AUTO",
+                "tag": tag or "TA_AUTO",
                 "instrument_token": instrument_token,
                 "order_type": "MARKET",
                 "transaction_type": "BUY",
@@ -88,7 +120,7 @@ class UpstoxOrderService:
 
     def place_sl_sell(
         self, instrument_token: str, qty: int, trigger_price: float, limit_price: float,
-        product: str = "I",
+        product: str = "I", tag: str | None = None,
     ) -> dict:
         """SL-Limit sell order — exits if LTP hits trigger."""
         return self._post(
@@ -98,7 +130,7 @@ class UpstoxOrderService:
                 "product": product,
                 "validity": "DAY",
                 "price": round(limit_price, 2),
-                "tag": "TA_SL",
+                "tag": tag or "TA_SL",
                 "instrument_token": instrument_token,
                 "order_type": "SL",
                 "transaction_type": "SELL",
@@ -108,7 +140,7 @@ class UpstoxOrderService:
             },
         )
 
-    def place_market_sell(self, instrument_token: str, qty: int, product: str = "I") -> dict:
+    def place_market_sell(self, instrument_token: str, qty: int, product: str = "I", tag: str | None = None) -> dict:
         """Market exit — used for target hit or EOD close."""
         return self._post(
             "/order/place",
@@ -117,7 +149,7 @@ class UpstoxOrderService:
                 "product": product,
                 "validity": "DAY",
                 "price": 0,
-                "tag": "TA_EXIT",
+                "tag": tag or "TA_EXIT",
                 "instrument_token": instrument_token,
                 "order_type": "MARKET",
                 "transaction_type": "SELL",
@@ -150,27 +182,32 @@ class UpstoxOrderService:
         return self._get("/order/details", {"order_id": order_id})
 
     def get_order_history_recent(self, window_s: int = 900) -> list:
-        """Recent order history (reconciliation fallback for uncertain
-        submissions). Date-range endpoint, bounded to last ``window_s`` seconds.
-        Returns [] on any failure — never raises."""
-        import datetime as _dt
+        """Today's orders (reconciliation fallback for uncertain submissions).
 
-        _now = _dt.datetime.now(_dt.timezone.utc)
-        start = (_now - _dt.timedelta(seconds=max(window_s, 60))).strftime("%Y-%m-%d %H:%M:%S")
-        end = _now.strftime("%Y-%m-%d %H:%M:%S")
-        try:
-            data = self._get(
-                "/order/history/date-range",
-                {"start_date": start, "end_date": end},
-            )
-            return data.get("data") or []
-        except Exception as exc:  # noqa: BLE001 - boundary keeps callers safe
-            logger.warning("Order history fetch failed: %s", exc)
-            return []
+        Upstox v2 has no date-range order endpoint — the one this used
+        (/order/history/date-range) is not in the docs, so it always came back
+        empty. Today's order book (/order/retrieve-all) is the documented
+        source; ``window_s`` is kept for callers and no longer narrows it.
+        Returns [] on any failure — never raises."""
+        ok, rows = self.get_order_book_checked()
+        return rows if ok else []
 
     def get_positions(self) -> list:
         data = self._get("/portfolio/short-term-positions")
         return data.get("data", []) or []
+
+    def _get_list_checked(self, path) -> tuple[bool, list]:
+        """(ok, rows): ok only on a reply whose shape is understood (wrapped
+        success or a bare list), so a failed read is never mistaken for "no
+        positions" / "no orders"."""
+        return rows_from_reply(self._get(path))
+
+    def get_positions_checked(self) -> tuple[bool, list]:
+        return self._get_list_checked("/portfolio/short-term-positions")
+
+    def get_order_book_checked(self) -> tuple[bool, list]:
+        """Today's order book: every order with its current status."""
+        return self._get_list_checked("/order/retrieve-all")
 
     def get_funds(self) -> dict:
         """Returns available margin. Note: Upstox v2 segment param is 'SEC' for equity."""

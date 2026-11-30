@@ -3,126 +3,126 @@
 {% block content %}
 <style>
   .risk-chip{font-size:9px;font-weight:800;padding:3px 8px;border-radius:5px}
-  .risk-chip.HIGH{background:rgba(239,68,68,.1);color:#f87171;border:1px solid rgba(239,68,68,.2)}
-  .risk-chip.MEDIUM{background:rgba(245,158,11,.1);color:#fbbf24;border:1px solid rgba(245,158,11,.2)}
-  .risk-chip.LOW{background:rgba(34,197,94,.1);color:#4ade80;border:1px solid rgba(34,197,94,.2)}
+  .risk-chip.HIGH{background:rgba(239,68,68,.1);color:light-dark(#B91C1C,#f87171);border:1px solid rgba(239,68,68,.2)}
+  .risk-chip.MEDIUM{background:rgba(245,158,11,.1);color:light-dark(#B45309,#fbbf24);border:1px solid rgba(245,158,11,.2)}
+  .risk-chip.LOW{background:rgba(34,197,94,.1);color:light-dark(#047857,#4ade80);border:1px solid rgba(34,197,94,.2)}
   .dir-tag{font-size:9px;font-weight:700;padding:3px 8px;border-radius:4px}
-  .dir-tag.blue{background:rgba(59,130,246,.1);color:#60a5fa;border:1px solid rgba(59,130,246,.2)}
-  .dir-tag.green{background:rgba(34,197,94,.1);color:#4ade80;border:1px solid rgba(34,197,94,.2)}
-  .dir-tag.red{background:rgba(239,68,68,.1);color:#f87171;border:1px solid rgba(239,68,68,.2)}
-  .dir-tag.yellow{background:rgba(245,158,11,.1);color:#fbbf24;border:1px solid rgba(245,158,11,.2)}
+  .dir-tag.blue{background:rgba(59,130,246,.1);color:light-dark(#1D4ED8,#60a5fa);border:1px solid rgba(59,130,246,.2)}
+  .dir-tag.green{background:rgba(34,197,94,.1);color:light-dark(#047857,#4ade80);border:1px solid rgba(34,197,94,.2)}
+  .dir-tag.red{background:rgba(239,68,68,.1);color:light-dark(#B91C1C,#f87171);border:1px solid rgba(239,68,68,.2)}
+  .dir-tag.yellow{background:rgba(245,158,11,.1);color:light-dark(#B45309,#fbbf24);border:1px solid rgba(245,158,11,.2)}
 
   /* Header card */
-  .pd-header{background:#111827;border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:22px 26px;margin-bottom:20px}
+  .pd-header{background:var(--card,#111827);border:1px solid var(--border-2,rgba(255,255,255,.08));border-radius:14px;padding:22px 26px;margin-bottom:20px}
   .pd-top{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:16px;margin-bottom:16px}
-  .pd-name{font-size:20px;font-weight:900;color:#e2e8f0;margin-bottom:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-  .pd-provider{font-size:11px;color:#4b5563;margin-bottom:8px}
+  .pd-name{font-size:20px;font-weight:900;color:var(--text,#e2e8f0);margin-bottom:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .pd-provider{font-size:11px;color:var(--muted,#4b5563);margin-bottom:8px}
   .pd-tags{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
-  .pd-desc{font-size:12px;color:#6b7280;line-height:1.7;max-width:600px}
-  .pd-invest{font-size:11px;color:#4b5563;margin-top:8px}
-  .pd-invest b{font-size:18px;font-weight:900;color:#e2e8f0;font-family:'JetBrains Mono',monospace}
+  .pd-desc{font-size:12px;color:var(--muted,#6b7280);line-height:1.7;max-width:600px}
+  .pd-invest{font-size:11px;color:var(--muted,#4b5563);margin-top:8px}
+  .pd-invest b{font-size:18px;font-weight:900;color:var(--text,#e2e8f0);font-family:'JetBrains Mono',monospace}
   .pd-actions{display:flex;flex-direction:column;gap:8px;align-items:flex-end;flex-shrink:0}
   .pd-btn{padding:9px 20px;border-radius:8px;font-size:12px;font-weight:700;border:1px solid;cursor:pointer;font-family:inherit;transition:.15s;white-space:nowrap}
   .pd-btn.live{background:linear-gradient(135deg,#2563eb,#1d4ed8);border-color:transparent;color:#fff}
   .pd-btn.live:hover{background:linear-gradient(135deg,#3b82f6,#2563eb)}
-  .pd-btn.virt{background:transparent;border-color:rgba(59,130,246,.3);color:#60a5fa}
+  .pd-btn.virt{background:transparent;border-color:rgba(59,130,246,.3);color:light-dark(#1D4ED8,#60a5fa)}
   .pd-btn.virt:hover{background:rgba(59,130,246,.08)}
 
   /* Stats row */
-  .pd-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:10px;padding-top:16px;border-top:1px solid rgba(255,255,255,.06)}
+  .pd-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:10px;padding-top:16px;border-top:1px solid var(--border,rgba(255,255,255,.06))}
   .pd-stat{text-align:center}
   .pd-stat-v{font-size:17px;font-weight:900;font-family:'JetBrains Mono',monospace;margin-bottom:2px}
-  .pd-stat-l{font-size:9px;color:#4b5563;text-transform:uppercase;letter-spacing:.3px}
-  .pd-returns{display:flex;gap:14px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,.04)}
+  .pd-stat-l{font-size:9px;color:var(--muted,#4b5563);text-transform:uppercase;letter-spacing:.3px}
+  .pd-returns{display:flex;gap:14px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid var(--border,rgba(255,255,255,.04))}
   .pd-ret{text-align:center;flex:1;min-width:60px}
   .pd-ret-v{font-size:14px;font-weight:800;font-family:monospace}
-  .pd-ret-l{font-size:9px;color:#4b5563}
+  .pd-ret-l{font-size:9px;color:var(--muted,#4b5563)}
 
   /* Conditions */
   .cond-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
-  .cond-chip{display:flex;align-items:center;gap:5px;padding:5px 10px;border-radius:6px;font-size:10px;font-weight:700;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07)}
+  .cond-chip{display:flex;align-items:center;gap:5px;padding:5px 10px;border-radius:6px;font-size:10px;font-weight:700;background:color-mix(in srgb,var(--text,#FFFFFF) 3%,transparent);border:1px solid var(--border,rgba(255,255,255,.07))}
   .cond-icon{font-size:12px}
 
   /* Sub-tabs */
-  .sub-tabs{display:flex;gap:0;border-bottom:1px solid rgba(255,255,255,.08);margin-bottom:20px;overflow-x:auto}
-  .sub-tab{padding:10px 18px;font-size:12px;font-weight:700;cursor:pointer;background:transparent;border:none;color:#4b5563;font-family:inherit;border-bottom:2px solid transparent;transition:.15s;white-space:nowrap}
-  .sub-tab.active{color:#60a5fa;border-bottom-color:#3b82f6}
+  .sub-tabs{display:flex;gap:0;border-bottom:1px solid var(--border-2,rgba(255,255,255,.08));margin-bottom:20px;overflow-x:auto}
+  .sub-tab{padding:10px 18px;font-size:12px;font-weight:700;cursor:pointer;background:transparent;border:none;color:var(--muted,#4b5563);font-family:inherit;border-bottom:2px solid transparent;transition:.15s;white-space:nowrap}
+  .sub-tab.active{color:light-dark(#1D4ED8,#60a5fa);border-bottom-color:#3b82f6}
 
   /* Allocation tab */
   .alloc-wrap{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
   @media(max-width:700px){.alloc-wrap{grid-template-columns:1fr}}
   .alloc-tbl{width:100%;border-collapse:collapse;font-size:12px}
-  .alloc-tbl th{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:#374151;padding:8px 12px;border-bottom:1px solid rgba(255,255,255,.06);text-align:left}
-  .alloc-tbl td{padding:10px 12px;border-bottom:1px solid rgba(255,255,255,.04);color:#9ca3af}
+  .alloc-tbl th{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:light-dark(#374151,#64748B);padding:8px 12px;border-bottom:1px solid var(--border,rgba(255,255,255,.06));text-align:left}
+  .alloc-tbl td{padding:10px 12px;border-bottom:1px solid var(--border,rgba(255,255,255,.04));color:var(--text-3,#9ca3af)}
   .alloc-tbl tr:last-child td{border-bottom:none}
 
   /* Backtest */
-  .bt-block{background:#111827;border:1px solid rgba(255,255,255,.06);border-radius:10px;margin-bottom:18px;overflow:hidden}
-  .bt-hdr{display:flex;align-items:center;justify-content:space-between;padding:12px 18px;border-bottom:1px solid rgba(255,255,255,.06);flex-wrap:wrap;gap:8px}
-  .bt-title{font-size:11px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:#6b7280;font-family:monospace}
-  .bt-tabs{display:flex;gap:0;border:1px solid rgba(255,255,255,.1);border-radius:6px;overflow:hidden}
-  .bt-tab{padding:5px 12px;font-size:10px;font-weight:700;cursor:pointer;background:transparent;border:none;color:#4b5563;font-family:inherit;transition:.15s}
-  .bt-tab.active{background:rgba(59,130,246,.15);color:#60a5fa}
-  .bt-chart{padding:16px;background:#0f172a}
+  .bt-block{background:var(--card,#111827);border:1px solid var(--border,rgba(255,255,255,.06));border-radius:10px;margin-bottom:18px;overflow:hidden}
+  .bt-hdr{display:flex;align-items:center;justify-content:space-between;padding:12px 18px;border-bottom:1px solid var(--border,rgba(255,255,255,.06));flex-wrap:wrap;gap:8px}
+  .bt-title{font-size:11px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:var(--muted,#6b7280);font-family:monospace}
+  .bt-tabs{display:flex;gap:0;border:1px solid var(--border-2,rgba(255,255,255,.1));border-radius:6px;overflow:hidden}
+  .bt-tab{padding:5px 12px;font-size:10px;font-weight:700;cursor:pointer;background:transparent;border:none;color:var(--muted,#4b5563);font-family:inherit;transition:.15s}
+  .bt-tab.active{background:rgba(59,130,246,.15);color:light-dark(#1D4ED8,#60a5fa)}
+  .bt-chart{padding:16px;background:var(--card,#0f172a)}
   canvas#btChart{display:block;width:100%;max-height:200px}
   .bt-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;padding:16px}
-  .bt-stat{background:#0f172a;border:1px solid rgba(255,255,255,.05);border-radius:7px;padding:11px 13px}
+  .bt-stat{background:var(--card,#0f172a);border:1px solid var(--border,rgba(255,255,255,.05));border-radius:7px;padding:11px 13px}
   .bt-stat-v{font-size:15px;font-weight:800;font-family:monospace;margin-bottom:2px}
-  .bt-stat-l{font-size:9px;color:#4b5563;text-transform:uppercase;letter-spacing:.3px}
-  .c-g{color:#22c55e}.c-r{color:#ef4444}.c-b{color:#60a5fa}.c-p{color:#a78bfa}.c-w{color:#e2e8f0}.c-y{color:#f59e0b}
+  .bt-stat-l{font-size:9px;color:var(--muted,#4b5563);text-transform:uppercase;letter-spacing:.3px}
+  .c-g{color:light-dark(#15803D,#22c55e)}.c-r{color:light-dark(#B91C1C,#ef4444)}.c-b{color:light-dark(#1D4ED8,#60a5fa)}.c-p{color:light-dark(#6D28D9,#a78bfa)}.c-w{color:var(--text,#e2e8f0)}.c-y{color:light-dark(#B45309,#f59e0b)}
 
   /* Calendar */
   .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
-  .brok-toggle{display:flex;align-items:center;gap:6px;font-size:11px;color:#6b7280;cursor:pointer}
-  .cal-btn{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);color:#9ca3af;padding:4px 12px;border-radius:6px;cursor:pointer;font-size:12px}
+  .brok-toggle{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted,#6b7280);cursor:pointer}
+  .cal-btn{background:color-mix(in srgb,var(--text,#FFFFFF) 6%,transparent);border:1px solid var(--border-2,rgba(255,255,255,.1));color:var(--text-3,#9ca3af);padding:4px 12px;border-radius:6px;cursor:pointer;font-size:12px}
 
   /* Transactions */
   .txn-tbl{width:100%;border-collapse:collapse;font-size:12px}
-  .txn-tbl th{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:#374151;padding:8px 12px;border-bottom:1px solid rgba(255,255,255,.05);text-align:left;background:rgba(255,255,255,.02)}
-  .txn-tbl td{padding:9px 12px;border-bottom:1px solid rgba(255,255,255,.04)}
+  .txn-tbl th{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:light-dark(#374151,#64748B);padding:8px 12px;border-bottom:1px solid var(--border,rgba(255,255,255,.05));text-align:left;background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent)}
+  .txn-tbl td{padding:9px 12px;border-bottom:1px solid var(--border,rgba(255,255,255,.04))}
   .txn-tbl tr:last-child td{border-bottom:none}
-  .txn-tbl tr:hover td{background:rgba(255,255,255,.02)}
+  .txn-tbl tr:hover td{background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent)}
 
   /* Deploy modal */
   .dep-overlay{position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:9000;display:flex;align-items:center;justify-content:center;padding:20px}
-  .dep-modal{background:#111827;border:1px solid rgba(59,130,246,.25);border-radius:16px;padding:28px;max-width:400px;width:100%}
-  .dep-title{font-size:17px;font-weight:800;color:#e2e8f0;margin-bottom:4px}
-  .dep-sub{font-size:11px;color:#4b5563;margin-bottom:20px}
+  .dep-modal{background:var(--card,#111827);border:1px solid rgba(59,130,246,.25);border-radius:16px;padding:28px;max-width:400px;width:100%}
+  .dep-title{font-size:17px;font-weight:800;color:var(--text,#e2e8f0);margin-bottom:4px}
+  .dep-sub{font-size:11px;color:var(--muted,#4b5563);margin-bottom:20px}
   .dep-field{margin-bottom:16px}
-  .dep-lbl{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:#4b5563;margin-bottom:6px}
-  .dep-val{font-size:14px;font-weight:700;color:#e2e8f0;font-family:monospace}
+  .dep-lbl{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--muted,#4b5563);margin-bottom:6px}
+  .dep-val{font-size:14px;font-weight:700;color:var(--text,#e2e8f0);font-family:monospace}
   .dep-stepper{display:flex;align-items:center;gap:10px}
-  .dep-step-btn{width:32px;height:32px;border-radius:7px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.06);color:#e2e8f0;font-size:18px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center}
-  .dep-step-input{width:60px;text-align:center;background:#0f172a;border:1px solid rgba(255,255,255,.1);border-radius:6px;color:#e2e8f0;font-size:16px;font-weight:700;padding:6px;font-family:monospace}
+  .dep-step-btn{width:32px;height:32px;border-radius:7px;border:1px solid var(--border-3,rgba(255,255,255,.15));background:color-mix(in srgb,var(--text,#FFFFFF) 6%,transparent);color:var(--text,#e2e8f0);font-size:18px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center}
+  .dep-step-input{width:60px;text-align:center;background:var(--card,#0f172a);border:1px solid var(--border-2,rgba(255,255,255,.1));border-radius:6px;color:var(--text,#e2e8f0);font-size:16px;font-weight:700;padding:6px;font-family:monospace}
   .dep-order-types{display:flex;gap:10px}
-  .dep-order-opt{flex:1;display:flex;align-items:center;gap:7px;padding:10px 14px;border-radius:8px;border:1px solid rgba(255,255,255,.1);cursor:pointer;font-size:12px;font-weight:700;color:#6b7280;transition:.15s}
-  .dep-order-opt.selected{border-color:#3b82f6;color:#60a5fa;background:rgba(59,130,246,.08)}
+  .dep-order-opt{flex:1;display:flex;align-items:center;gap:7px;padding:10px 14px;border-radius:8px;border:1px solid var(--border-2,rgba(255,255,255,.1));cursor:pointer;font-size:12px;font-weight:700;color:var(--muted,#6b7280);transition:.15s}
+  .dep-order-opt.selected{border-color:#3b82f6;color:light-dark(#1D4ED8,#60a5fa);background:rgba(59,130,246,.08)}
   .dep-order-opt input{width:14px;height:14px;cursor:pointer}
-  .dep-total{background:#0f172a;border:1px solid rgba(255,255,255,.07);border-radius:8px;padding:12px 14px;margin-bottom:16px}
-  .dep-disclaimer{font-size:10px;color:#374151;line-height:1.6;margin-bottom:12px}
-  .dep-agree{display:flex;align-items:flex-start;gap:7px;font-size:11px;color:#6b7280;margin-bottom:18px;cursor:pointer}
+  .dep-total{background:var(--card,#0f172a);border:1px solid var(--border,rgba(255,255,255,.07));border-radius:8px;padding:12px 14px;margin-bottom:16px}
+  .dep-disclaimer{font-size:10px;color:light-dark(#374151,#64748B);line-height:1.6;margin-bottom:12px}
+  .dep-agree{display:flex;align-items:flex-start;gap:7px;font-size:11px;color:var(--muted,#6b7280);margin-bottom:18px;cursor:pointer}
   .dep-btns{display:flex;gap:8px}
   .dep-submit{flex:1;padding:12px;border-radius:9px;font-size:13px;font-weight:700;border:none;cursor:pointer;font-family:inherit;background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;transition:.15s}
   .dep-submit:hover{background:linear-gradient(135deg,#3b82f6,#2563eb)}
-  .dep-cancel{padding:12px 18px;border-radius:9px;font-size:13px;font-weight:700;border:1px solid rgba(255,255,255,.1);background:transparent;color:#6b7280;cursor:pointer;font-family:inherit}
+  .dep-cancel{padding:12px 18px;border-radius:9px;font-size:13px;font-weight:700;border:1px solid var(--border-2,rgba(255,255,255,.1));background:transparent;color:var(--muted,#6b7280);cursor:pointer;font-family:inherit}
 
   /* Sticky bottom bar */
-  .sticky-bar{position:fixed;bottom:0;left:0;right:0;background:#0f172a;border-top:1px solid rgba(255,255,255,.08);padding:12px 24px;display:flex;align-items:center;justify-content:space-between;z-index:100;flex-wrap:wrap;gap:8px}
-  .sticky-algo-name{font-size:13px;font-weight:700;color:#e2e8f0;display:flex;align-items:center;gap:8px}
-  .sticky-invest{font-size:11px;color:#4b5563}
-  .sticky-invest b{color:#9ca3af;font-family:monospace}
+  .sticky-bar{position:fixed;bottom:0;left:0;right:0;background:var(--card,#0f172a);border-top:1px solid var(--border-2,rgba(255,255,255,.08));padding:12px 24px;display:flex;align-items:center;justify-content:space-between;z-index:100;flex-wrap:wrap;gap:8px}
+  .sticky-algo-name{font-size:13px;font-weight:700;color:var(--text,#e2e8f0);display:flex;align-items:center;gap:8px}
+  .sticky-invest{font-size:11px;color:var(--muted,#4b5563)}
+  .sticky-invest b{color:var(--text-3,#9ca3af);font-family:monospace}
   .sticky-btns{display:flex;gap:8px}
   .sticky-btn{padding:8px 20px;border-radius:8px;font-size:12px;font-weight:700;border:1px solid;cursor:pointer;font-family:inherit;transition:.15s}
   .sticky-btn.live{background:linear-gradient(135deg,#2563eb,#1d4ed8);border-color:transparent;color:#fff}
-  .sticky-btn.virt{background:transparent;border-color:rgba(59,130,246,.3);color:#60a5fa}
+  .sticky-btn.virt{background:transparent;border-color:rgba(59,130,246,.3);color:light-dark(#1D4ED8,#60a5fa)}
 
   /* Insights */
   .ins-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:18px}
   @media(max-width:700px){.ins-grid{grid-template-columns:1fr}}
-  .ins-card{background:#0f172a;border:1px solid rgba(255,255,255,.05);border-radius:9px;padding:14px}
-  .ins-lbl{font-size:9px;font-weight:700;color:#4b5563;text-transform:uppercase;letter-spacing:.4px;margin-bottom:8px}
-  .ins-val{font-size:14px;font-weight:800;color:#e2e8f0}
-  .ins-sub{font-size:10px;color:#6b7280;margin-top:2px}
+  .ins-card{background:var(--card,#0f172a);border:1px solid var(--border,rgba(255,255,255,.05));border-radius:9px;padding:14px}
+  .ins-lbl{font-size:9px;font-weight:700;color:var(--muted,#4b5563);text-transform:uppercase;letter-spacing:.4px;margin-bottom:8px}
+  .ins-val{font-size:14px;font-weight:800;color:var(--text,#e2e8f0)}
+  .ins-sub{font-size:10px;color:var(--muted,#6b7280);margin-top:2px}
 
   /* Toast */
   #det-toast{position:fixed;bottom:80px;right:24px;padding:10px 18px;border-radius:8px;font-size:13px;font-weight:600;z-index:9999;display:none}
@@ -130,38 +130,38 @@
   #det-toast.err{background:rgba(239,68,68,.9);color:#fff}
 
   /* How It Works */
-  .hiw-step{display:flex;gap:14px;padding:14px 0;border-bottom:1px solid rgba(255,255,255,.05)}
+  .hiw-step{display:flex;gap:14px;padding:14px 0;border-bottom:1px solid var(--border,rgba(255,255,255,.05))}
   .hiw-step:last-child{border-bottom:none}
-  .hiw-num{width:30px;height:30px;border-radius:50%;background:rgba(59,130,246,.15);border:1px solid rgba(59,130,246,.3);color:#60a5fa;font-size:13px;font-weight:900;display:flex;align-items:center;justify-content:center;flex-shrink:0}
-  .hiw-title{font-size:12px;font-weight:800;color:#e2e8f0;margin-bottom:3px}
-  .hiw-desc{font-size:11px;color:#6b7280;line-height:1.6}
-  .beg-card{background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:16px 18px;margin-bottom:14px}
+  .hiw-num{width:30px;height:30px;border-radius:50%;background:rgba(59,130,246,.15);border:1px solid rgba(59,130,246,.3);color:light-dark(#1D4ED8,#60a5fa);font-size:13px;font-weight:900;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+  .hiw-title{font-size:12px;font-weight:800;color:var(--text,#e2e8f0);margin-bottom:3px}
+  .hiw-desc{font-size:11px;color:var(--muted,#6b7280);line-height:1.6}
+  .beg-card{background:var(--card,#111827);border:1px solid var(--border,rgba(255,255,255,.07));border-radius:12px;padding:16px 18px;margin-bottom:14px}
   .beg-card-title{font-size:10px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;margin-bottom:12px;display:flex;align-items:center;gap:6px}
-  .check-row{display:flex;align-items:flex-start;gap:10px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.04)}
+  .check-row{display:flex;align-items:flex-start;gap:10px;padding:7px 0;border-bottom:1px solid var(--border,rgba(255,255,255,.04))}
   .check-row:last-child{border-bottom:none}
   .check-icon{width:18px;height:18px;border-radius:4px;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:1px;font-size:10px}
-  .check-icon.ok{background:rgba(34,197,94,.12);color:#4ade80}
-  .check-icon.warn{background:rgba(245,158,11,.12);color:#fbbf24}
-  .check-icon.bad{background:rgba(239,68,68,.1);color:#f87171}
-  .check-text{font-size:11px;color:#9ca3af;line-height:1.5}
+  .check-icon.ok{background:rgba(34,197,94,.12);color:light-dark(#047857,#4ade80)}
+  .check-icon.warn{background:rgba(245,158,11,.12);color:light-dark(#B45309,#fbbf24)}
+  .check-icon.bad{background:rgba(239,68,68,.1);color:light-dark(#B91C1C,#f87171)}
+  .check-text{font-size:11px;color:var(--text-3,#9ca3af);line-height:1.5}
   .beg-verdict{border-radius:10px;padding:14px 16px;display:flex;gap:14px;align-items:flex-start}
   .beg-verdict.ok{background:rgba(34,197,94,.07);border:1px solid rgba(34,197,94,.2)}
   .beg-verdict.warn{background:rgba(245,158,11,.07);border:1px solid rgba(245,158,11,.2)}
   .beg-verdict.bad{background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.2)}
-  .risk-callout{background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.2);border-radius:10px;padding:13px 15px;margin-bottom:14px;font-size:11px;color:#9ca3af;line-height:1.65}
+  .risk-callout{background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.2);border-radius:10px;padding:13px 15px;margin-bottom:14px;font-size:11px;color:var(--text-3,#9ca3af);line-height:1.65}
   .hiw-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}
   @media(max-width:640px){.hiw-grid{grid-template-columns:1fr}}
-  .hiw-grid-card{background:#0f172a;border:1px solid rgba(255,255,255,.05);border-radius:9px;padding:12px 14px}
-  .hiw-grid-card .label{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:#374151;margin-bottom:5px}
-  .hiw-grid-card .val{font-size:13px;font-weight:800;color:#e2e8f0}
-  .hiw-grid-card .sub{font-size:10px;color:#4b5563;margin-top:2px}
+  .hiw-grid-card{background:var(--card,#0f172a);border:1px solid var(--border,rgba(255,255,255,.05));border-radius:9px;padding:12px 14px}
+  .hiw-grid-card .label{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:light-dark(#374151,#64748B);margin-bottom:5px}
+  .hiw-grid-card .val{font-size:13px;font-weight:800;color:var(--text,#e2e8f0)}
+  .hiw-grid-card .sub{font-size:10px;color:var(--muted,#4b5563);margin-top:2px}
 </style>
 
 <!-- Breadcrumb -->
-<div style="font-size:11px;color:#4b5563;margin-bottom:16px;display:flex;align-items:center;gap:6px">
-  <a href="{% url 'autotrade:prebuilt_overview' %}" style="color:#4b5563;text-decoration:none">Pre-Built Algos</a>
-  <span style="color:#374151">›</span>
-  <span style="color:#9ca3af">{{ algo.name }}</span>
+<div style="font-size:11px;color:var(--muted,#4b5563);margin-bottom:16px;display:flex;align-items:center;gap:6px">
+  <a href="{% url 'autotrade:prebuilt_overview' %}" style="color:var(--muted,#4b5563);text-decoration:none">Pre-Built Algos</a>
+  <span style="color:light-dark(#374151,#64748B)">›</span>
+  <span style="color:var(--text-3,#9ca3af)">{{ algo.name }}</span>
 </div>
 
 <!-- ── Header card ── -->
@@ -171,9 +171,9 @@
       <div class="pd-name">
         {{ algo.name }}
         <span class="risk-chip {{ algo.risk_level }}">{{ algo.risk_level }} Risk</span>
-        {% if algo.is_highest_win_rate %}<span style="background:rgba(34,197,94,.12);color:#4ade80;border:1px solid rgba(34,197,94,.3);font-size:9px;font-weight:800;padding:2px 7px;border-radius:10px">🏆 Highest Win Rate</span>{% endif %}
-        {% if algo.is_most_deployed %}<span style="background:rgba(59,130,246,.12);color:#60a5fa;border:1px solid rgba(59,130,246,.3);font-size:9px;font-weight:800;padding:2px 7px;border-radius:10px">🚀 Most Deployed</span>{% endif %}
-        {% if algo.is_most_profitable %}<span style="background:rgba(245,158,11,.12);color:#fbbf24;border:1px solid rgba(245,158,11,.3);font-size:9px;font-weight:800;padding:2px 7px;border-radius:10px">💰 Most Profitable</span>{% endif %}
+        {% if algo.is_highest_win_rate %}<span style="background:rgba(34,197,94,.12);color:light-dark(#047857,#4ade80);border:1px solid rgba(34,197,94,.3);font-size:9px;font-weight:800;padding:2px 7px;border-radius:10px">🏆 Highest Win Rate</span>{% endif %}
+        {% if algo.is_most_deployed %}<span style="background:rgba(59,130,246,.12);color:light-dark(#1D4ED8,#60a5fa);border:1px solid rgba(59,130,246,.3);font-size:9px;font-weight:800;padding:2px 7px;border-radius:10px">🚀 Most Deployed</span>{% endif %}
+        {% if algo.is_most_profitable %}<span style="background:rgba(245,158,11,.12);color:light-dark(#B45309,#fbbf24);border:1px solid rgba(245,158,11,.3);font-size:9px;font-weight:800;padding:2px 7px;border-radius:10px">💰 Most Profitable</span>{% endif %}
       </div>
       <div class="pd-provider">by {{ algo.provider }}</div>
       <div class="pd-tags">
@@ -227,10 +227,10 @@
     {% endif %}
   </div>
   {% else %}
-  <div style="margin:12px 0;padding:14px 16px;border-radius:10px;background:rgba(255,255,255,.03);border:1px dashed rgba(255,255,255,.12)">
-    <div style="font-size:12px;font-weight:800;color:#e2e8f0;margin-bottom:4px">📊 No verified track record yet</div>
-    <div style="font-size:11px;color:#6b7280;line-height:1.6">
-      This strategy shows performance figures only from <strong style="color:#9ca3af">real, verified live trades</strong> on this
+  <div style="margin:12px 0;padding:14px 16px;border-radius:10px;background:color-mix(in srgb,var(--text,#FFFFFF) 3%,transparent);border:1px dashed var(--border-2,rgba(255,255,255,.12))">
+    <div style="font-size:12px;font-weight:800;color:var(--text,#e2e8f0);margin-bottom:4px">📊 No verified track record yet</div>
+    <div style="font-size:11px;color:var(--muted,#6b7280);line-height:1.6">
+      This strategy shows performance figures only from <strong style="color:var(--text-3,#9ca3af)">real, verified live trades</strong> on this
       platform — never simulated or backfilled numbers. Stats appear here automatically as the algo builds its live record.
       You can review its exact rules in "How it works" below before deploying.
     </div>
@@ -258,18 +258,18 @@
       <canvas id="allocChart" style="max-width:260px;max-height:260px"></canvas>
     </div>
     <div>
-      <div style="font-size:12px;font-weight:700;color:#6b7280;margin-bottom:12px;text-transform:uppercase;letter-spacing:.5px">Constituent &amp; Weights</div>
-      <div style="font-size:10px;color:#4b5563;margin-bottom:14px">This data shows constituents of this algo along with segment and strategy wise breakdown.</div>
+      <div style="font-size:12px;font-weight:700;color:var(--muted,#6b7280);margin-bottom:12px;text-transform:uppercase;letter-spacing:.5px">Constituent &amp; Weights</div>
+      <div style="font-size:10px;color:var(--muted,#4b5563);margin-bottom:14px">This data shows constituents of this algo along with segment and strategy wise breakdown.</div>
       <table class="alloc-tbl">
         <thead><tr><th>Constituents &amp; Segments</th><th style="text-align:right">Weightage (%)</th></tr></thead>
         <tbody>
           {% for comp in components %}
           <tr>
             <td>
-              <div style="font-weight:700;color:#e2e8f0">{{ comp.name }}</div>
-              {% if comp.sub_algo %}<div style="font-size:9px;color:#4b5563">{{ comp.sub_algo.get_category_display }}</div>{% endif %}
+              <div style="font-weight:700;color:var(--text,#e2e8f0)">{{ comp.name }}</div>
+              {% if comp.sub_algo %}<div style="font-size:9px;color:var(--muted,#4b5563)">{{ comp.sub_algo.get_category_display }}</div>{% endif %}
             </td>
-            <td style="text-align:right;font-family:monospace;font-weight:700;color:#60a5fa">{{ comp.weight }}%</td>
+            <td style="text-align:right;font-family:monospace;font-weight:700;color:light-dark(#1D4ED8,#60a5fa)">{{ comp.weight }}%</td>
           </tr>
           {% endfor %}
         </tbody>
@@ -286,28 +286,28 @@
   <div style="background:linear-gradient(135deg,rgba(59,130,246,.1),rgba(139,92,246,.06));border:1px solid rgba(59,130,246,.22);border-radius:12px;padding:16px 18px;margin-bottom:16px">
     <div style="display:flex;align-items:flex-start;gap:14px;flex-wrap:wrap">
       <div style="flex:1;min-width:220px">
-        <div style="font-size:9px;font-weight:800;color:#60a5fa;letter-spacing:.8px;text-transform:uppercase;margin-bottom:6px">📌 What Makes This Algo Unique</div>
-        <div style="font-size:12px;color:#9ca3af;line-height:1.75">{{ algo.description }}</div>
+        <div style="font-size:9px;font-weight:800;color:light-dark(#1D4ED8,#60a5fa);letter-spacing:.8px;text-transform:uppercase;margin-bottom:6px">📌 What Makes This Algo Unique</div>
+        <div style="font-size:12px;color:var(--text-3,#9ca3af);line-height:1.75">{{ algo.description }}</div>
       </div>
       <div style="display:flex;flex-direction:column;gap:8px;flex-shrink:0;min-width:180px">
 
         {% if algo.key_trigger %}
-        <div style="background:rgba(255,255,255,.04);border:1px solid rgba(59,130,246,.18);border-radius:8px;padding:10px 12px">
-          <div style="font-size:8px;font-weight:800;color:#60a5fa;letter-spacing:.6px;text-transform:uppercase;margin-bottom:4px">⚡ Entry Signal Fires When</div>
-          <div style="font-size:10px;color:#9ca3af;line-height:1.5">{{ algo.key_trigger }}</div>
+        <div style="background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);border:1px solid rgba(59,130,246,.18);border-radius:8px;padding:10px 12px">
+          <div style="font-size:8px;font-weight:800;color:light-dark(#1D4ED8,#60a5fa);letter-spacing:.6px;text-transform:uppercase;margin-bottom:4px">⚡ Entry Signal Fires When</div>
+          <div style="font-size:10px;color:var(--text-3,#9ca3af);line-height:1.5">{{ algo.key_trigger }}</div>
         </div>
         {% endif %}
 
         {% if algo.best_for %}
-        <div style="background:rgba(255,255,255,.04);border:1px solid rgba(34,197,94,.15);border-radius:8px;padding:10px 12px">
-          <div style="font-size:8px;font-weight:800;color:#4ade80;letter-spacing:.6px;text-transform:uppercase;margin-bottom:4px">👤 Best Suited For</div>
-          <div style="font-size:10px;color:#9ca3af;line-height:1.5">{{ algo.best_for }}</div>
+        <div style="background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);border:1px solid rgba(34,197,94,.15);border-radius:8px;padding:10px 12px">
+          <div style="font-size:8px;font-weight:800;color:light-dark(#047857,#4ade80);letter-spacing:.6px;text-transform:uppercase;margin-bottom:4px">👤 Best Suited For</div>
+          <div style="font-size:10px;color:var(--text-3,#9ca3af);line-height:1.5">{{ algo.best_for }}</div>
         </div>
         {% endif %}
 
         <!-- Beginner score -->
-        <div style="background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:8px;padding:10px 12px">
-          <div style="font-size:8px;font-weight:800;color:#6b7280;letter-spacing:.6px;text-transform:uppercase;margin-bottom:6px">Beginner Friendliness</div>
+        <div style="background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);border:1px solid var(--border-2,rgba(255,255,255,.08));border-radius:8px;padding:10px 12px">
+          <div style="font-size:8px;font-weight:800;color:var(--muted,#6b7280);letter-spacing:.6px;text-transform:uppercase;margin-bottom:6px">Beginner Friendliness</div>
           <div style="display:flex;align-items:center;gap:4px;margin-bottom:3px">
             {% for i in "12345" %}
             <div style="width:12px;height:12px;border-radius:3px;{% if forloop.counter <= algo.beginner_score %}background:{% if algo.beginner_score >= 4 %}#22c55e{% elif algo.beginner_score >= 3 %}#f59e0b{% else %}#ef4444{% endif %}{% else %}background:rgba(255,255,255,.08){% endif %}"></div>
@@ -316,7 +316,7 @@
           <div style="font-size:10px;font-weight:800;color:{% if algo.beginner_score >= 4 %}#4ade80{% elif algo.beginner_score >= 3 %}#fbbf24{% else %}#f87171{% endif %}">
             {% if algo.beginner_score >= 5 %}Perfect for Beginners{% elif algo.beginner_score >= 4 %}Good for Beginners{% elif algo.beginner_score >= 3 %}Intermediate Level{% elif algo.beginner_score >= 2 %}Advanced Level{% else %}Expert Only{% endif %}
           </div>
-          <div style="font-size:9px;color:#4b5563;margin-top:2px">
+          <div style="font-size:9px;color:var(--muted,#4b5563);margin-top:2px">
             {% if algo.beginner_score >= 4 %}Designed for simple, rule-based execution. Minimal monitoring needed.{% elif algo.beginner_score >= 3 %}Some options knowledge required. Study the checklist before going live.{% else %}Complex strategy. Paper trade 1 month minimum. Deep F&O knowledge essential.{% endif %}
           </div>
         </div>
@@ -348,7 +348,7 @@
     </div>
     <div class="hiw-grid-card">
       <div class="label">Capital Needed</div>
-      <div class="val" style="color:#4ade80">₹{{ algo.min_investment|floatformat:0 }}</div>
+      <div class="val" style="color:light-dark(#047857,#4ade80)">₹{{ algo.min_investment|floatformat:0 }}</div>
       <div class="sub">Minimum · 1 lot per trade. Start with 1× and increase only after 3 months.</div>
     </div>
     <div class="hiw-grid-card">
@@ -362,38 +362,38 @@
 
   <!-- Plain English explanation -->
   <div class="beg-card">
-    <div class="beg-card-title" style="color:#60a5fa">📌 What This Algo Does — In Plain English</div>
+    <div class="beg-card-title" style="color:light-dark(#1D4ED8,#60a5fa)">📌 What This Algo Does — In Plain English</div>
     {% if algo.category == 'INDEX_OPTIONS_BUY' %}
-    <p style="font-size:12px;color:#9ca3af;line-height:1.8;margin-bottom:10px">
-      This algo <strong style="color:#e2e8f0">buys options</strong> on {{ algo.index|default:"NIFTY/BANKNIFTY" }}.
+    <p style="font-size:12px;color:var(--text-3,#9ca3af);line-height:1.8;margin-bottom:10px">
+      This algo <strong style="color:var(--text,#e2e8f0)">buys options</strong> on {{ algo.index|default:"NIFTY/BANKNIFTY" }}.
       Think of buying options like buying a lottery ticket with calculated odds — you pay a small premium (₹100–₹300 per share × lot size),
       and if the market moves your way, that premium can 2–3× in a few hours.
       If the market goes the wrong way, you only lose the premium you paid — nothing more.
     </p>
-    <p style="font-size:12px;color:#9ca3af;line-height:1.8">
-      The algo <strong style="color:#e2e8f0">does not sit in the market all day</strong>. It waits for a high-confidence signal
+    <p style="font-size:12px;color:var(--text-3,#9ca3af);line-height:1.8">
+      The algo <strong style="color:var(--text,#e2e8f0)">does not sit in the market all day</strong>. It waits for a high-confidence signal
       (a score of 60%+ with at least 4 of 6 conditions met), then enters.
-      It automatically sets a <strong style="color:#fbbf24">25% stop loss</strong> and targets <strong style="color:#4ade80">35–65% profit</strong>.
+      It automatically sets a <strong style="color:light-dark(#B45309,#fbbf24)">25% stop loss</strong> and targets <strong style="color:light-dark(#047857,#4ade80)">35–65% profit</strong>.
     </p>
     {% elif algo.category == 'INDEX_OPTIONS_SELL' %}
-    <p style="font-size:12px;color:#9ca3af;line-height:1.8">
-      This algo <strong style="color:#e2e8f0">sells options</strong> to collect premium. Like an insurance company —
+    <p style="font-size:12px;color:var(--text-3,#9ca3af);line-height:1.8">
+      This algo <strong style="color:var(--text,#e2e8f0)">sells options</strong> to collect premium. Like an insurance company —
       you collect money upfront and win if the market stays in a range.
       Suits experienced traders only. Maximum profit is the premium received; loss can be higher if market makes a big move.
     </p>
     {% elif algo.category == 'INDEX_FUTURES' or algo.category == 'STOCK_FUTURES' %}
-    <p style="font-size:12px;color:#9ca3af;line-height:1.8">
-      This algo trades <strong style="color:#e2e8f0">Futures contracts</strong> with leverage. Futures are like buying/selling the index itself but
+    <p style="font-size:12px;color:var(--text-3,#9ca3af);line-height:1.8">
+      This algo trades <strong style="color:var(--text,#e2e8f0)">Futures contracts</strong> with leverage. Futures are like buying/selling the index itself but
       with margin. You can make or lose multiples of your investment quickly. Requires strict SL discipline.
     </p>
     {% else %}
-    <p style="font-size:12px;color:#9ca3af;line-height:1.8">{{ algo.description }}</p>
+    <p style="font-size:12px;color:var(--text-3,#9ca3af);line-height:1.8">{{ algo.description }}</p>
     {% endif %}
   </div>
 
   <!-- Step-by-step: How the algo trades -->
   <div class="beg-card">
-    <div class="beg-card-title" style="color:#a78bfa">⚙ How This Algo Actually Trades — Step by Step</div>
+    <div class="beg-card-title" style="color:light-dark(#6D28D9,#a78bfa)">⚙ How This Algo Actually Trades — Step by Step</div>
     <div class="hiw-step">
       <div class="hiw-num">1</div>
       <div>
@@ -453,35 +453,35 @@
 
   <!-- Best market conditions -->
   <div class="beg-card">
-    <div class="beg-card-title" style="color:#4ade80">✅ When This Algo Works Best</div>
+    <div class="beg-card-title" style="color:light-dark(#047857,#4ade80)">✅ When This Algo Works Best</div>
     <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px">
-      <span style="font-size:10px;background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.18);color:#4ade80;padding:4px 10px;border-radius:6px">VIX between 12–18 (calm market)</span>
-      <span style="font-size:10px;background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.18);color:#4ade80;padding:4px 10px;border-radius:6px">Strong directional trend</span>
-      <span style="font-size:10px;background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.18);color:#4ade80;padding:4px 10px;border-radius:6px">PCR aligned with direction</span>
-      <span style="font-size:10px;background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.18);color:#4ade80;padding:4px 10px;border-radius:6px">&gt;3 days to expiry</span>
-      <span style="font-size:10px;background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.18);color:#4ade80;padding:4px 10px;border-radius:6px">Post 9:30 AM (false moves settle)</span>
+      <span style="font-size:10px;background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.18);color:light-dark(#047857,#4ade80);padding:4px 10px;border-radius:6px">VIX between 12–18 (calm market)</span>
+      <span style="font-size:10px;background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.18);color:light-dark(#047857,#4ade80);padding:4px 10px;border-radius:6px">Strong directional trend</span>
+      <span style="font-size:10px;background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.18);color:light-dark(#047857,#4ade80);padding:4px 10px;border-radius:6px">PCR aligned with direction</span>
+      <span style="font-size:10px;background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.18);color:light-dark(#047857,#4ade80);padding:4px 10px;border-radius:6px">&gt;3 days to expiry</span>
+      <span style="font-size:10px;background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.18);color:light-dark(#047857,#4ade80);padding:4px 10px;border-radius:6px">Post 9:30 AM (false moves settle)</span>
     </div>
-    <div class="beg-card-title" style="color:#f87171;margin-top:12px">❌ When to Avoid Trading</div>
+    <div class="beg-card-title" style="color:light-dark(#B91C1C,#f87171);margin-top:12px">❌ When to Avoid Trading</div>
     <div style="display:flex;flex-wrap:wrap;gap:6px">
-      <span style="font-size:10px;background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.18);color:#f87171;padding:4px 10px;border-radius:6px">VIX above 20 (volatile market)</span>
-      <span style="font-size:10px;background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.18);color:#f87171;padding:4px 10px;border-radius:6px">Budget/RBI/election results day</span>
-      <span style="font-size:10px;background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.18);color:#f87171;padding:4px 10px;border-radius:6px">Expiry day (Thursday/Tuesday)</span>
-      <span style="font-size:10px;background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.18);color:#f87171;padding:4px 10px;border-radius:6px">Grade D signals (low confidence)</span>
-      <span style="font-size:10px;background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.18);color:#f87171;padding:4px 10px;border-radius:6px">After 2:00 PM (time decay kills premium)</span>
+      <span style="font-size:10px;background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.18);color:light-dark(#B91C1C,#f87171);padding:4px 10px;border-radius:6px">VIX above 20 (volatile market)</span>
+      <span style="font-size:10px;background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.18);color:light-dark(#B91C1C,#f87171);padding:4px 10px;border-radius:6px">Budget/RBI/election results day</span>
+      <span style="font-size:10px;background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.18);color:light-dark(#B91C1C,#f87171);padding:4px 10px;border-radius:6px">Expiry day (Thursday/Tuesday)</span>
+      <span style="font-size:10px;background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.18);color:light-dark(#B91C1C,#f87171);padding:4px 10px;border-radius:6px">Grade D signals (low confidence)</span>
+      <span style="font-size:10px;background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.18);color:light-dark(#B91C1C,#f87171);padding:4px 10px;border-radius:6px">After 2:00 PM (time decay kills premium)</span>
     </div>
   </div>
 
   <!-- Risk explanation -->
   <div class="risk-callout">
-    <div style="font-weight:800;color:#f87171;margin-bottom:6px;font-size:11px">⚠ Understanding the Real Risk</div>
+    <div style="font-weight:800;color:light-dark(#B91C1C,#f87171);margin-bottom:6px;font-size:11px">⚠ Understanding the Real Risk</div>
     {% if algo.risk_level == 'HIGH' %}
-    Options buying has <strong style="color:#e2e8f0">unlimited upside but limited downside</strong> — you cannot lose more than the premium paid.
-    However, options also <strong style="color:#e2e8f0">decay every day</strong> (theta decay). Even if the index stays flat, your option loses value.
+    Options buying has <strong style="color:var(--text,#e2e8f0)">unlimited upside but limited downside</strong> — you cannot lose more than the premium paid.
+    However, options also <strong style="color:var(--text,#e2e8f0)">decay every day</strong> (theta decay). Even if the index stays flat, your option loses value.
     The algo's 25% SL means if you buy at ₹100 premium, your maximum loss is ₹25 per share.
     {% if algo.win_rate %}With a {{ algo.win_rate }}% live win rate, expect {{ algo.win_rate|floatformat:0 }} wins out of every 100 trades{% if algo.profit_factor %} — the {{ algo.profit_factor }}× profit factor means wins are bigger than losses{% endif %}.{% endif %}
     {% elif algo.risk_level == 'MEDIUM' %}
     This is a moderate-risk strategy. SL is strict and position sizing limits exposure.
-    {% if algo.max_drawdown %}Maximum live drawdown so far: <strong style="color:#fbbf24">{{ algo.max_drawdown }}%</strong>.{% endif %}
+    {% if algo.max_drawdown %}Maximum live drawdown so far: <strong style="color:light-dark(#B45309,#fbbf24)">{{ algo.max_drawdown }}%</strong>.{% endif %}
     {% else %}
     Lower-risk strategy with defined limits. Still not risk-free — all trading involves capital risk.
     {% endif %}
@@ -489,38 +489,38 @@
 
   <!-- Beginner Checklist -->
   <div class="beg-card">
-    <div class="beg-card-title" style="color:#fbbf24">📋 Before Your First Trade — Checklist</div>
+    <div class="beg-card-title" style="color:light-dark(#B45309,#fbbf24)">📋 Before Your First Trade — Checklist</div>
     <div class="check-row">
       <div class="check-icon ok">✓</div>
-      <div class="check-text"><strong style="color:#e2e8f0">Capital is ready</strong> — You have ₹{{ algo.min_investment|floatformat:0 }} available in your Upstox account, not borrowed money or money you need.</div>
+      <div class="check-text"><strong style="color:var(--text,#e2e8f0)">Capital is ready</strong> — You have ₹{{ algo.min_investment|floatformat:0 }} available in your Upstox account, not borrowed money or money you need.</div>
     </div>
     <div class="check-row">
       <div class="check-icon ok">✓</div>
-      <div class="check-text"><strong style="color:#e2e8f0">Paper trade first</strong> — Run the algo in Virtual mode for at least 2 weeks before switching to Live. Watch how it enters, exits, and handles losses.</div>
+      <div class="check-text"><strong style="color:var(--text,#e2e8f0)">Paper trade first</strong> — Run the algo in Virtual mode for at least 2 weeks before switching to Live. Watch how it enters, exits, and handles losses.</div>
     </div>
     <div class="check-row">
       <div class="check-icon ok">✓</div>
-      <div class="check-text"><strong style="color:#e2e8f0">Upstox account connected</strong> — Go to AutoTrade → Settings → connect your Upstox account. Re-authorize every morning by 9 AM.</div>
+      <div class="check-text"><strong style="color:var(--text,#e2e8f0)">Upstox account connected</strong> — Go to AutoTrade → Settings → connect your Upstox account. Re-authorize every morning by 9 AM.</div>
     </div>
     <div class="check-row">
       <div class="check-icon warn">!</div>
-      <div class="check-text"><strong style="color:#e2e8f0">Daily loss limit set</strong> — Set a daily loss limit (recommended: 5% of capital = ₹{{ algo.min_investment|floatformat:0|slice:":3" }}00). The algo will stop trading for the day if hit.</div>
+      <div class="check-text"><strong style="color:var(--text,#e2e8f0)">Daily loss limit set</strong> — Set a daily loss limit (recommended: 5% of capital = ₹{{ algo.min_investment|floatformat:0|slice:":3" }}00). The algo will stop trading for the day if hit.</div>
     </div>
     <div class="check-row">
       <div class="check-icon warn">!</div>
-      <div class="check-text"><strong style="color:#e2e8f0">NIFTY lot size = 65, BANKNIFTY = 15, SENSEX = 10</strong> — Each lot is 65 shares of NIFTY. 1 lot × ₹100 premium = ₹6,500 investment. Know your exact capital requirement.</div>
+      <div class="check-text"><strong style="color:var(--text,#e2e8f0)">NIFTY lot size = 65, BANKNIFTY = 15, SENSEX = 10</strong> — Each lot is 65 shares of NIFTY. 1 lot × ₹100 premium = ₹6,500 investment. Know your exact capital requirement.</div>
     </div>
     <div class="check-row">
       <div class="check-icon bad">✗</div>
-      <div class="check-text"><strong style="color:#e2e8f0">Never average a losing option</strong> — If the SL fires, accept the loss. Buying more of a losing option to "average down" is the #1 way beginners blow accounts.</div>
+      <div class="check-text"><strong style="color:var(--text,#e2e8f0)">Never average a losing option</strong> — If the SL fires, accept the loss. Buying more of a losing option to "average down" is the #1 way beginners blow accounts.</div>
     </div>
     <div class="check-row">
       <div class="check-icon bad">✗</div>
-      <div class="check-text"><strong style="color:#e2e8f0">Do not override the algo's SL</strong> — If you remove the stop loss thinking "it will recover", you disable your only protection. The algo's rules exist for a reason.</div>
+      <div class="check-text"><strong style="color:var(--text,#e2e8f0)">Do not override the algo's SL</strong> — If you remove the stop loss thinking "it will recover", you disable your only protection. The algo's rules exist for a reason.</div>
     </div>
     <div class="check-row">
       <div class="check-icon bad">✗</div>
-      <div class="check-text"><strong style="color:#e2e8f0">Do not hold options overnight</strong> — F&amp;O positions are squared off at 2:30 PM. Overnight holding costs margin and suffers severe time decay.</div>
+      <div class="check-text"><strong style="color:var(--text,#e2e8f0)">Do not hold options overnight</strong> — F&amp;O positions are squared off at 2:30 PM. Overnight holding costs margin and suffers severe time decay.</div>
     </div>
   </div>
 
@@ -528,10 +528,10 @@
   <div class="beg-verdict {% if algo.min_investment <= 50000 and algo.risk_level != 'HIGH' %}ok{% elif algo.min_investment <= 100000 %}warn{% else %}warn{% endif %}">
     <div style="font-size:28px;flex-shrink:0">{% if algo.min_investment <= 30000 %}🟢{% elif algo.min_investment <= 100000 %}🟡{% else %}🟡{% endif %}</div>
     <div>
-      <div style="font-size:12px;font-weight:900;color:#e2e8f0;margin-bottom:5px">
+      <div style="font-size:12px;font-weight:900;color:var(--text,#e2e8f0);margin-bottom:5px">
         {% if algo.min_investment <= 30000 %}Good for Beginners with Small Capital{% elif algo.min_investment <= 75000 %}Suitable After 1 Month of Paper Trading{% else %}Recommended for Intermediate Traders{% endif %}
       </div>
-      <div style="font-size:11px;color:#9ca3af;line-height:1.7">
+      <div style="font-size:11px;color:var(--text-3,#9ca3af);line-height:1.7">
         {% if algo.min_investment <= 30000 %}
         This algo is designed for small accounts. With ₹{{ algo.min_investment|floatformat:0 }} you can trade 1 lot with proper risk management.
         Start in Virtual mode, study 20 trades, then go live with confidence.
@@ -549,12 +549,12 @@
 
   <!-- Quick glossary -->
   <div class="beg-card" style="margin-top:14px">
-    <div class="beg-card-title" style="color:#6b7280">📚 Glossary — Terms You'll See Daily</div>
+    <div class="beg-card-title" style="color:var(--muted,#6b7280)">📚 Glossary — Terms You'll See Daily</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
       {% for term, defn in glossary_terms %}
-      <div style="background:#0f172a;border:1px solid rgba(255,255,255,.05);border-radius:7px;padding:9px 11px">
-        <div style="font-size:10px;font-weight:800;color:#60a5fa;margin-bottom:3px">{{ term }}</div>
-        <div style="font-size:10px;color:#6b7280;line-height:1.5">{{ defn }}</div>
+      <div style="background:var(--card,#0f172a);border:1px solid var(--border,rgba(255,255,255,.05));border-radius:7px;padding:9px 11px">
+        <div style="font-size:10px;font-weight:800;color:light-dark(#1D4ED8,#60a5fa);margin-bottom:3px">{{ term }}</div>
+        <div style="font-size:10px;color:var(--muted,#6b7280);line-height:1.5">{{ defn }}</div>
       </div>
       {% endfor %}
     </div>
@@ -579,10 +579,10 @@
       </div>
     </div>
     <div class="bt-chart">
-      <div style="font-size:9px;font-weight:700;color:#374151;letter-spacing:.5px;margin-bottom:8px">CUMULATIVE P&L OVERVIEW</div>
+      <div style="font-size:9px;font-weight:700;color:light-dark(#374151,#64748B);letter-spacing:.5px;margin-bottom:8px">CUMULATIVE P&L OVERVIEW</div>
       <canvas id="btChart" style="max-height:180px"></canvas>
     </div>
-    <div id="bt-loading" style="padding:14px 16px;font-size:11px;color:#4b5563">Loading performance data…</div>
+    <div id="bt-loading" style="padding:14px 16px;font-size:11px;color:var(--muted,#4b5563)">Loading performance data…</div>
     <div id="bt-stats" class="bt-stats" style="display:none">
       <div class="bt-stat"><div class="bt-stat-v c-g" id="bs-ret">{% if algo.return_1y %}+{{ algo.return_1y }}%{% else %}—{% endif %}</div><div class="bt-stat-l">Net Return</div></div>
       <div class="bt-stat"><div class="bt-stat-v c-g" id="bs-gross">—</div><div class="bt-stat-l">Gross Return</div></div>
@@ -610,7 +610,7 @@
             <div>
               <div class="ins-val">{{ algo.index|default:"NIFTY" }}</div>
               <div class="ins-sub">by {{ algo.provider }}</div>
-              <div style="font-size:11px;color:#4ade80;font-weight:700;margin-top:2px">{{ algo.net_profit_display }}</div>
+              <div style="font-size:11px;color:light-dark(#047857,#4ade80);font-weight:700;margin-top:2px">{{ algo.net_profit_display }}</div>
             </div>
           </div>
         </div>
@@ -618,7 +618,7 @@
           <div class="ins-lbl">Best Month</div>
           <div style="margin-top:6px">
             <div class="ins-val" id="ins-month">—</div>
-            <div class="ins-sub">Win Rate <span style="color:#4ade80;font-weight:700">{{ algo.win_rate }}%</span></div>
+            <div class="ins-sub">Win Rate <span style="color:light-dark(#047857,#4ade80);font-weight:700">{{ algo.win_rate }}%</span></div>
           </div>
         </div>
       </div>
@@ -633,20 +633,20 @@
         <label class="brok-toggle" style="font-size:10px"><input type="checkbox" id="cal-brok" onchange="loadCalendar()"> Include Brokerage</label>
         <div style="display:flex;gap:6px">
           <button class="cal-btn" onclick="calPrev()">‹</button>
-          <span id="cal-label" style="font-size:12px;font-weight:700;color:#e2e8f0;min-width:80px;text-align:center"></span>
+          <span id="cal-label" style="font-size:12px;font-weight:700;color:var(--text,#e2e8f0);min-width:80px;text-align:center"></span>
           <button class="cal-btn" onclick="calNext()">›</button>
         </div>
       </div>
     </div>
     <div style="padding:16px">
       <div id="cal-grid" class="cal-grid">
-        <div style="text-align:center;font-size:9px;color:#374151;padding:4px;font-weight:700">MON</div>
-        <div style="text-align:center;font-size:9px;color:#374151;padding:4px;font-weight:700">TUE</div>
-        <div style="text-align:center;font-size:9px;color:#374151;padding:4px;font-weight:700">WED</div>
-        <div style="text-align:center;font-size:9px;color:#374151;padding:4px;font-weight:700">THU</div>
-        <div style="text-align:center;font-size:9px;color:#374151;padding:4px;font-weight:700">FRI</div>
-        <div style="text-align:center;font-size:9px;color:#374151;padding:4px;font-weight:700">SAT</div>
-        <div style="text-align:center;font-size:9px;color:#374151;padding:4px;font-weight:700">SUN</div>
+        <div style="text-align:center;font-size:9px;color:light-dark(#374151,#64748B);padding:4px;font-weight:700">MON</div>
+        <div style="text-align:center;font-size:9px;color:light-dark(#374151,#64748B);padding:4px;font-weight:700">TUE</div>
+        <div style="text-align:center;font-size:9px;color:light-dark(#374151,#64748B);padding:4px;font-weight:700">WED</div>
+        <div style="text-align:center;font-size:9px;color:light-dark(#374151,#64748B);padding:4px;font-weight:700">THU</div>
+        <div style="text-align:center;font-size:9px;color:light-dark(#374151,#64748B);padding:4px;font-weight:700">FRI</div>
+        <div style="text-align:center;font-size:9px;color:light-dark(#374151,#64748B);padding:4px;font-weight:700">SAT</div>
+        <div style="text-align:center;font-size:9px;color:light-dark(#374151,#64748B);padding:4px;font-weight:700">SUN</div>
       </div>
     </div>
   </div>
@@ -657,7 +657,7 @@
       <div class="bt-title">🧾 Transaction Details</div>
       <div style="display:flex;align-items:center;gap:10px">
         <label class="brok-toggle" style="font-size:10px"><input type="checkbox" id="txn-brok" onchange="loadTxns()"> Include Brokerage &amp; Govt. Charges</label>
-        <button style="background:transparent;border:1px solid rgba(255,255,255,.1);color:#6b7280;padding:4px 10px;border-radius:5px;font-size:10px;cursor:pointer;font-family:inherit" onclick="loadTxns()">↻ Resort to Oldest</button>
+        <button style="background:transparent;border:1px solid var(--border-2,rgba(255,255,255,.1));color:var(--muted,#6b7280);padding:4px 10px;border-radius:5px;font-size:10px;cursor:pointer;font-family:inherit" onclick="loadTxns()">↻ Resort to Oldest</button>
       </div>
     </div>
     <table class="txn-tbl">
@@ -665,7 +665,7 @@
         <th>Lot</th><th>Instrument</th><th>Entry</th><th>Exit</th><th>Profit</th><th>Cumulative Profit</th>
       </tr></thead>
       <tbody id="txn-body">
-        <tr><td colspan="6" style="text-align:center;color:#374151;padding:30px;font-size:12px">
+        <tr><td colspan="6" style="text-align:center;color:light-dark(#374151,#64748B);padding:30px;font-size:12px">
           {% if user_deployment %}Loading transactions…{% else %}Deploy this strategy to see live transaction history.{% endif %}
         </td></tr>
       </tbody>
@@ -676,11 +676,11 @@
 <!-- Component sub-tabs (hidden by default) -->
 {% for comp in components %}
 <div id="tab-comp-{{ forloop.counter }}" style="display:none">
-  <div style="text-align:center;padding:60px 20px;color:#374151;font-size:13px">
-    <div style="font-size:16px;font-weight:700;color:#6b7280;margin-bottom:8px">{{ comp.name }}</div>
-    <div>Component weight: <b style="color:#60a5fa">{{ comp.weight }}%</b></div>
+  <div style="text-align:center;padding:60px 20px;color:light-dark(#374151,#64748B);font-size:13px">
+    <div style="font-size:16px;font-weight:700;color:var(--muted,#6b7280);margin-bottom:8px">{{ comp.name }}</div>
+    <div>Component weight: <b style="color:light-dark(#1D4ED8,#60a5fa)">{{ comp.weight }}%</b></div>
     {% if comp.sub_algo %}
-    <div style="margin-top:12px"><a href="{% url 'autotrade:prebuilt_detail' comp.sub_algo.slug %}" style="color:#60a5fa;text-decoration:none;font-size:12px">View {{ comp.name }} details →</a></div>
+    <div style="margin-top:12px"><a href="{% url 'autotrade:prebuilt_detail' comp.sub_algo.slug %}" style="color:light-dark(#1D4ED8,#60a5fa);text-decoration:none;font-size:12px">View {{ comp.name }} details →</a></div>
     {% endif %}
   </div>
 </div>
@@ -697,6 +697,14 @@
       <div class="dep-val">₹{{ algo.min_investment|floatformat:0 }}</div>
     </div>
 
+    {% if algo.index != "NIFTY" and algo.index != "BANKNIFTY" and algo.index != "SENSEX" %}
+    <div class="dep-field">
+      <div class="dep-lbl">Index to trade <span style="font-weight:500;opacity:.7">(listed for {{ algo.index }} — a bot trades one index)</span></div>
+      <select id="dep-index" class="dep-step-input" style="width:100%;text-align:left">
+        <option value="NIFTY">NIFTY</option><option value="BANKNIFTY">BANKNIFTY</option><option value="SENSEX">SENSEX</option>
+      </select>
+    </div>
+    {% endif %}
     <div class="dep-field">
       <div class="dep-lbl">Investment Multiplier</div>
       <div class="dep-stepper">
@@ -720,12 +728,12 @@
 
     <div class="dep-total">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-        <span style="font-size:10px;color:#4b5563">Available Margin</span>
-        <span style="font-size:12px;font-weight:700;font-family:monospace;color:#9ca3af" id="avail-margin">{% if profile.margin_available %}₹{{ profile.margin_available|floatformat:0 }}{% else %}—{% endif %}</span>
+        <span style="font-size:10px;color:var(--muted,#4b5563)">Available Margin</span>
+        <span style="font-size:12px;font-weight:700;font-family:monospace;color:var(--text-3,#9ca3af)" id="avail-margin">{% if profile.margin_available %}₹{{ profile.margin_available|floatformat:0 }}{% else %}—{% endif %}</span>
       </div>
       <div style="display:flex;justify-content:space-between;align-items:center">
-        <span style="font-size:10px;color:#4b5563">Total Capital</span>
-        <span style="font-size:16px;font-weight:900;font-family:monospace;color:#e2e8f0" id="total-capital">₹{{ algo.min_investment|floatformat:0 }}</span>
+        <span style="font-size:10px;color:var(--muted,#4b5563)">Total Capital</span>
+        <span style="font-size:16px;font-weight:900;font-family:monospace;color:var(--text,#e2e8f0)" id="total-capital">₹{{ algo.min_investment|floatformat:0 }}</span>
       </div>
     </div>
 
@@ -810,9 +818,10 @@ function submitDeploy(){
   if(!document.getElementById('dep-agree-chk').checked){toast('Please accept the disclaimer','err');return;}
   const m=parseInt(document.getElementById('multiplier').value||1);
   const btn=document.getElementById('dep-submit-btn'); btn.textContent='Deploying…'; btn.disabled=true;
-  fetch(`/autotrade/pre-built/${SLUG}/deploy/`,{
+  fetch(`/autotrade/algo-vault/${SLUG}/deploy/`,{
     method:'POST',headers:{'X-CSRFToken':CSRF,'Content-Type':'application/json'},
-    body:JSON.stringify({multiplier:m,order_type:curOrderType})
+    body:JSON.stringify(Object.assign({multiplier:m,order_type:curOrderType},
+      document.getElementById('dep-index')?{index:document.getElementById('dep-index').value}:{}))
   }).then(r=>r.json()).then(d=>{
     if(d.ok){toast('Strategy deployed! Redirecting…','ok');setTimeout(()=>location.href=d.redirect,1200);}
     else{toast(d.error||'Deploy failed','err');btn.textContent='Deploy';btn.disabled=false;}
@@ -891,7 +900,7 @@ function renderCalendar(data,year,month){
     let bg='rgba(255,255,255,.03)',txt='#374151',pnlTxt='';
     if(rec){const pnl=rec.net||rec.gross||0;bg=pnl>0?'rgba(34,197,94,.15)':'rgba(239,68,68,.15)';txt=pnl>0?'#4ade80':'#f87171';pnlTxt=(pnl>0?'+':'')+'₹'+(Math.abs(pnl)<1000?Math.round(Math.abs(pnl)):(Math.abs(pnl)/1000).toFixed(1)+'k');}
     cell.style.cssText=`padding:4px 3px;border-radius:4px;background:${bg};min-height:38px;text-align:center;${isToday?'outline:2px solid rgba(59,130,246,.5);':''}`;
-    cell.innerHTML=`<div style="font-size:9px;font-weight:700;color:#6b7280;margin-bottom:2px">${d}</div><div style="font-size:8px;font-weight:800;color:${txt};font-family:monospace">${pnlTxt}</div>`;
+    cell.innerHTML=`<div style="font-size:9px;font-weight:700;color:var(--muted,#6b7280);margin-bottom:2px">${d}</div><div style="font-size:8px;font-weight:800;color:${txt};font-family:monospace">${pnlTxt}</div>`;
     grid.appendChild(cell);
   }
 }
@@ -904,10 +913,10 @@ function loadTxns(){
       const rows=d.rows||[];
       let cumul=0;
       const brok=document.getElementById('txn-brok')?.checked;
-      if(!rows.length){document.getElementById('txn-body').innerHTML='<tr><td colspan="6" style="text-align:center;color:#374151;padding:24px;font-size:12px">No closed trades yet</td></tr>';return;}
+      if(!rows.length){document.getElementById('txn-body').innerHTML='<tr><td colspan="6" style="text-align:center;color:light-dark(#374151,#64748B);padding:24px;font-size:12px">No closed trades yet</td></tr>';return;}
       document.getElementById('txn-body').innerHTML=rows.map(t=>{
         const pnl=brok?(t.net_pnl||t.pnl):t.pnl;cumul+=pnl||0;
-        return `<tr><td style="font-family:monospace;color:#6b7280">${t.lots}</td><td><div style="font-weight:700;color:#e2e8f0;font-family:monospace">${t.instrument}</div><div style="font-size:9px;color:#374151">${t.created_at}</div></td><td style="font-family:monospace;color:#9ca3af">₹${t.entry_price}</td><td style="font-family:monospace;color:#9ca3af">${t.exit_price?'₹'+t.exit_price:'—'}</td><td><span style="color:${(pnl||0)>=0?'#4ade80':'#f87171'};font-family:monospace;font-weight:700">${(pnl||0)>=0?'+':''}₹${Math.round(Math.abs(pnl||0))}</span></td><td><span style="color:${cumul>=0?'#4ade80':'#f87171'};font-family:monospace;font-weight:700">${cumul>=0?'+':''}₹${Math.round(Math.abs(cumul))}</span></td></tr>`;
+        return `<tr><td style="font-family:monospace;color:var(--muted,#6b7280)">${t.lots}</td><td><div style="font-weight:700;color:var(--text,#e2e8f0);font-family:monospace">${t.instrument}</div><div style="font-size:9px;color:light-dark(#374151,#64748B)">${t.created_at}</div></td><td style="font-family:monospace;color:var(--text-3,#9ca3af)">₹${t.entry_price}</td><td style="font-family:monospace;color:var(--text-3,#9ca3af)">${t.exit_price?'₹'+t.exit_price:'—'}</td><td><span style="color:${(pnl||0)>=0?'#4ade80':'#f87171'};font-family:monospace;font-weight:700">${(pnl||0)>=0?'+':''}₹${Math.round(Math.abs(pnl||0))}</span></td><td><span style="color:${cumul>=0?'#4ade80':'#f87171'};font-family:monospace;font-weight:700">${cumul>=0?'+':''}₹${Math.round(Math.abs(cumul))}</span></td></tr>`;
       }).join('');
     });
   {% endif %}

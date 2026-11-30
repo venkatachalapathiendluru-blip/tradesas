@@ -6,7 +6,7 @@
 /* ── Ring gauge ── */
 .sf-ring-wrap{position:relative;width:160px;height:160px;margin:0 auto 16px;}
 .sf-ring-wrap svg{transform:rotate(-90deg);}
-.sf-ring-track{fill:none;stroke:rgba(255,255,255,.06);stroke-width:12;}
+.sf-ring-track{fill:none;stroke:color-mix(in srgb,var(--text,#F8FAFC) 6%,transparent);stroke-width:12;}
 .sf-ring-fill{fill:none;stroke-width:12;stroke-linecap:round;stroke-dasharray:439;transition:stroke-dashoffset 1.8s cubic-bezier(.4,0,.2,1);}
 .sf-ring-lbl{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;}
 .sf-ring-num{font-size:36px;font-weight:900;font-family:var(--mono);line-height:1;}
@@ -19,7 +19,7 @@
 /* ── Verdict badge ── */
 .sf-verdict{border-radius:10px;padding:10px 16px;text-align:center;margin-bottom:16px;border:1.5px solid;}
 .sf-verdict.safe{background:rgba(22,199,132,.08);border-color:rgba(22,199,132,.3);color:var(--success);}
-.sf-verdict.caution{background:rgba(245,158,11,.08);border-color:rgba(245,158,11,.3);color:#f59e0b;}
+.sf-verdict.caution{background:rgba(245,158,11,.08);border-color:rgba(245,158,11,.3);color:light-dark(#B45309,#f59e0b);}
 .sf-verdict.avoid{background:rgba(255,77,109,.08);border-color:rgba(255,77,109,.3);color:var(--danger);}
 .sf-verdict-main{font-size:15px;font-weight:900;letter-spacing:.3px;}
 .sf-verdict-sub{font-size:10px;opacity:.75;margin-top:3px;}
@@ -29,19 +29,19 @@
 .sf-comp-row{display:flex;align-items:center;gap:8px;margin-bottom:3px;}
 .sf-comp-lbl{font-size:10px;font-weight:700;color:var(--muted);min-width:90px;}
 .sf-comp-val{font-size:10px;font-family:var(--mono);font-weight:700;min-width:36px;text-align:right;}
-.sf-comp-track{flex:1;height:5px;background:rgba(255,255,255,.07);border-radius:3px;overflow:hidden;}
+.sf-comp-track{flex:1;height:5px;background:color-mix(in srgb,var(--text,#FFFFFF) 7%,transparent);border-radius:3px;overflow:hidden;}
 .sf-comp-fill{height:100%;border-radius:3px;transition:width 1.2s ease;}
 
 /* ── Factor lists ── */
 .sf-factors{display:flex;flex-direction:column;gap:4px;margin-top:10px;}
 .sf-factor{font-size:10px;display:flex;align-items:flex-start;gap:5px;line-height:1.45;}
-.sf-factor.pos{color:rgba(22,199,132,.9);}
+.sf-factor.pos{color:light-dark(#047857,rgba(22,199,132,.9));}
 .sf-factor.neg{color:rgba(255,77,109,.85);}
 .sf-factor i{font-size:9px;margin-top:1px;flex-shrink:0;}
 
 /* ── Section header ── */
 .sf-section{display:flex;align-items:center;gap:12px;font-size:9px;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:var(--muted-2);margin:20px 0 14px;}
-.sf-section::before,.sf-section::after{content:'';flex:1;height:1px;background:rgba(255,255,255,.06);}
+.sf-section::before,.sf-section::after{content:'';flex:1;height:1px;background:color-mix(in srgb,var(--text,#FFFFFF) 6%,transparent);}
 
 /* ── Grid ── */
 .sf-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin-bottom:14px;}
@@ -98,7 +98,7 @@
     </div>
   </div>
   <div class="sf-guide-item">
-    <div class="sf-guide-icon" style="background:rgba(245,158,11,.1);color:#f59e0b;"><i class="bi bi-shield-exclamation"></i></div>
+    <div class="sf-guide-icon" style="background:rgba(245,158,11,.1);color:light-dark(#B45309,#f59e0b);"><i class="bi bi-shield-exclamation"></i></div>
     <div>
       <div class="sf-guide-title">Score 40–70 — Caution</div>
       <div class="sf-guide-text">Some signals unfavorable. Reduce quantity by 50%. Tighten stop-loss to 20%.</div>
@@ -174,7 +174,7 @@ fetch('/api/safety-dashboard/')
       html += `<div style="background:rgba(255,77,109,.08);border:1.5px solid rgba(255,77,109,.3);border-radius:12px;padding:12px 16px;margin-bottom:14px;display:flex;align-items:center;gap:10px;font-size:12px;color:var(--danger);font-weight:700;"><i class="bi bi-exclamation-triangle-fill"></i>${data.event_warning}</div>`;
     }
     if(data.conflict_warning){
-      html += `<div style="background:rgba(245,158,11,.07);border:1.5px solid rgba(245,158,11,.3);border-radius:12px;padding:12px 16px;margin-bottom:14px;display:flex;align-items:center;gap:10px;font-size:12px;color:#f59e0b;font-weight:700;"><i class="bi bi-shuffle"></i>${data.conflict_warning}</div>`;
+      html += `<div style="background:rgba(245,158,11,.07);border:1.5px solid rgba(245,158,11,.3);border-radius:12px;padding:12px 16px;margin-bottom:14px;display:flex;align-items:center;gap:10px;font-size:12px;color:light-dark(#B45309,#f59e0b);font-weight:700;"><i class="bi bi-shuffle"></i>${data.conflict_warning}</div>`;
     }
 
     // Score cards grid

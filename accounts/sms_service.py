@@ -20,10 +20,22 @@ _URL = "https://www.fast2sms.com/dev/bulkV2"
 SMS_INDICES = {"NIFTY", "SENSEX"}
 
 
+def sms_configured() -> bool:
+    """True when an SMS provider key is present (OTP delivery is possible)."""
+    return bool(_API_KEY)
+
+
+def _mask(number: str) -> str:
+    return (number[:2] + "******" + number[-2:]) if len(number) >= 4 else "****"
+
+
 def send_sms(message: str, phone: str = "") -> bool:
-    """Send a single SMS via Fast2SMS Quick route. Returns True on success."""
+    """Send a single SMS via Fast2SMS Quick route. Returns True on success.
+
+    Never logs the message text (it may hold an OTP) or the full number.
+    """
     if not _API_KEY:
-        logger.debug("FAST2SMS_API_KEY not set — skipping SMS")
+        logger.warning("SMS not sent: FAST2SMS_API_KEY is not configured")
         return False
 
     number = phone or _PHONE
@@ -51,15 +63,21 @@ def send_sms(message: str, phone: str = "") -> bool:
             },
             timeout=10,
         )
-        result = r.json()
+        try:
+            result = r.json()
+        except ValueError:
+            result = {}
         if result.get("return") is True:
-            logger.info("SMS sent to %s: %s", number, msg[:60])
+            logger.info("SMS sent to %s (request_id=%s)", _mask(number), result.get("request_id", "-"))
             return True
-        else:
-            logger.warning("Fast2SMS error: %s", result)
-            return False
+        logger.warning(
+            "Fast2SMS rejected SMS to %s: http=%s status_code=%s message=%s",
+            _mask(number), r.status_code, result.get("status_code"), str(result.get("message", ""))[:200],
+        )
+        return False
     except Exception as e:
-        logger.warning("SMS send failed: %s", e)
+        # Exception type only — request exceptions can embed the URL/headers.
+        logger.warning("SMS send failed to %s: %s", _mask(number), type(e).__name__)
         return False
 
 

@@ -3,26 +3,26 @@
 
 {% block content %}
 <style>
-:root{--green:#22C55E;--red:#EF4444;--blue:#3B82F6;--amber:#F59E0B;--purple:#A78BFA;--bg-card:#101624;--bg-surface:#151d2e;--text:#E2E8F0;--text-muted:#64748B;--radius:10px}
+:root{--radius:10px}
 *{box-sizing:border-box}
 .wl-header{display:flex;align-items:center;justify-content:space-between;padding:18px 0 12px;border-bottom:1px solid rgba(59,130,246,.15);margin-bottom:18px;flex-wrap:wrap;gap:10px}
-.wl-title{font-size:22px;font-weight:800;color:#fff}
+.wl-title{font-size:22px;font-weight:800;color:var(--text,#fff)}
 .wl-title span{color:var(--blue)}
 .wl-subtitle{font-size:11px;color:var(--text-muted);margin-top:2px}
 
 /* Status badge */
-.status-pending{background:rgba(245,158,11,.12);color:#f59e0b;border:1px solid rgba(245,158,11,.3);padding:3px 10px;border-radius:99px;font-size:11px;font-weight:700}
-.status-approved{background:rgba(34,197,94,.12);color:#22c55e;border:1px solid rgba(34,197,94,.3);padding:3px 10px;border-radius:99px;font-size:11px;font-weight:700}
+.status-pending{background:rgba(245,158,11,.12);color:light-dark(#B45309,#f59e0b);border:1px solid rgba(245,158,11,.3);padding:3px 10px;border-radius:99px;font-size:11px;font-weight:700}
+.status-approved{background:rgba(34,197,94,.12);color:light-dark(#15803D,#22c55e);border:1px solid rgba(34,197,94,.3);padding:3px 10px;border-radius:99px;font-size:11px;font-weight:700}
 
 /* KPI strip */
 .kpi-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px}
 .kpi-card{background:var(--bg-card);border:1px solid rgba(59,130,246,.1);border-radius:var(--radius);padding:14px 16px}
-.kpi-val{font-size:22px;font-weight:800;font-family:'JetBrains Mono',monospace;color:#fff}
+.kpi-val{font-size:22px;font-weight:800;font-family:'JetBrains Mono',monospace;color:var(--text,#fff)}
 .kpi-lbl{font-size:10px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;margin-top:3px}
 
 /* Brand form */
 .wl-card{background:var(--bg-card);border:1px solid rgba(59,130,246,.12);border-radius:var(--radius);padding:20px;margin-bottom:18px}
-.wl-card h3{font-size:13px;font-weight:700;color:#fff;text-transform:uppercase;letter-spacing:.5px;margin:0 0 14px}
+.wl-card h3{font-size:13px;font-weight:700;color:var(--text,#fff);text-transform:uppercase;letter-spacing:.5px;margin:0 0 14px}
 .form-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:12px}
 .form-full{grid-column:1/-1}
 .fg label{font-size:10px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;display:block;margin-bottom:4px}
@@ -44,8 +44,8 @@
 
 /* Clients table */
 .clients-table{width:100%;border-collapse:collapse}
-.clients-table th{font-size:10px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;padding:8px 12px;border-bottom:1px solid rgba(255,255,255,.06)}
-.clients-table td{padding:9px 12px;font-size:12px;border-bottom:1px solid rgba(255,255,255,.03)}
+.clients-table th{font-size:10px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;padding:8px 12px;border-bottom:1px solid var(--border,rgba(255,255,255,.06))}
+.clients-table td{padding:9px 12px;font-size:12px;border-bottom:1px solid var(--border,rgba(255,255,255,.03))}
 .clients-table tr:last-child td{border-bottom:none}
 .clients-table tr:hover td{background:rgba(59,130,246,.03)}
 .empty-clients{text-align:center;padding:30px;color:var(--text-muted);font-size:12px}
@@ -102,7 +102,7 @@
   </div>
   <div style="font-size:11px;color:var(--text-muted)">
     Share this link with clients. When they subscribe, they are attributed to your brand and you earn {{ tenant.client_revenue_pct }}% of their payments.
-    {% if not tenant.is_approved %}<br><strong style="color:#f59e0b">Pending admin approval — referral tracking activates after approval.</strong>{% endif %}
+    {% if not tenant.is_approved %}<br><strong style="color:light-dark(#B45309,#f59e0b)">Pending admin approval — referral tracking activates after approval.</strong>{% endif %}
   </div>
 </div>
 

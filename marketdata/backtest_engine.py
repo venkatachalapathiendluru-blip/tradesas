@@ -428,12 +428,27 @@ def _compute_signal_backtest(
 # ── BHAV data reader for a specific date ────────────────────────────────────
 def _bhav_signal(index: str, dt: date, spot: float, step: int) -> Optional[dict]:
     """
-    Load BHAV data for `dt` and compute PCR, max pain, OI walls from real OI.
-    Returns None if no BHAV data available.
+    Load BHAV data available *at* decision time `dt` and compute PCR, max pain,
+    OI walls from real OI. Returns None if no BHAV data available.
+
+    ⚠ Leak guard (P1): NSE BHAV copies for a trading day are final/published
+    only AFTER market close (~4:30 PM). The backtest decides + enters at day-dt
+    close (spot = day-dt close), so using the same-day (date=dt) BHAV EOD OI
+    would leak end-of-day data published only after the decision. We therefore
+    use the most recent BHAV snapshot strictly BEFORE dt (i.e. the data an
+    intraday trader would actually have at that moment).
     """
     from .models import HistoricalOptionSnapshot
 
-    rows = list(HistoricalOptionSnapshot.objects.filter(date=dt, index=index))
+    _prev = (
+        HistoricalOptionSnapshot.objects.filter(date__lt=dt, index=index)
+        .order_by("-date")
+        .values_list("date", flat=True)
+        .first()
+    )
+    if _prev is None:
+        return None
+    rows = list(HistoricalOptionSnapshot.objects.filter(date=_prev, index=index))
     if not rows:
         return None
 
@@ -811,7 +826,11 @@ def save_backtest_result(result: dict) -> Optional[Any]:  # returns BacktestRun 
                 option_entry=t["option_entry"],
                 option_exit=t["option_exit"],
                 pnl_pct=t["pnl_pct"],
-                outcome=t["outcome"],
+                # Model choices are WIN/LOSS/SKIP (max_length=6). A correct
+                # direction that still lost money after costs is a LOSS here;
+                # "DIRECTION_WIN_LOSS" (18 chars) only survived because SQLite
+                # ignores varchar length — PostgreSQL rejects the whole insert.
+                outcome="LOSS" if t["outcome"] == "DIRECTION_WIN_LOSS" else t["outcome"],
                 signals_used=t["signals"],
                 vix=t["vix"],
                 pcr=t["pcr"],

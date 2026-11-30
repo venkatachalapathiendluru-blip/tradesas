@@ -26,7 +26,8 @@ def _is_market_hours() -> bool:
     if now.weekday() >= 5:
         return False
     h, m = now.hour, now.minute
-    return (h == 9 and m >= 15) or (10 <= h <= 14) or (h == 15 and m <= 30)
+    # NSE F&O closes 15:40 since 2026-08-03 (was 15:30).
+    return (h == 9 and m >= 15) or (10 <= h <= 14) or (h == 15 and m <= 40)
 
 
 def _guard_enabled() -> bool:
@@ -63,7 +64,7 @@ def verify_pending_fills(self):
 
     from autotrade.models import AutoTrade
     from autotrade.services.upstox_orders import UpstoxOrderService
-    from autotrade.services.order_fill_verifier import verify_fill, handle_partial_fill
+    from autotrade.services.order_fill_verifier import verify_fill
 
     unverified = (
         AutoTrade.objects.filter(status="OPEN", paper_trade=False, fill_verified=False)
@@ -98,29 +99,37 @@ def verify_pending_fills(self):
                 verified += 1
 
             elif result.status == "PARTIAL":
+                from autotrade.services.live_policy import live_path_block
+                from autotrade.services.order_outcome import status_of
+
                 trade.fill_price_actual = result.fill_price
                 trade.fill_qty_actual = result.filled_qty
                 trade.is_partial_fill = True
                 trade.execution_state = "PARTIAL"
-                trade.notes = (trade.notes or "") + (
-                    f" | Partial fill: {result.filled_qty}/{trade.quantity} @ ₹{result.fill_price:.2f}"
-                )
-                trade.save(
-                    update_fields=[
-                        "fill_price_actual",
-                        "fill_qty_actual",
-                        "is_partial_fill",
-                        "execution_state",
-                        "notes",
-                    ]
-                )
-                # Attempt to fill the remainder
-                new_order = handle_partial_fill(
-                    svc, trade.instrument_token, result.remaining_qty
-                )
-                if new_order:
-                    trade.notes += f" | Retry order: {new_order}"
-                    trade.save(update_fields=["notes"])
+                _pnote = f"Partial fill: {result.filled_qty}/{trade.quantity} @ ₹{result.fill_price:.2f}"
+                if _pnote not in (trade.notes or ""):
+                    trade.notes = (trade.notes or "") + f" | {_pnote}"
+                # The original order is final (cancelled/rejected after a
+                # part-fill): nothing more will fill on it.
+                _raw = result.raw_response if isinstance(result.raw_response, dict) else {}
+                _final = status_of(_raw) in ("cancelled", "rejected")
+                fields = ["fill_price_actual", "fill_qty_actual", "is_partial_fill", "execution_state", "notes"]
+                if _final and int(result.filled_qty or 0) > 0:
+                    # The position IS the confirmed fill. No follow-up BUY is
+                    # sent for the rest (live_policy "partial_followup"): its
+                    # fill could not be folded into this trade's quantity,
+                    # stop and P&L. Record the real quantity instead — exits
+                    # and the protector size from it, and the protector
+                    # shrinks a working stop that sells more than is held.
+                    _ordered = int(trade.quantity)
+                    trade.quantity = int(result.filled_qty)
+                    trade.fill_verified = True
+                    trade.notes += (
+                        f" | position is the confirmed fill {trade.quantity}/{_ordered} — "
+                        f"no top-up BUY ({live_path_block('partial_followup')[:60]})"
+                    )
+                    fields += ["quantity", "fill_verified"]
+                trade.save(update_fields=fields)
                 partial += 1
                 logger.warning(
                     "Trade %d: partial fill %d/%d @ ₹%.2f",
@@ -238,6 +247,21 @@ def protect_sl_orders(self):
 # ── 4. Circuit breaker health check ──────────────────────────────────────────
 
 
+def _funds_probe_failure(resp):
+    """None when the funds reply is an explicit broker success, else a short
+    sanitized reason (HTTP status only — no payload or exception text)."""
+    if not isinstance(resp, dict):
+        return "malformed response"
+    if resp.get("status") == "success":
+        data = resp.get("data")
+        if isinstance(data, dict) and isinstance(data.get("equity"), dict):
+            return None
+        return "success reply without equity funds"
+    if resp.get("http_status"):
+        return f"HTTP {resp['http_status']}"
+    return "request failed (network / proxy / timeout)"
+
+
 @shared_task(name="autotrade.check_circuit_breakers", bind=True, max_retries=0)
 def check_circuit_breakers(self):
     """
@@ -313,19 +337,25 @@ def check_circuit_breakers(self):
             .first()
         )
         if profile:
-            svc = UpstoxOrderService(profile.upstox_access_token)
-            margin = svc.get_available_margin()
-            if margin is not None and margin >= 0:
+            # Healthy only on an explicit success reply. get_available_margin()
+            # maps every failure (proxy down, expired token, HTTP error) to 0.0,
+            # which used to read as "healthy".
+            resp = UpstoxOrderService(profile.upstox_access_token)._get(
+                "/user/get-funds-and-margin", {"segment": "SEC"}
+            )
+            failure = _funds_probe_failure(resp)
+            if failure is None:
                 if is_circuit_open(CB_BROKER)[0]:
                     reset_circuit_breaker(CB_BROKER)
                 results["broker"] = "healthy"
             else:
-                trip_circuit_breaker(CB_BROKER, f"Margin API returned {margin}")
-                results["broker"] = f"FAILED: margin={margin}"
+                trip_circuit_breaker(CB_BROKER, f"Funds API check failed: {failure}")
+                results["broker"] = f"FAILED: {failure}"
         else:
             results["broker"] = "no live users"
     except Exception as e:
-        trip_circuit_breaker(CB_BROKER, f"Broker health check exception: {e}")
-        results["broker"] = f"EXCEPTION: {e}"
+        # Type only — exception text can carry URLs / broker payloads.
+        trip_circuit_breaker(CB_BROKER, f"Broker health check exception: {type(e).__name__}")
+        results["broker"] = f"EXCEPTION: {type(e).__name__}"
 
     return results

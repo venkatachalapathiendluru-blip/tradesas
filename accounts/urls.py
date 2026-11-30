@@ -2,6 +2,7 @@ from django.urls import path
 from django.views.generic import RedirectView
 from . import views
 from . import api_views as accounts_api
+from . import legal_views
 
 app_name = "accounts"
 
@@ -22,8 +23,16 @@ urlpatterns = [
     path("signal-log/", views.signals_page, name="signals"),
     path("signals/", RedirectView.as_view(url="/signal-log/", permanent=True)),
     path("pricing/", views.pricing, name="pricing"),
+    # Legal & contact (public) — required before taking paid subscriptions
+    path("terms/", legal_views.legal_page, {"slug": "terms"}, name="legal_terms"),
+    path("privacy/", legal_views.legal_page, {"slug": "privacy"}, name="legal_privacy"),
+    path("refund/", legal_views.legal_page, {"slug": "refund"}, name="legal_refund"),
+    path("risk-disclosure/", legal_views.legal_page, {"slug": "risk-disclosure"}, name="legal_risk"),
+    path("contact/", legal_views.legal_page, {"slug": "contact"}, name="legal_contact"),
     path("guide/", views.user_guide, name="guide"),
     path("profile/", views.profile, name="profile"),
+    path("telegram/link/", views.telegram_link, name="telegram_link"),
+    path("telegram/unlink/", views.telegram_unlink, name="telegram_unlink"),
     path("webhooks/", views.webhooks_page, name="webhooks"),
     path("webhooks/save/", views.webhook_save, name="webhook_save"),
     path("webhooks/<int:wh_id>/delete/", views.webhook_delete, name="webhook_delete"),
@@ -47,8 +56,14 @@ urlpatterns = [
     path("onboarding/", views.onboarding, name="onboarding"),
     # Token-based auth
     path("auth/token/", views.token_login, name="token_login"),
-    path("auth/token/form/", views.token_login_form, name="token_login_form"),
     path("api/token/regenerate/", views.regenerate_token, name="regenerate_token"),
+    # Password reset
+    path("forgot-password/", views.forgot_password, name="forgot_password"),
+    path(
+        "reset-password/<str:uidb64>/<str:token>/",
+        views.reset_password,
+        name="reset_password",
+    ),
     # PIN-based quick login
     path("auth/pin/", views.pin_login, name="pin_login"),
     path("api/pin/update/", views.update_login_pin, name="update_login_pin"),
@@ -71,8 +86,14 @@ urlpatterns = [
     path("api/events/", views.api_events, name="api_events"),
     # Admin Panel
     path("admin-panel/users/", views.admin_users, name="admin_users"),
+    path(
+        "admin-panel/users/action/",
+        views.admin_user_action,
+        name="admin_user_action",
+    ),
     path("admin-panel/revenue/", views.admin_revenue, name="admin_revenue"),
     path("admin-panel/pnl/", views.admin_pnl, name="admin_pnl"),
+    path("admin-panel/sharing/", views.admin_sharing, name="admin_sharing"),
     # Referral System
     path("referral/", views.referral_dashboard, name="referral_dashboard"),
     path("referral/validate/<str:code>/", views.referral_code_validate, name="referral_code_validate"),

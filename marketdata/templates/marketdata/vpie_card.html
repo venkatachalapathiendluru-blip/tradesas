@@ -1,3 +1,4 @@
+{% load dict_extras %}
 {% comment %}
 VPIE Dashboard Card — Volume Profile Intelligence Engine
 Embed via: {% include "marketdata/vpie_card.html" with vpie=vpie index=index %}
@@ -176,8 +177,8 @@ Or via HTMX: hx-get="/marketdata/vpie/card/?index=NIFTY"
   <div class="vpie-sessions">
     <div class="session-title">Session Profiles</div>
     <div class="session-tabs">
-      {% for sess in "5m,15m,30m,day"|split:"," %}
-      {% with sp=vpie|dictkey:sess %}
+      {% for sess in vpie_sessions %}
+      {% with sp=vpie|get_item:sess %}
       {% if sp and sp.has_data %}
       <div class="session-tab">
         <span class="tab-name">{{ sess|upper }}</span>
@@ -218,14 +219,14 @@ Or via HTMX: hx-get="/marketdata/vpie/card/?index=NIFTY"
   margin-bottom: 14px;
 }
 .vpie-title-row { display: flex; align-items: center; gap: 8px; }
-.vpie-title { font-size: .65rem; font-weight: 700; letter-spacing: .08em; color: #64748b; }
-.vpie-index-chip { font-size: .6rem; background: rgba(59,130,246,.15); color: #60a5fa; padding: 2px 6px; border-radius: 4px; }
+.vpie-title { font-size: .65rem; font-weight: 700; letter-spacing: .08em; color: var(--muted,#64748b); }
+.vpie-index-chip { font-size: .6rem; background: rgba(59,130,246,.15); color: light-dark(#1D4ED8,#60a5fa); padding: 2px 6px; border-radius: 4px; }
 .vpie-header-right { display: flex; align-items: center; gap: 8px; }
 .vpie-badge { font-size: .6rem; font-weight: 700; padding: 3px 8px; border-radius: 4px; letter-spacing: .05em; }
-.badge-bull    { background: rgba(34,197,94,.15); color: #22c55e; }
-.badge-bear    { background: rgba(239,68,68,.15);  color: #ef4444; }
-.badge-neutral { background: rgba(148,163,184,.15); color: #94a3b8; }
-.vpie-conf { font-size: .75rem; font-weight: 700; color: #94a3b8; }
+.badge-bull    { background: rgba(34,197,94,.15); color: light-dark(#15803D,#22c55e); }
+.badge-bear    { background: rgba(239,68,68,.15);  color: light-dark(#B91C1C,#ef4444); }
+.badge-neutral { background: rgba(148,163,184,.15); color: var(--text-3,#94a3b8); }
+.vpie-conf { font-size: .75rem; font-weight: 700; color: var(--text-3,#94a3b8); }
 
 .vpie-levels {
   display: grid;
@@ -241,40 +242,40 @@ Or via HTMX: hx-get="/marketdata/vpie/card/?index=NIFTY"
 .vpie-vah { background: rgba(34,197,94,.07); border: 1px solid rgba(34,197,94,.2); }
 .vpie-poc { background: rgba(59,130,246,.1);  border: 1px solid rgba(59,130,246,.3); }
 .vpie-val { background: rgba(239,68,68,.07);  border: 1px solid rgba(239,68,68,.2); }
-.level-label { font-size: .55rem; font-weight: 700; letter-spacing: .08em; color: #64748b; margin-bottom: 2px; }
-.level-val   { font-size: 1.1rem; font-weight: 700; color: #f1f5f9; font-family: 'JetBrains Mono', monospace; }
-.vpie-poc .level-val { color: #60a5fa; }
-.vpie-vah .level-val { color: #4ade80; }
-.vpie-val .level-val { color: #f87171; }
-.level-sub   { font-size: .5rem; color: #475569; margin-top: 1px; }
+.level-label { font-size: .55rem; font-weight: 700; letter-spacing: .08em; color: var(--muted,#64748b); margin-bottom: 2px; }
+.level-val   { font-size: 1.1rem; font-weight: 700; color: var(--text,#f1f5f9); font-family: 'JetBrains Mono', monospace; }
+.vpie-poc .level-val { color: light-dark(#1D4ED8,#60a5fa); }
+.vpie-vah .level-val { color: light-dark(#047857,#4ade80); }
+.vpie-val .level-val { color: light-dark(#B91C1C,#f87171); }
+.level-sub   { font-size: .5rem; color: var(--muted,#475569); margin-top: 1px; }
 
 .vpie-position {
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 6px 10px;
-  background: rgba(255,255,255,.03);
+  background: color-mix(in srgb,var(--text,#FFFFFF) 3%,transparent);
   border-radius: 6px;
   margin-bottom: 12px;
 }
-.vpie-cur-label { font-size: .6rem; color: #64748b; }
-.vpie-cur-price { font-size: .85rem; font-weight: 700; color: #f1f5f9; font-family: 'JetBrains Mono', monospace; }
+.vpie-cur-label { font-size: .6rem; color: var(--muted,#64748b); }
+.vpie-cur-price { font-size: .85rem; font-weight: 700; color: var(--text,#f1f5f9); font-family: 'JetBrains Mono', monospace; }
 .vpie-bias-chip { font-size: .55rem; font-weight: 700; padding: 2px 7px; border-radius: 4px; letter-spacing: .04em; }
-.bias-bull-strong { background: rgba(34,197,94,.2);  color: #4ade80; }
-.bias-bull        { background: rgba(34,197,94,.1);  color: #86efac; }
-.bias-bear-strong { background: rgba(239,68,68,.2);  color: #f87171; }
-.bias-bear        { background: rgba(239,68,68,.1);  color: #fca5a5; }
-.bias-neutral     { background: rgba(148,163,184,.1); color: #94a3b8; }
+.bias-bull-strong { background: rgba(34,197,94,.2);  color: light-dark(#047857,#4ade80); }
+.bias-bull        { background: rgba(34,197,94,.1);  color: light-dark(#047857,#86efac); }
+.bias-bear-strong { background: rgba(239,68,68,.2);  color: light-dark(#B91C1C,#f87171); }
+.bias-bear        { background: rgba(239,68,68,.1);  color: light-dark(#B91C1C,#fca5a5); }
+.bias-neutral     { background: rgba(148,163,184,.1); color: var(--text-3,#94a3b8); }
 
 .vpie-nodes { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
 .vpie-node-group { display: flex; align-items: center; gap: 8px; }
 .node-label  { font-size: .55rem; font-weight: 700; min-width: 28px; }
-.hvn-label   { color: #f59e0b; }
-.lvn-label   { color: #8b5cf6; }
+.hvn-label   { color: light-dark(#B45309,#f59e0b); }
+.lvn-label   { color: light-dark(#6D28D9,#8b5cf6); }
 .node-list   { display: flex; flex-wrap: wrap; gap: 4px; }
 .node-chip   { font-size: .55rem; padding: 1px 6px; border-radius: 3px; font-family: 'JetBrains Mono', monospace; }
-.hvn-chip    { background: rgba(245,158,11,.12); color: #fbbf24; border: 1px solid rgba(245,158,11,.2); }
-.lvn-chip    { background: rgba(139,92,246,.12); color: #a78bfa; border: 1px solid rgba(139,92,246,.2); }
+.hvn-chip    { background: rgba(245,158,11,.12); color: light-dark(#B45309,#fbbf24); border: 1px solid rgba(245,158,11,.2); }
+.lvn-chip    { background: rgba(139,92,246,.12); color: light-dark(#6D28D9,#a78bfa); border: 1px solid rgba(139,92,246,.2); }
 
 .vpie-stats {
   display: grid;
@@ -282,59 +283,59 @@ Or via HTMX: hx-get="/marketdata/vpie/card/?index=NIFTY"
   gap: 4px;
   margin-bottom: 12px;
   padding: 8px;
-  background: rgba(255,255,255,.02);
+  background: color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent);
   border-radius: 6px;
 }
 .vpie-stat   { text-align: center; }
-.stat-label  { display: block; font-size: .5rem; color: #475569; }
-.stat-val    { display: block; font-size: .75rem; font-weight: 600; color: #cbd5e1; font-family: 'JetBrains Mono', monospace; }
+.stat-label  { display: block; font-size: .5rem; color: var(--muted,#475569); }
+.stat-val    { display: block; font-size: .75rem; font-weight: 600; color: var(--text-2,#cbd5e1); font-family: 'JetBrains Mono', monospace; }
 
 .vpie-signals { margin-bottom: 10px; }
-.signals-title { font-size: .55rem; font-weight: 700; letter-spacing: .06em; color: #64748b; margin-bottom: 5px; }
+.signals-title { font-size: .55rem; font-weight: 700; letter-spacing: .06em; color: var(--muted,#64748b); margin-bottom: 5px; }
 .signals-list  { display: flex; flex-wrap: wrap; gap: 4px; }
 .sig-chip      { font-size: .55rem; padding: 2px 7px; border-radius: 4px; font-weight: 600; }
-.sig-bull    { background: rgba(34,197,94,.15); color: #4ade80; }
-.sig-bear    { background: rgba(239,68,68,.15); color: #f87171; }
-.sig-neutral { background: rgba(148,163,184,.1); color: #94a3b8; }
-.sig-info    { background: rgba(59,130,246,.12); color: #60a5fa; }
-.sig-sweep   { background: rgba(251,191,36,.12); color: #fbbf24; }
+.sig-bull    { background: rgba(34,197,94,.15); color: light-dark(#047857,#4ade80); }
+.sig-bear    { background: rgba(239,68,68,.15); color: light-dark(#B91C1C,#f87171); }
+.sig-neutral { background: rgba(148,163,184,.1); color: var(--text-3,#94a3b8); }
+.sig-info    { background: rgba(59,130,246,.12); color: light-dark(#1D4ED8,#60a5fa); }
+.sig-sweep   { background: rgba(251,191,36,.12); color: light-dark(#B45309,#fbbf24); }
 
 .vpie-drivers { margin-bottom: 10px; display: flex; flex-direction: column; gap: 3px; }
-.vpie-driver  { display: flex; align-items: center; gap: 6px; font-size: .6rem; color: #94a3b8; }
+.vpie-driver  { display: flex; align-items: center; gap: 6px; font-size: .6rem; color: var(--text-3,#94a3b8); }
 .driver-dot   { width: 5px; height: 5px; border-radius: 50%; flex-shrink: 0; }
 .dot-bull     { background: #22c55e; }
 .dot-bear     { background: #ef4444; }
 .dot-neutral  { background: #64748b; }
 
 .vpie-sessions { margin-bottom: 10px; }
-.session-title { font-size: .55rem; font-weight: 700; letter-spacing: .06em; color: #64748b; margin-bottom: 5px; }
+.session-title { font-size: .55rem; font-weight: 700; letter-spacing: .06em; color: var(--muted,#64748b); margin-bottom: 5px; }
 .session-tabs  { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
-.session-tab   { background: rgba(255,255,255,.03); border-radius: 5px; padding: 4px 6px; text-align: center; }
-.tab-name      { display: block; font-size: .5rem; color: #64748b; font-weight: 700; }
-.tab-poc       { display: block; font-size: .6rem; color: #60a5fa; font-family: 'JetBrains Mono', monospace; }
+.session-tab   { background: color-mix(in srgb,var(--text,#FFFFFF) 3%,transparent); border-radius: 5px; padding: 4px 6px; text-align: center; }
+.tab-name      { display: block; font-size: .5rem; color: var(--muted,#64748b); font-weight: 700; }
+.tab-poc       { display: block; font-size: .6rem; color: light-dark(#1D4ED8,#60a5fa); font-family: 'JetBrains Mono', monospace; }
 
 .vpie-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding-top: 8px;
-  border-top: 1px solid rgba(255,255,255,.05);
+  border-top: 1px solid var(--border,rgba(255,255,255,.05));
 }
-.vpie-refresh-info { font-size: .5rem; color: #334155; }
+.vpie-refresh-info { font-size: .5rem; color: var(--muted,#334155); }
 .vpie-refresh-btn  {
   background: none;
   border: 1px solid rgba(59,130,246,.2);
-  color: #475569;
+  color: var(--muted,#475569);
   border-radius: 4px;
   padding: 2px 8px;
   cursor: pointer;
   font-size: .65rem;
   transition: color .2s;
 }
-.vpie-refresh-btn:hover { color: #60a5fa; border-color: #60a5fa; }
+.vpie-refresh-btn:hover { color: light-dark(#1D4ED8,#60a5fa); border-color: #60a5fa; }
 
 .vpie-insufficient { text-align: center; padding: 24px 0; }
 .vpie-icon { font-size: 2rem; margin-bottom: 8px; }
-.vpie-msg  { font-size: .75rem; color: #64748b; margin: 0 0 4px; }
-.vpie-sub  { font-size: .6rem; color: #334155; margin: 0; }
+.vpie-msg  { font-size: .75rem; color: var(--muted,#64748b); margin: 0 0 4px; }
+.vpie-sub  { font-size: .6rem; color: var(--muted,#334155); margin: 0; }
 </style>

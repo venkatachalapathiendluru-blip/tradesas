@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Nightly PostgreSQL backup on the production VM (root cron 02:00 → /var/log/tradeassist-backup.log).
+# 25 Oct 2026: same dump and 14-day retention as the 24 Oct version, plus
+#   * the dump is verified before it replaces anything: gzip intact and pg_dump's
+#     own "dump complete" trailer within the last 20 lines (pg_dump 16.10+ appends
+#     `\unrestrict <key>` after it); a cut-off dump used to look like success;
+#   * a failure leaves the previous backups untouched, logs "backup FAILED <why>"
+#     and exits non-zero; tradeassist-healthcheck alerts when the newest backup
+#     is older than 26 h;
+#   * retention only ever deletes when today's verified backup exists.
+# Test overrides: TA_APP_DIR, TA_BACKUP_DIR, TA_DUMP_CMD.
+set -uo pipefail
+APP="${TA_APP_DIR:-/opt/tradeassist}"
+DEST="${TA_BACKUP_DIR:-/opt/tradeassist-backups}"
+umask 077
+out="$DEST/ta_$(date +%F_%H%M).sql.gz"
+fail() { echo "$(date '+%F %T') backup FAILED $1"; rm -f "$out.part"; exit 1; }
+
+cd "$APP" || fail "no $APP"
+if [ -n "${TA_DUMP_CMD:-}" ]; then dump=(bash -c "$TA_DUMP_CMD")
+else dump=(docker compose -f docker-compose.prod.yml --env-file .env.prod exec -T db pg_dump -U tradeassist tradeassist); fi
+timeout "${BACKUP_TIMEOUT_S:-1800}" "${dump[@]}" </dev/null | gzip > "$out.part" || fail "pg_dump/gzip exited non-zero or timed out"
+gzip -t "$out.part" 2>/dev/null || fail "gzip integrity check failed"
+zcat "$out.part" | tail -n 20 | grep -q "PostgreSQL database dump complete" || fail "dump incomplete (no 'dump complete' trailer)"
+mv "$out.part" "$out" && chmod 600 "$out" || fail "could not finalise $out"
+find "$DEST" -maxdepth 1 -name 'ta_*.sql.gz' -mtime +14 -delete
+echo "$(date '+%F %T') backup ok $(du -h "$out" | cut -f1) $out"

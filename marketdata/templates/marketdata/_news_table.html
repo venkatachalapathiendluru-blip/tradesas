@@ -1,0 +1,134 @@
+<style>
+/* AI read block (kept self-contained so it renders correctly wherever this partial is included) */
+.nw-ai{margin-top:8px;border:1px solid rgba(16,185,129,.28);background:linear-gradient(135deg,rgba(16,185,129,.07),rgba(2,6,23,.28));border-radius:9px;padding:8px 10px}
+.nw-ai>summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.nw-ai>summary::-webkit-details-marker{display:none}
+.nw-ai[open]>summary{margin-bottom:6px}
+.nw-ai-k{display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;color:#34d399}
+.nw-ai-chip{display:inline-block;font-size:9.5px;font-weight:700;letter-spacing:.4px;padding:2px 6px;border-radius:5px;background:rgba(148,163,184,.14);color:#cbd5e1;border:1px solid rgba(148,163,184,.2)}
+.nw-ai-body{display:grid;gap:6px}
+.nw-ai-body>p{margin:0;font-size:12px;line-height:1.55;color:#e2e8f0}
+.nw-ai-why{color:#cbd5e1}
+.nw-ai-assets{display:flex;flex-wrap:wrap;align-items:center;gap:5px;font-size:10px;color:#94a3b8}
+.nw-ai-note{margin-top:2px;font-size:9.5px;font-weight:600;color:#fbbf24;opacity:.9}
+.nw-ai-state{margin-top:8px;display:flex;align-items:center;gap:6px;font-size:10.5px;color:#94a3b8;padding:6px 9px;border:1px dashed rgba(148,163,184,.25);border-radius:8px;background:rgba(148,163,184,.05)}
+.nw-ai-state[data-ai-status="FAILED"],.nw-ai-state[data-ai-status="UNAVAILABLE"]{color:#fbbf24;border-color:rgba(251,191,36,.3)}
+.nw-ai-state[data-ai-status="SKIPPED"]{color:#64748b}
+/* Compact rows: closed AI read is one slim line (box only when opened) */
+.nw-ai:not([open]){border-color:transparent;background:none;padding:2px 0 0}
+.nw-ai:not([open])>summary:hover .nw-ai-k{text-decoration:underline}
+.nw-ai-chip.dir-bullish{color:light-dark(#047857,#34d399);border-color:rgba(16,185,129,.4);background:rgba(16,185,129,.1)}
+.nw-ai-chip.dir-bearish{color:light-dark(#BE123C,#fb7185);border-color:rgba(244,63,94,.4);background:rgba(244,63,94,.1)}
+.nw-ai-state{margin-top:4px;padding:2px 0;border:none;background:none}
+.nw-vsrc{display:block;margin-top:4px;font-size:9.5px;font-weight:800;letter-spacing:.03em;padding:1px 6px;border-radius:999px;text-align:center;white-space:nowrap}
+.nw-vsrc.claude{color:light-dark(#6D28D9,#C4B5FD);background:rgba(139,92,246,.14);border:1px solid rgba(139,92,246,.35)}
+.nw-vsrc.code{color:var(--nw-muted,#94A3B8);background:var(--bg-sub,rgba(148,163,184,.08));border:1px dashed var(--border-2,rgba(148,163,184,.3));white-space:normal;line-height:1.2}
+.nw-badge.eff{color:light-dark(#0E7490,#67E8F9);background:rgba(6,182,212,.10);border:1px solid rgba(6,182,212,.3)}
+.nw-badge.eff.done{color:var(--nw-muted,#94A3B8);background:transparent;border-style:dashed}
+.nw-badge.store{color:light-dark(#6D28D9,#C4B5FD);background:rgba(139,92,246,.10);border:1px solid rgba(139,92,246,.3)}
+.nw-claude-note{margin:6px 0 0;font-size:12.5px;line-height:1.45;color:var(--text-2)}
+.nw-claude-note b{color:light-dark(#6D28D9,#C4B5FD)}
+/* Presentation only: headline gets the full width, badges sit under it */
+.nw .nw-title-row{flex-direction:column;align-items:stretch;gap:6px}
+.nw .nw-badges{justify-content:flex-start;flex-shrink:1}
+/* No-edge stories (neutral, impact < 20) stay listed but step back visually */
+.nw-row.low-edge>*{opacity:.55;transition:opacity .15s}
+.nw-row.low-edge:hover>*,.nw-row.low-edge:focus-within>*{opacity:1}
+.nw-row.low-edge .ast-art-title{font-size:13.5px}
+</style>
+{% if articles %}
+<div class="nw-list">
+  {% for a in articles %}
+  <article class="nw-row {% if a.sentiment == 'BULLISH' %}row-bull{% elif a.sentiment == 'BEARISH' %}row-bear{% else %}row-neut{% endif %}{% if a.verdict_source == 'claude' %} has-claude{% endif %}{% if a.sentiment != 'BULLISH' and a.sentiment != 'BEARISH' and a.impact < 20 %} low-edge{% endif %}" id="astArt{{ a.dom_key }}">
+    <div class="nw-bias" title="{% if a.verdict_source == 'claude' %}Claude's read for Indian indices{% if a.claude_reason %}: {{ a.claude_reason }}{% endif %}{% if a.code_score is not None %} · code score was {{ a.code_score|floatformat:1 }} {{ a.code_sentiment|lower }}{% endif %}{% else %}Code-core score (keyword rules) — Claude hasn't read this story yet. {% if a.reason %}Evidence: {{ a.reason }}{% endif %}{% endif %}">
+      <span class="nw-bias-score">{% if a.score > 0 %}+{{ a.score|floatformat:1 }}{% else %}{{ a.score|floatformat:1 }}{% endif %}</span>
+      <span class="nw-bias-tag">{% if a.sentiment == 'BULLISH' %}▲ Bull{% elif a.sentiment == 'BEARISH' %}▼ Bear{% else %}● Neutral{% endif %}</span>
+      {% if a.verdict_source == 'claude' %}<span class="nw-vsrc claude">Claude ✓</span>{% elif a.claude_status %}<span class="nw-vsrc code" title="Keyword rules only — Claude hasn't read this story yet">Keyword score</span>{% endif %}
+    </div>
+
+    <div class="nw-body">
+      <div class="nw-title-row">
+        <h3 class="ast-art-title"><a href="{{ a.url }}" target="_blank" rel="noopener">{{ a.title }}</a></h3>
+        <div class="nw-badges">
+          {% if a.impact > 0 %}<span class="nw-badge imp {% if a.impact >= 60 %}hi{% elif a.impact >= 40 %}md{% else %}lo{% endif %}" title="Market impact 0–100 · 60+ moves NIFTY at the open">{% if a.impact >= 60 %}⚡ {% endif %}Impact {{ a.impact }}</span>{% endif %}
+          {% if not a.is_market_relevant %}<span class="nw-badge gen" title="Not classified as a market signal — shown for completeness only">General</span>{% endif %}
+          {% if a.is_market_relevant and a.effect_sessions and a.effect_sessions > 1 and a.in_effect %}<span class="nw-badge eff" title="A multi-day story: it keeps counting for {{ a.effect_sessions }} trading sessions">Counts {{ a.effect_label }}</span>{% elif a.effect_label and not a.in_effect %}<span class="nw-badge eff done" title="Its session has traded — already in the price, not counted">In the price</span>{% endif %}
+        </div>
+      </div>
+
+      <div class="nw-meta">
+        <span class="nw-src">{{ a.source }}</span>
+        {% if a.published_at %}<span class="nw-dot">·</span><span class="nw-time" title="{{ a.published_at|date:'d M Y, h:i A' }}">{{ a.published_at|timesince }} ago</span>{% endif %}
+        {% for cat in a.categories|slice:":3" %}<span class="nw-tag">{{ cat }}</span>{% endfor %}
+      </div>
+
+      {% if a.summary %}<p class="nw-summary ast-art-summary">{{ a.summary }}</p>{% endif %}
+      {% if a.verdict_source == 'claude' and a.claude_note %}<p class="nw-claude-note"><i class="bi bi-stars"></i> <b>Claude:</b> {{ a.claude_note }}{% if a.claude_horizon %} <span class="nw-tag">{{ a.claude_horizon }}</span>{% endif %}</p>{% endif %}
+
+      {% with ai=a.ai %}
+      {% if a.verdict_source == 'claude' %}
+      {% if ai.status == 'COMPLETED' and ai.is_localized %}<p class="nw-summary" lang="{{ ai.localized_language|lower }}">{{ ai.summary }}</p>{% endif %}
+      {% elif ai.status == 'COMPLETED' %}
+      <details class="nw-ai" data-ai-status="{{ ai.status }}"{% if ai.is_localized %} open{% endif %}>
+        <summary>
+          <span class="nw-ai-k"><i class="bi bi-stars"></i> AI read</span>
+          <span class="nw-ai-chip dir-{{ ai.market_impact|lower }}" title="Possible direction of impact — an interpretation, not a prediction">{% if ai.market_impact == 'UNKNOWN' %}Unclear{% else %}{{ ai.market_impact }}{% endif %}</span>
+          <span class="nw-ai-chip" title="How relevant this is to financial markets">Relevance {{ ai.market_relevance }}</span>
+          <span class="nw-ai-chip" title="What this headline is mainly about">{{ ai.category }}</span>
+          {% if ai.confidence and ai.confidence != 'UNKNOWN' %}<span class="nw-ai-chip" title="Qualitative confidence in the model's reading — not a probability">Conf. {{ ai.confidence }}</span>{% endif %}
+          {% if ai.is_localized %}<span class="nw-ai-chip" title="This summary has been translated">Localised{% if ai.localized_language %} · {{ ai.localized_language|upper }}{% endif %}</span>{% endif %}
+          {% if ai.translating %}<span class="nw-ai-chip nw-ai-translating" title="The translation is being generated — it appears here automatically within about a minute">⏳ Translating to {{ ai.language_native }}…</span>{% endif %}
+        </summary>
+        <div class="nw-ai-body"{% if ai.is_localized and ai.localized_language %} lang="{{ ai.localized_language|lower }}"{% endif %}>
+          <p>{{ ai.summary }}</p>
+          {% if ai.why_it_matters %}<p class="nw-ai-why"><b>Why it matters:</b> {{ ai.why_it_matters }}</p>{% endif %}
+          {% if ai.affected_assets %}<div class="nw-ai-assets"><b>Affected</b>{% for asset in ai.affected_assets %}<span class="nw-tag">{{ asset|default:"" }}</span>{% endfor %}</div>{% endif %}
+          <div class="nw-ai-note">AI analysis is informational only — not a trading signal.</div>
+        </div>
+      </details>
+      {% endif %}
+      {% endwith %}
+
+      <div class="ast-drawer nw-drawer" id="astDrawer{{ a.dom_key }}" style="display:none;">
+        <div class="ast-drawer-head">
+          <div class="ast-drawer-title"><i class="bi bi-stars"></i> AI Article Analysis <span class="ast-prov-tag">advisory only</span></div>
+          <span class="ast-drawer-sub">TradeAssist AI Engine</span>
+        </div>
+        <div class="ast-drawer-grid">
+          <div class="ast-drawer-cell"><span class="ast-drawer-cell-label">F&amp;O Bias Recommendation</span><div class="ast-drawer-cell-val" id="astBiasField{{ a.dom_key }}">—</div></div>
+          <div class="ast-drawer-cell"><span class="ast-drawer-cell-label">Sentiment Score</span><div class="ast-drawer-cell-val" id="astBiasScore{{ a.dom_key }}">—</div></div>
+          <div class="ast-drawer-cell"><span class="ast-drawer-cell-label">Affected Sectors</span><div class="ast-sectags" id="astBiasSectors{{ a.dom_key }}"><span class="ast-sectag">—</span></div></div>
+          <div class="ast-drawer-cell"><span class="ast-drawer-cell-label">Bias</span><div class="ast-drawer-cell-val" id="astBiasSent{{ a.dom_key }}">—</div></div>
+        </div>
+        <div class="ast-drawer-takeaway"><strong>Key Takeaway: </strong><span id="astBiasTake{{ a.dom_key }}">Loading…</span></div>
+        <div class="ast-drawer-rulenote" id="astRuleNote{{ a.dom_key }}" style="display:none;"><i class="bi bi-shield-exclamation"></i><span>AI engine offline — <b>Rule Watchdog</b> analysis active. Add a valid AI key for deeper option-buyer analysis.</span></div>
+        <div class="ast-prov" id="astBiasProv{{ a.dom_key }}">ARTICLE ADVISORY · NOT A TRADE DECISION · method: UNKNOWN · provider: UNKNOWN</div>
+      </div>
+    </div>
+
+    <div class="nw-act">
+      <button type="button" class="nw-btn" onclick="astBiasToggle('{{ a.dom_key }}')" id="astBiasBtn{{ a.dom_key }}" title="AI F&amp;O bias for this article (advisory)">
+        <i class="bi bi-stars"></i><span>F&amp;O bias</span><i class="bi bi-chevron-down" id="astBiasChev{{ a.dom_key }}"></i>
+      </button>
+    </div>
+  </article>
+  {% endfor %}
+</div>
+{% else %}
+<div class="nw-empty">
+  <i class="bi bi-newspaper"></i>
+  <div class="nw-empty-t">No articles match</div>
+  <div class="nw-empty-s">
+    {% if impact_filter %}
+    <b>No high-impact stories for this view.</b>
+    <a href="?impact=0{% if sort_mode == 'impact' %}&sort=impact{% endif %}{% if sentiment_filter %}&sentiment={{ sentiment_filter }}{% endif %}{% if category_filter %}&category={{ category_filter }}{% endif %}{% if keyword %}&keyword={{ keyword|urlencode }}{% endif %}">Show all recent news &raquo;</a>
+    to see the newest headlines — market-moving stories are a small subset of the full feed.
+    {% elif keyword or category_filter or sentiment_filter %}
+    No stories match these filters. <a href="?impact=0{% if sort_mode == 'impact' %}&sort=impact{% endif %}">Clear filters and show all news &raquo;</a>
+    {% else %}
+    No fresh headlines right now. New stories usually land within minutes — or switch to <a href="?impact=1">High impact</a> for the market-moving subset.
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+<p class="nw-ai-note" style="margin:10px 4px 0">Scores and AI notes are informational only — not a trading signal. A trade needs an engine call with entry, stop and target.</p>

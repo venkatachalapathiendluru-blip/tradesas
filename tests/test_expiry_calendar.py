@@ -103,6 +103,13 @@ class TestNextExpiryWeekly(unittest.TestCase):
         # Tue 2026-11-10 is Diwali Balipratipada holiday -> previous trading day
         self.assertEqual(ec.next_expiry("NIFTY", today=date(2026, 11, 6)), date(2026, 11, 9))
 
+    def test_on_the_holiday_expiry_day_itself_next_week_is_nearest(self):
+        # Tue 2026-11-10 is a holiday: its contract expired Mon 9 Nov. Asked ON
+        # the 10th, the nearest live expiry is the 17th, never the past 9th.
+        self.assertEqual(ec.next_expiry("NIFTY", today=date(2026, 11, 10)), date(2026, 11, 17))
+        # 24 Nov is a holiday too → its contract expires Mon 23 Nov.
+        self.assertEqual(ec.next_expiry("NIFTY", 1, today=date(2026, 11, 10)), date(2026, 11, 23))
+
     def test_holiday_rollback_sensex(self):
         # Thu 2026-01-15 is Maharashtra Municipal Election holiday -> Wed Jan 14
         self.assertEqual(ec.next_expiry("SENSEX", today=date(2026, 1, 9)), date(2026, 1, 14))

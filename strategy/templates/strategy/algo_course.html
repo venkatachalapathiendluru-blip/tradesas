@@ -38,7 +38,7 @@
   .cr-lesson {
     display:flex; align-items:center; gap:8px;
     padding:7px 10px; border-radius:6px; font-size:12px;
-    background:rgba(255,255,255,.02); margin-bottom:3px;
+    background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent); margin-bottom:3px;
   }
   .cr-lesson:last-child { margin-bottom:0; }
   .cr-lesson i { font-size:8px; color:var(--muted-2); }
@@ -67,10 +67,10 @@
   <h1>📚 Advanced Algo Trading Course</h1>
   <p>Master algorithmic trading — from indicators &amp; strategy building to deployment &amp; risk management</p>
   <div class="cr-stats">
-    <div class="cr-stat"><div class="cr-stat-val" style="color:#3b82f6">7</div><div class="cr-stat-lbl">Modules</div></div>
-    <div class="cr-stat"><div class="cr-stat-val" style="color:#8b5cf6">35</div><div class="cr-stat-lbl">Lessons</div></div>
-    <div class="cr-stat"><div class="cr-stat-val" style="color:#22c55e">4+ hrs</div><div class="cr-stat-lbl">Content</div></div>
-    <div class="cr-stat"><div class="cr-stat-val" style="color:#f59e0b">100+</div><div class="cr-stat-lbl">Indicators</div></div>
+    <div class="cr-stat"><div class="cr-stat-val" style="color:light-dark(#1D4ED8,#3b82f6)">7</div><div class="cr-stat-lbl">Modules</div></div>
+    <div class="cr-stat"><div class="cr-stat-val" style="color:light-dark(#6D28D9,#8b5cf6)">35</div><div class="cr-stat-lbl">Lessons</div></div>
+    <div class="cr-stat"><div class="cr-stat-val" style="color:light-dark(#15803D,#22c55e)">4+ hrs</div><div class="cr-stat-lbl">Content</div></div>
+    <div class="cr-stat"><div class="cr-stat-val" style="color:light-dark(#B45309,#f59e0b)">100+</div><div class="cr-stat-lbl">Indicators</div></div>
   </div>
 </div>
 
@@ -100,7 +100,7 @@
     <p>Build your first strategy in the no-code Strategy Builder, then backtest it on 15 years of NSE data.</p>
     <div class="cr-actions">
       <a href="/strategy/create/" class="cr-btn"><i class="bi bi-pencil-square"></i> Build a Strategy</a>
-      <a href="/strategy/backtest-terminal/" class="cr-btn sec"><i class="bi bi-flask"></i> Open Backtest Terminal</a>
+      <a href="/strategy/backtest-terminal/" class="cr-btn sec"><i class="bi bi-rewind-circle"></i> Open Backtest Terminal</a>
       <a href="/autotrade/simulator/" class="cr-btn sec"><i class="bi bi-controller"></i> Virtual Simulator</a>
     </div>
   </div>

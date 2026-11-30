@@ -40,6 +40,7 @@ import pytest
 from marketdata import master_signal_engine as _mse
 from tests.ai_shadow_helpers import (
     LIVE_DATA_BUILDERS,
+    pinned_datetime_module,
     ai_vote,
     build_deterministic_field,
     confidence_label,
@@ -126,9 +127,10 @@ class _FakeResponse:
 
 class _FakeClient:
     mode = "ok"
+    last_api_key = None
 
     def __init__(self, api_key=None):
-        pass
+        _FakeClient.last_api_key = api_key
 
     @property
     def messages(self):
@@ -142,6 +144,13 @@ def _stub_anthropic(monkeypatch, mode="ok"):
     fake = _types_mod.ModuleType("anthropic")
     fake.Anthropic = _FakeClient
     monkeypatch.setitem(sys.modules, "anthropic", fake)
+    # Test-only credential in BOTH places the builder reads (settings first,
+    # then env): the real .env key must never reach a test, and the test must
+    # not depend on one being configured.
+    from django.conf import settings as _dj_settings
+
+    monkeypatch.setattr(_dj_settings, "ANTHROPIC_API_KEY", "test-only-anthropic-key", raising=False)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-only-anthropic-key")
     _mse._AI_CACHE.clear()
     monkeypatch.setattr(_mse, "_is_market_hours", lambda: True)
 
@@ -441,6 +450,7 @@ class TestAIFailureBehaviour:
         sig = _mse._build_ai_signal("NIFTY", "NEUTRAL", 40, [], 24500, 14.8, 0.82, -0.3)
         if mode == "ok":
             assert sig is not None and sig["bias"] == "BEARISH" and sig["score"] == -10
+            assert _FakeClient.last_api_key == "test-only-anthropic-key"  # never the real .env key
         else:
             assert sig is None
             assert "NIFTY" not in _mse._AI_CACHE
@@ -545,6 +555,9 @@ class TestRealEngineParity:
         for name in LIVE_DATA_BUILDERS:
             monkeypatch.setattr(_mse, name, lambda *a, **k: None)
         monkeypatch.setattr(_mse, "_is_market_hours", lambda: True)
+        # The helper path is evaluated for TUESDAY; pin the engine's wall clock
+        # to the same weekday so the Wednesday penalty cannot diverge them.
+        monkeypatch.setattr(_mse, "dt", pinned_datetime_module())
 
     def _engine_call(self, cs):
         return _mse.compute_master_signal(

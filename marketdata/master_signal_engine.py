@@ -59,6 +59,8 @@ _MARKET_STRUCTURE_KEYS = {
     "gex",
     "trap",
     "tre",
+    "storm",
+    "overnight",
 }
 
 
@@ -1201,31 +1203,24 @@ def _build_mtf_signal(index: str) -> Optional[dict]:
 
 
 def _build_backtest_signal(winrate: Optional[float]) -> Optional[dict]:
+    """Information only — never a direction vote (21 Oct 2026).
+
+    The cache (``backtest_wr_<index>``, accounts/tasks) stores a FRACTION
+    (0.472) but this read it as a percent, so every reading fell to the last
+    branch: a −5 BEARISH vote ("Only 0% win rate") on every score since at
+    least Jun 2026. With direction bars at +5 / −6 that meant CE needed +10
+    and PE only −1. A strategy's past win rate also says nothing about where
+    the market goes next, so even a correct reading must not vote."""
     if winrate is None:
         return None
-    if winrate >= 65:
-        return _sig(
-            "Backtest",
-            "backtest",
-            "BULLISH",
-            f"{winrate:.0f}%",
-            f"Historical win rate {winrate:.0f}% for similar setups. Data-backed edge confirmed.",
-        )
-    if winrate >= 50:
-        return _sig(
-            "Backtest",
-            "backtest",
-            "NEUTRAL",
-            f"{winrate:.0f}%",
-            f"Backtest shows {winrate:.0f}% win rate. Marginal edge — proceed carefully.",
-            0,
-        )
+    pct = winrate * 100 if winrate <= 1 else winrate
     return _sig(
         "Backtest",
         "backtest",
-        "BEARISH",
-        f"{winrate:.0f}%",
-        f"Only {winrate:.0f}% win rate historically. Weak edge for this type of setup.",
+        "NEUTRAL",
+        f"{pct:.0f}%",
+        f"90-day backtest win rate {pct:.0f}% — context only, not a direction vote.",
+        0,
     )
 
 
@@ -2015,8 +2010,34 @@ def _build_macro_news_signal() -> Optional[dict]:
         from marketdata.news_engine import get_news_intelligence
 
         bundle = get_news_intelligence()
-        cats = bundle.get("categories", {})
-        score = bundle.get("score", 50)
+        # Contract fix (no new semantics, no new weights, no new thresholds):
+        # get_news_intelligence() returns
+        #   {articles, sentiment, high_impact_alert, news_sentiment_score,
+        #    last_updated, total_count}
+        # It has never returned a top-level "categories" tally or a top-level
+        # "score". Reading those keys always produced {} and 50, so
+        # active_macro was always [] and this weight-8 signal could never fire.
+        #
+        # Both inputs are now read from the canonical keys that already exist:
+        #   * the 0-100 mood score -> bundle["news_sentiment_score"]
+        #     (equivalently bundle["sentiment"]["score"])
+        #   * the per-category tally -> counted from each article's existing
+        #     "categories" list. Every threshold below (>=2 macro categories,
+        #     deviation <= -10 / >= 10) and the _W["macro_news"] = 8 weight are
+        #     unchanged. If the canonical score is absent the signal stays
+        #     silent rather than assuming a neutral 50.
+        score_raw = bundle.get("news_sentiment_score")
+        if score_raw is None:
+            return None
+        try:
+            score = float(score_raw)
+        except (TypeError, ValueError):
+            return None
+
+        cats: dict = {}
+        for _art in bundle.get("articles") or []:
+            for _cat in _art.get("categories") or []:
+                cats[_cat] = cats.get(_cat, 0) + 1
 
         macro_cats = {
             "FED_POLICY",
@@ -2040,7 +2061,7 @@ def _build_macro_news_signal() -> Optional[dict]:
                 "BEARISH",
                 " + ".join(active_macro[:2]),
                 f"Macro bearish news active: {', '.join(active_macro)}. "
-                f"News sentiment {score}/100 — institutional risk-off triggered.",
+                f"News sentiment {score:g}/100 — institutional risk-off triggered.",
             )
         if len(active_macro) >= 2 and deviation >= 10:
             return _sig(
@@ -2049,7 +2070,7 @@ def _build_macro_news_signal() -> Optional[dict]:
                 "BULLISH",
                 " + ".join(active_macro[:2]),
                 f"Macro bullish news: {', '.join(active_macro)}. "
-                f"News sentiment {score}/100 — risk-on environment.",
+                f"News sentiment {score:g}/100 — risk-on environment.",
             )
         return None
     except Exception:
@@ -2593,6 +2614,30 @@ def missed_entry_recovery(
 # ─────────────────────────────────────────────────────────────────
 
 
+def _build_storm_day_signal(index: str) -> Optional[dict]:
+    """
+    #25 — Storm-Day / Overnight-OI pre-load.
+
+    Phase A (pre-open): reads the last completed session's stored full option
+    chain (OISnapshot) → evening structural lean (weight ±6).
+    Phase B (live, confirmed): early-session storm confirmation (gap + no
+    reclaim + velocity/break) → STRONG directional signal (weight ±12) that
+    decisively flips the master engine toward PE/CE.
+    """
+    try:
+        from marketdata.storm_day import sub_signal as _storm_sub_signal
+
+        return _storm_sub_signal(index)
+    except Exception as exc:
+        logger.debug("storm_day sub_signal %s failed: %s", index, exc)
+        return None
+
+
+# ─────────────────────────────────────────────────────────────────
+# compute_master_signal — aggregate all sub-signals
+# ─────────────────────────────────────────────────────────────────
+
+
 def compute_master_signal(
     index: str,
     spot: float,
@@ -2617,6 +2662,7 @@ def compute_master_signal(
     day_low: Optional[float] = None,
     vp_data: Optional[dict] = None,  # FRVP: poc, vah, val from frvp_engine
     hist_ctx: Optional[dict] = None,  # 1-year historical context from MarketRecord
+    vix_available: bool = True,  # False: no current India VIX → no VIX / IV-rank vote
 ) -> dict:
     """
     Aggregate all signals into a single master recommendation dict.
@@ -2672,8 +2718,12 @@ def compute_master_signal(
 
     raw: list[Optional[dict]] = [
         _pcr_sig,
-        _build_vix_signal(vix_f),
-        _build_iv_rank_signal(vix_f),
+        # Missing VIX is not evidence: the default 15.0 used to read as a
+        # "no-man's land" VIX value and an IV-rank BULLISH vote.
+        _build_vix_signal(vix_f) if vix_available else _sig(
+            "India VIX", "vix", "NEUTRAL", "N/A",
+            "VIX unavailable — no current reading; VIX not scored.", 0),
+        _build_iv_rank_signal(vix_f) if vix_available else None,
         _build_oi_signal(top_call_oi, top_put_oi, spot),
         _build_oi_change_signal(top_call_oi, top_put_oi, option_data),
         _build_maxpain_signal(float(max_pain) if max_pain else 0, spot),
@@ -2708,6 +2758,7 @@ def compute_master_signal(
         _build_tre_signal(
             index
         ),  # #24: Trade Readiness Engine (MSE+IDE+VPIE consensus, second opinion)
+        _build_storm_day_signal(index),  # #25: Storm-Day (overnight OI pre-load + live storm confirmation)
     ]
     signals = [s for s in raw if s is not None]
 
@@ -3233,7 +3284,17 @@ def generate_trade_signal_for_index(index: str) -> Optional[dict]:
         pass  # get_age may fail on first run; allow through
 
     spot = float(dc["spot"])
-    vix = float(dc.get("vix") or 15.0)
+    # VIX only when the cache shows a current, provider-sourced reading
+    # (optionchain/vix.py). Otherwise the engine's existing 15.0 default is
+    # used, as before for missing VIX — and the signal says so (vix_status).
+    from optionchain import vix as _vixmod
+
+    vix, vix_status = _vixmod.for_decision(dc, 15.0)
+    if vix_status != _vixmod.AVAILABLE:
+        logger.warning(
+            "generate_trade_signal_for_index: %s VIX %s — VIX-based checks use the engine default %.1f",
+            index, vix_status, vix,
+        )
     # Use explicit None check so PCR=0.0 doesn't silently default to neutral 1.0
     _pcr_raw = dc.get("pcr")
     pcr = float(_pcr_raw) if _pcr_raw is not None else 1.0
@@ -3442,6 +3503,7 @@ def generate_trade_signal_for_index(index: str) -> Optional[dict]:
         index=index,
         spot=spot,
         vix=vix,
+        vix_available=(vix_status == _vixmod.AVAILABLE),
         pcr=pcr,
         max_pain=max_pain,
         top_call_oi=top_call_oi,
@@ -3606,6 +3668,21 @@ def generate_trade_signal_for_index(index: str) -> Optional[dict]:
         },
     ]
 
+    signal_instrument_key = ""
+    signal_exchange_segment = ""
+    try:
+        signal_row = chain.get(int(strike), {}) or {}
+        signal_instrument_key = str(
+            signal_row.get(
+                "call_instrument_key" if trade_side == "CE" else "put_instrument_key"
+            )
+            or ""
+        ).strip()
+        if "|" in signal_instrument_key:
+            signal_exchange_segment = signal_instrument_key.split("|", 1)[0]
+    except Exception:
+        pass
+
     signal.update(
         {
             "index": index,
@@ -3615,9 +3692,12 @@ def generate_trade_signal_for_index(index: str) -> Optional[dict]:
             "atm_ce_ltp": atm_ce_ltp,
             "atm_pe_ltp": atm_pe_ltp,
             "vix": vix,
+            "vix_status": vix_status,
             "pcr": pcr,
             "dte": dte,
             "expiry": expiry,
+            "instrument_key": signal_instrument_key,
+            "exchange_segment": signal_exchange_segment,
             "trade_side": trade_side,
             "strike": strike,
             "premium": premium,

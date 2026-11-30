@@ -1,0 +1,67 @@
+{% extends "marketdata/base_trading.html" %}
+{% block title %}Market Data &amp; Your Broker — TradeAssist{% endblock %}
+{% block content %}
+<style>
+/* Shown to non-staff users who open the platform Upstox link, and for
+   Upstox login errors. Explains the two separate connections. */
+.uf{--uf-up:var(--green,#16A34A);--uf-dn:var(--red,#DC2626);--uf-acc:var(--blue,#2563EB);--uf-line:var(--border,rgba(127,127,127,.18));max-width:760px;display:flex;flex-direction:column;gap:16px}
+.uf h1{font-size:22px;font-weight:800;letter-spacing:-.4px;color:var(--text-primary);margin:0}
+.uf-sub{font-size:13px;color:var(--text-muted);margin-top:4px;line-height:1.55}
+.uf-msg{display:flex;gap:10px;align-items:flex-start;padding:11px 14px;border-radius:10px;font-size:13px;border:1px solid;color:var(--uf-dn);border-color:color-mix(in srgb,var(--uf-dn) 35%,transparent);background:color-mix(in srgb,var(--uf-dn) 7%,transparent)}
+.uf-ok{display:flex;gap:10px;align-items:center;padding:11px 14px;border-radius:10px;font-size:13px;color:var(--uf-up);border:1px solid color-mix(in srgb,var(--uf-up) 35%,transparent);background:color-mix(in srgb,var(--uf-up) 7%,transparent)}
+.uf-two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:640px){.uf-two{grid-template-columns:1fr}}
+.uf-card{background:var(--bg-card);border:1px solid var(--uf-line);border-radius:14px;padding:16px 18px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.uf-tag{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted)}
+.uf-t{font-size:16px;font-weight:800;color:var(--text-primary)}
+.uf-d{font-size:13px;color:var(--text-secondary);line-height:1.55}
+.uf-steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--text-secondary);line-height:1.5}
+.uf-steps b{color:var(--text-primary)}
+.uf-btns{display:flex;gap:8px;flex-wrap:wrap}
+.uf-btn{display:inline-flex;align-items:center;gap:6px;padding:10px 16px;border-radius:9px;font-size:13px;font-weight:700;text-decoration:none;border:1px solid var(--uf-line);color:var(--text-primary);background:var(--bg-card)}
+.uf-btn.primary{background:var(--uf-acc);border-color:var(--uf-acc);color:#fff}
+.uf-btn:focus-visible{outline:2px solid var(--uf-acc);outline-offset:2px}
+</style>
+
+<main class="uf" aria-labelledby="uf-title">
+  <div>
+    <h1 id="uf-title">Market data and your broker</h1>
+    <div class="uf-sub">TradeAssist uses two separate connections. You only ever set up the second one.</div>
+  </div>
+
+  {% if error %}
+  <div class="uf-msg" role="alert"><i class="bi bi-exclamation-circle-fill" aria-hidden="true"></i><span>{{ error }}</span></div>
+  {% endif %}
+
+  {% if request.user.is_authenticated %}
+  <div class="uf-ok" role="status"><i class="bi bi-check-circle-fill" aria-hidden="true"></i><span>You are signed in as <b>{{ request.user.get_username }}</b>.</span></div>
+  {% endif %}
+
+  <div class="uf-two">
+    <section class="uf-card" aria-labelledby="uf-feed">
+      <div class="uf-tag">Platform · administrator</div>
+      <div class="uf-t" id="uf-feed">Market data feed</div>
+      <div class="uf-d">The platform data connection is managed by an administrator. It supplies prices, the option chain and signals for every user, so there is nothing for you to connect here.</div>
+    </section>
+    <section class="uf-card" aria-labelledby="uf-mine">
+      <div class="uf-tag">Personal · optional</div>
+      <div class="uf-t" id="uf-mine">Your broker account</div>
+      <div class="uf-d">Needed only for AutoTrade and broker features. It is yours alone — no other user can see or change it.</div>
+    </section>
+  </div>
+
+  <section class="uf-card" aria-labelledby="uf-how">
+    <div class="uf-t" id="uf-how">Connect your own broker</div>
+    <ol class="uf-steps">
+      <li>Open <b>Broker Setup</b> and pick a broker marked available.</li>
+      <li>Read what the connection allows, then log in and approve access <b>on the broker's own site</b> — TradeAssist never sees your broker password.</li>
+      <li>You return to Broker Setup with the account shown as <b>Connected</b>.</li>
+      <li>Connecting does <b>not</b> start trading. AutoTrade stays off until you turn it on, and it starts in Paper mode.</li>
+    </ol>
+    <div class="uf-btns">
+      <a class="uf-btn primary" href="/autotrade/broker-setup/"><i class="bi bi-plug" aria-hidden="true"></i> Open Broker Setup</a>
+      <a class="uf-btn" href="/marketdata/war-room/">Back to signals</a>
+    </div>
+  </section>
+</main>
+{% endblock %}

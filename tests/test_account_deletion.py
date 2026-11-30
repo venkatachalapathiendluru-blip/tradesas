@@ -107,7 +107,6 @@ class TestDeleteUserAccountService:
         from datetime import date
 
         user = _make_user()
-        from marketdata.models import MarketRecord
 
         MarketRecord.objects.create(
             index="NIFTY", date=date(2026, 9, 11),

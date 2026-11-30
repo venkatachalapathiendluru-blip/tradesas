@@ -1,0 +1,251 @@
+{% extends "marketdata/base_trading.html" %}
+{% load pnl_tags %}
+{% block title %}Orders — TradeAssist Pro{% endblock %}
+{% block content %}
+<style>
+/* ══ Orders — compact execution-terminal table ══ */
+.ot-term{display:flex;flex-direction:column;gap:10px}
+
+/* ── Header ── */
+.ot-hdr{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.ot-title{font-size:18px;font-weight:800;letter-spacing:-.3px;color:var(--text);line-height:1.1}
+.ot-sub{font-size:11px;color:var(--muted);font-weight:600;margin-top:2px;display:flex;align-items:center;gap:8px}
+.ot-right{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ot-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:9.5px;font-weight:800;letter-spacing:.5px;background:var(--card-2);border:1px solid var(--border-2);color:var(--text-2)}
+.ot-pill .pdot{width:6px;height:6px;border-radius:50%}
+.ot-pill.paper .pdot{background:var(--amber);box-shadow:0 0 0 0 rgba(245,158,11,.35);animation:otPulse 1.8s infinite}
+.ot-pill.live .pdot{background:var(--green);box-shadow:0 0 0 0 rgba(34,197,94,.35);animation:otPulse 1.8s infinite}
+.ot-pill.mixed .pdot{background:var(--blue);box-shadow:0 0 0 0 rgba(59,130,246,.35);animation:otPulse 1.8s infinite}
+@keyframes otPulse{0%{box-shadow:0 0 0 0 rgba(120,120,140,.0)}70%{box-shadow:0 0 0 5px rgba(120,120,140,0)}100%{box-shadow:0 0 0 0 rgba(120,120,140,0)}}
+.ot-clock{font-family:var(--mono);font-size:10.5px;color:var(--muted)}
+.ot-refresh{width:28px;height:28px;border-radius:8px;border:1px solid var(--border-2);background:var(--card-2);color:var(--text-2);display:inline-flex;align-items:center;justify-content:center;font-size:11px;cursor:pointer;transition:.12s}
+.ot-refresh:hover{color:var(--blue);border-color:var(--blue-border)}
+.ot-refresh.spinning i{animation:otSpin .7s linear infinite}
+@keyframes otSpin{to{transform:rotate(360deg)}}
+
+/* ── Metrics strip ── */
+.ot-metrics{display:flex;align-items:stretch;border:1px solid var(--border-2);border-radius:10px;background:var(--card);overflow:hidden}
+.ot-metric{flex:1;min-width:0;padding:7px 13px;display:flex;flex-direction:column;gap:1px;border-left:1px solid var(--border-2)}
+.ot-metric:first-child{border-left:none}
+.ot-metric .m-lbl{font-size:8.5px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+.ot-metric .m-val{font-family:var(--mono);font-size:13.5px;font-weight:700;color:var(--text);line-height:1.25;letter-spacing:-.3px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ot-metric .m-sub{font-size:8.5px;color:var(--muted);font-weight:600;white-space:nowrap}
+.ot-metric .m-val.up{color:var(--green)}
+.ot-metric .m-val.dn{color:var(--red)}
+.ot-metric .m-val.em{color:var(--text)}
+.ot-metric.net{border-left:2px solid var(--border-2)}
+.ot-metric.net .m-val{font-size:14.5px}
+.ot-metric.net .m-val.up{color:var(--green)}
+.ot-metric.net .m-val.dn{color:var(--red)}
+@media(max-width:900px){.ot-metrics{flex-wrap:wrap}.ot-metric{border-top:1px solid var(--border-2);border-left:none;min-width:30%}.ot-metric:first-child{border-top:none}}
+
+/* ── Filter toolbar ── */
+.ot-toolbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 8px;border:1px solid var(--border-2);border-radius:10px;background:var(--card)}
+.ot-chip{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:7px;background:transparent;border:1px solid transparent;color:var(--text-2);font-size:11px;font-weight:700;text-decoration:none;cursor:pointer;transition:.12s;white-space:nowrap}
+.ot-chip:hover{color:var(--blue);border-color:var(--blue-border)}
+.ot-chip.active{background:var(--blue-bg);border-color:var(--blue-border);color:var(--blue)}
+.ot-chip .cnt{font-size:9px;font-weight:800;font-family:var(--mono);color:var(--muted)}
+.ot-chip.active .cnt{color:var(--blue-2)}
+.ot-search{margin-left:auto;display:flex;align-items:center;gap:7px;background:var(--card-2);border:1px solid var(--border-2);border-radius:8px;padding:6px 10px;color:var(--muted);min-width:200px;max-width:280px}
+.ot-search input{border:0;background:transparent;color:var(--text);font-size:11.5px;font-weight:600;outline:0;width:100%}
+.ot-search input::placeholder{color:var(--muted)}
+.ot-toolbar .ot-refresh{margin-right:2px}
+@media(max-width:640px){.ot-search{margin-left:0;min-width:100%;max-width:none}}
+
+/* ── Table shell ── */
+.ot-scroll{position:relative;border:1px solid var(--border-2);border-radius:10px;background:var(--card);overflow:auto;height:calc(100vh - 300px);min-height:300px}
+.ot-wrap{min-width:1080px}
+table.ot-table{width:100%;border-collapse:separate;border-spacing:0;font-size:12.5px;color:var(--text-2)}
+.ot-table thead th{position:sticky;top:0;z-index:3;background:var(--card-2);color:var(--muted);font-size:9.5px;font-weight:800;letter-spacing:.7px;text-transform:uppercase;text-align:left;padding:9px 11px;border-bottom:1px solid var(--border-2);white-space:nowrap}
+.ot-table thead th.num{text-align:right}
+.ot-table thead th.ctr{text-align:center}
+.ot-table tbody td{padding:8px 11px;border-bottom:1px solid var(--border);vertical-align:middle;white-space:nowrap}
+.ot-table tbody tr{transition:background .1s ease}
+.ot-table tbody tr.ot-row{cursor:pointer}
+.ot-table tbody tr.ot-row:hover td{background:rgba(59,130,246,.05)}
+.ot-table tbody tr.ot-row:hover td.sticky-l{background:rgba(59,130,246,.05)}
+.ot-table tbody tr.ot-row:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+.ot-table tbody tr.ot-row.expanded td{background:rgba(59,130,246,.06);border-bottom-color:transparent}
+.ot-table tbody tr.ot-row.expanded td.sticky-l{background:rgba(59,130,246,.06)}
+.ot-row td.num{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+.ot-row td.ctr{text-align:center}
+.ot-row .sticky-t{position:sticky;left:0;background:inherit;z-index:1}
+.ot-row td.sticky-l{position:sticky;left:0;background:inherit;z-index:1;border-right:1px solid var(--border)}
+
+/* day separators */
+.ot-table tr.dayrow td{padding:7px 10px 3px;border-bottom:1px solid var(--border-2);color:var(--muted);font-size:9.5px;font-weight:800;letter-spacing:1px;background:var(--card)}
+.ot-day{display:flex;align-items:center;gap:10px}
+.ot-day .dline{flex:1;height:1px;background:var(--border-2)}
+.ot-day .dlbl{white-space:nowrap;text-transform:uppercase;font-family:var(--mono);color:var(--text-3)}
+.ot-day .dlbl.today{color:var(--blue)}
+.ot-day .day-pnl{display:inline-flex;align-items:center;gap:7px;padding:4px 9px;border:1px solid var(--border-2);border-radius:7px;background:var(--card-2);white-space:nowrap;letter-spacing:0}
+.ot-day .day-pnl .pnl-label{font-size:8px;font-weight:800;text-transform:uppercase;color:var(--muted)}
+.ot-day .day-pnl .pnl-value{font-family:var(--mono);font-size:11px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--text-2)}
+.ot-day .day-pnl.up .pnl-value{color:var(--green)}
+.ot-day .day-pnl.dn .pnl-value{color:var(--red)}
+.ot-day .day-pnl .pnl-count{font-size:8px;font-weight:700;color:var(--muted);border-left:1px solid var(--border-2);padding-left:7px}
+@media(max-width:600px){.ot-day{gap:7px}.ot-day .dline{min-width:5px}.ot-day .day-pnl{gap:5px;padding:4px 6px}.ot-day .day-pnl .pnl-count{display:none}}
+
+/* cell content */
+.ot-tm{font-family:var(--mono);font-size:11px;color:var(--text-2);font-variant-numeric:tabular-nums}
+.ot-tm .today-dot{display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--green);margin-right:6px;vertical-align:1px}
+.ot-leg{display:inline-flex;align-items:center;gap:4px;font-size:9px;font-weight:800;letter-spacing:.5px;padding:2px 7px;border-radius:5px;border:1px solid}
+.ot-leg.entry{color:var(--blue);background:var(--blue-bg);border-color:var(--blue-border)}
+.ot-leg.t1{color:var(--amber);background:var(--amber-bg);border-color:var(--amber-border)}
+.ot-leg.exit{color:var(--text-3);background:var(--card-2);border-color:var(--border-2)}
+.ot-instr{font-size:13.5px;font-weight:800;color:var(--text);letter-spacing:-.1px}
+.ot-instr a{text-decoration:none;color:inherit}
+.ot-instr a:hover{color:var(--blue)}
+.ot-instr-exp{font-family:var(--mono);font-size:10.5px;color:var(--muted);white-space:nowrap}
+.ot-instr-exp .exp-flag{color:var(--red);font-weight:800;font-size:8.5px;margin-left:4px;letter-spacing:.4px}
+.ot-side{display:inline-flex;align-items:center;gap:4px;font-size:9.5px;font-weight:900;letter-spacing:.6px;padding:3px 9px;border-radius:5px;border:1px solid}
+.ot-side.buy{color:var(--green);background:var(--green-bg);border-color:var(--green-border)}
+.ot-side.sell{color:var(--red);background:var(--red-bg);border-color:var(--red-border)}
+.ot-cost{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:12px;color:var(--text);white-space:nowrap}
+.ot-cost .fill-part{font-size:9px;color:var(--muted);margin-left:3px}
+.ot-cost .gry{color:var(--muted)}
+.ot-st{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;font-weight:800;letter-spacing:.3px}
+.ot-st::before{content:"";width:6px;height:6px;border-radius:50%;flex:none}
+.ot-st.st-filled{color:var(--green)}.ot-st.st-filled::before{background:var(--green)}
+.ot-st.st-working,.ot-st.st-partial{color:var(--blue)}.ot-st.st-working::before,.ot-st.st-partial::before{background:var(--blue)}
+.ot-st.st-cancelled,.ot-st.st-unknown,.ot-st.st-open,.ot-st.st-pending{color:var(--muted)}.ot-st.st-cancelled::before,.ot-st.st-unknown::before,.ot-st.st-open::before,.ot-st.st-pending::before{background:var(--muted)}
+.ot-st.st-rejected,.ot-st.st-failed{color:var(--red)}.ot-st.st-rejected::before,.ot-st.st-failed::before{background:var(--red)}
+.ot-mode{font-size:8.5px;font-weight:900;letter-spacing:.5px;padding:2px 7px;border-radius:5px;border:1px solid}
+.ot-mode.paper{color:var(--amber);background:var(--amber-bg);border-color:var(--amber-border)}
+.ot-mode.live{color:var(--green);background:var(--green-bg);border-color:var(--green-border)}
+.ot-strat{font-size:11px;color:var(--text-2);max-width:185px;overflow:hidden;text-overflow:ellipsis}
+.ot-strat .ot-reason{color:var(--muted);font-size:9.5px;margin-left:4px}
+.ot-pnl{font-family:var(--mono);font-variant-numeric:tabular-nums;font-weight:800;font-size:12.5px;white-space:nowrap}
+.ot-pnl.up{color:var(--green)}
+.ot-pnl.dn{color:var(--red)}
+.ot-pnl.flat{color:var(--text-3)}
+.ot-pnl-lbl{font-size:8px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;color:var(--muted);margin-right:6px}
+.ot-chev{color:var(--muted);font-size:9px;transition:transform .15s}
+tr.ot-row.expanded .ot-chev{transform:rotate(180deg);color:var(--blue)}
+
+/* detail rows */
+tr.ot-detail td{padding:0;background:var(--card)!important;border-bottom:1px solid var(--border-2)}
+.ot-detail-panel{display:flex;flex-wrap:wrap;gap:4px 26px;padding:10px 14px;border-left:2px solid var(--blue-border);background:var(--card)}
+.ot-d-row{display:flex;gap:6px;align-items:baseline}
+.ot-d-row .k{font-size:8.5px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--muted)}
+.ot-d-row .v{font-family:var(--mono);font-size:11px;color:var(--text-2);font-variant-numeric:tabular-nums}
+.ot-d-row .v.live{color:var(--green)}
+.ot-d-row .v.amb{color:var(--amber)}
+@media(max-width:600px){.ot-detail-panel{flex-direction:column;gap:5px}}
+
+/* footer note */
+.ot-note{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;border:1px solid var(--border-2);border-radius:10px;background:var(--card);font-size:10.5px;color:var(--muted);font-weight:600}
+.ot-note b{color:var(--text-2);font-family:var(--mono);font-weight:700}
+.ot-note .ml{margin-left:auto;font-family:var(--mono)}
+.ot-note .ml b{color:var(--text-3);font-weight:600;font-size:9.5px;text-transform:uppercase;letter-spacing:.5px}
+
+/* empty state */
+.ot-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:64px 20px;text-align:center;color:var(--muted)}
+.ot-empty i{font-size:30px;color:var(--text-3)}
+.ot-empty h3{font-size:14px;font-weight:800;color:var(--text-2);margin:0}
+.ot-empty p{font-size:11.5px;line-height:1.6;color:var(--muted);margin:0}
+.ot-amt{font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+.ot-amt.buy{color:var(--red,#ef4444)} .ot-amt.sell{color:var(--green,#22c55e)}
+</style>
+
+<div class="ot-term">
+
+  <!-- ══ Header ══ -->
+  <div class="ot-hdr">
+    <div>
+      <div class="ot-title">Orders</div>
+      <div class="ot-sub">
+        Entry · T1 book · Exit — every executed order leg with broker fills
+        <span class="ot-pill" title="Auto-refresh every 60 seconds"><i class="bi bi-arrow-repeat" style="font-size:8.5px"></i> AUTO 1M</span>
+      </div>
+    </div>
+    <div class="ot-right">
+      <span class="ot-pill {% if mode == 'paper' %}paper{% elif mode == 'live' %}live{% else %}mixed{% endif %}" title="Paper / live mode of currently open trades">
+        <span class="pdot"></span>{% if mode == 'paper' %}PAPER{% elif mode == 'live' %}LIVE{% else %}PAPER + LIVE{% endif %}
+      </span>
+      <span class="ot-clock"><i class="bi bi-clock" style="font-size:9px;margin-right:5px"></i><span id="ot-clock">--:--:-- IST</span></span>
+      <button class="ot-refresh" id="ot-refresh" onclick="otRefresh()" title="Refresh now" aria-label="Refresh orders"><i class="bi bi-arrow-clockwise"></i></button>
+    </div>
+  </div>
+
+  <!-- ══ Metrics strip ══ -->
+  <div class="ot-metrics" aria-label="Orders summary">
+    <div class="ot-metric"><span class="m-lbl">Orders</span><span class="m-val">{{ kpis.total }}</span><span class="m-sub">{{ kpis.filled }} filled · {{ kpis.working }} working</span></div>
+    <div class="ot-metric"><span class="m-lbl">Open</span><span class="m-val">{{ kpis.open }}</span><span class="m-sub">{{ kpis.paper_open }} paper · {{ kpis.live_open }} live</span></div>
+    <div class="ot-metric"><span class="m-lbl">Filled Today</span><span class="m-val em">{{ kpis.filled_today }}</span><span class="m-sub">filled order legs</span></div>
+    <div class="ot-metric"><span class="m-lbl">Booked Today · Gross</span><span class="m-val {% if kpis.booked_today > 0 %}up{% elif kpis.booked_today < 0 %}dn{% else %}{% endif %}">{{ kpis.booked_today|inr }}</span><span class="m-sub">closed + T1 legs · before costs</span></div>
+    <div class="ot-metric net"><span class="m-lbl">Total P&amp;L · Gross</span><span class="m-val {% if kpis.net_pnl > 0 %}up{% elif kpis.net_pnl < 0 %}dn{% else %}{% endif %}">{{ kpis.net_pnl|inr }}</span><span class="m-sub">booked {{ kpis.booked_pnl|inr }} · open {{ kpis.unreal_pnl|inr }} · before costs</span></div>
+    <div class="ot-metric"><span class="m-lbl">In open positions</span><span class="m-val em">₹{{ kpis.invested|floatformat:0 }}</span><span class="m-sub">money still in open trades, at entry</span></div>
+  </div>
+
+  <!-- ══ Filter toolbar ══ -->
+  <div class="ot-toolbar" role="toolbar" aria-label="Filter orders">
+    <a href="?{% if filters.mode %}mode={{ filters.mode }}&{% endif %}{% if filters.scope %}scope={{ filters.scope }}{% endif %}" class="ot-chip {% if not filters.status %}active{% endif %}" title="All trades">All <span class="cnt">{{ trade_count }}</span></a>
+    <a href="?status=open{% if filters.mode %}&mode={{ filters.mode }}{% endif %}{% if filters.scope %}&scope={{ filters.scope }}{% endif %}" class="ot-chip {% if filters.status == 'open' %}active{% endif %}">Open</a>
+    <a href="?status=closed{% if filters.mode %}&mode={{ filters.mode }}{% endif %}{% if filters.scope %}&scope={{ filters.scope }}{% endif %}" class="ot-chip {% if filters.status == 'closed' %}active{% endif %}">Closed</a>
+    <a href="?mode=paper{% if filters.status %}&status={{ filters.status }}{% endif %}{% if filters.scope %}&scope={{ filters.scope }}{% endif %}" class="ot-chip {% if filters.mode == 'paper' %}active{% endif %}">Paper</a>
+    <a href="?mode=live{% if filters.status %}&status={{ filters.status }}{% endif %}{% if filters.scope %}&scope={{ filters.scope }}{% endif %}" class="ot-chip {% if filters.mode == 'live' %}active{% endif %}">Live</a>
+    <a href="?scope=today{% if filters.status %}&status={{ filters.status }}{% endif %}{% if filters.mode %}&mode={{ filters.mode }}{% endif %}" class="ot-chip {% if filters.scope == 'today' %}active{% endif %}">Today</a>
+    <form method="GET" class="ot-search" role="search">
+      {% if filters.status %}<input type="hidden" name="status" value="{{ filters.status }}">{% endif %}
+      {% if filters.mode %}<input type="hidden" name="mode" value="{{ filters.mode }}">{% endif %}
+      {% if filters.scope %}<input type="hidden" name="scope" value="{{ filters.scope }}">{% endif %}
+      <i class="bi bi-search" style="font-size:11px"></i>
+      <input type="text" name="q" value="{{ filters.q }}" placeholder="Search instrument / order ID / strategy…" aria-label="Search orders">
+    </form>
+    <button class="ot-refresh" onclick="otRefresh()" title="Refresh now" aria-label="Refresh orders"><i class="bi bi-arrow-clockwise"></i></button>
+  </div>
+
+  <!-- ══ Orders table ══ -->
+  <div class="ot-scroll" id="ot-scroll">
+    {% include "autotrade/_trade_table.html" with tt_groups=trade_groups tt_empty="No trades match these filters yet. Trades appear here as soon as the first entry is placed." %}
+  </div>
+
+  <!-- ══ Footer note ══ -->
+  <div class="ot-note">
+    <i class="bi bi-info-circle"></i>
+    <span>Last <b>{{ trade_count }}</b> trades · tap a trade to see its orders (entry, T1 half, exit) with broker order IDs. Open trades update every 60 s.</span>
+  </div>
+
+</div>
+
+<script>
+(function(){
+  var rbtn = document.getElementById('ot-refresh');
+  window.otRefresh = function(){
+    if (rbtn) { rbtn.classList.add('spinning'); }
+    location.reload();
+  };
+
+  /* IST clock */
+  var c = document.getElementById('ot-clock');
+  var fmt = new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
+  var tick = function(){ if (c) c.textContent = fmt.format(new Date()) + ' IST'; };
+  tick(); setInterval(tick, 1000);
+
+  /* Row expand/collapse — compact detail panel, table stays dense */
+  document.querySelectorAll('tr.ot-row').forEach(function(r){
+    var det = r.nextElementSibling;
+    if (!det || !det.classList.contains('ot-detail')) return;
+    var toggle = function(){
+      var open = det.style.display !== 'none';
+      det.style.display = open ? 'none' : '';
+      r.classList.toggle('expanded', !open);
+      r.setAttribute('aria-expanded', open ? 'false' : 'true');
+    };
+    r.addEventListener('click', function(e){
+      if (e.target.closest('a')) return;   /* instrument link → navigate, don't toggle */
+      toggle();
+    });
+    r.addEventListener('keydown', function(e){
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); }
+    });
+  });
+
+  /* Auto-refresh — previous behaviour: reload every 1 minute */
+  if (document.querySelector('tr.tt-row')) {
+    setInterval(function(){ otRefresh(); }, 60000);
+  }
+})();
+</script>
+{% endblock %}

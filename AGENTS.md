@@ -16,16 +16,16 @@ bash stop_trading.sh
 
 # Start only Daphne (template changes)
 fuser -k 8002/tcp 2>/dev/null; sleep 1
-nohup .venv/bin/daphne -b 0.0.0.0 -p 8002 trading_assistant.asgi:application > /tmp/daphne.log 2>&1 &
+nohup venv/bin/daphne -b 0.0.0.0 -p 8002 trading_assistant.asgi:application > /tmp/daphne.log 2>&1 &
 
 # Run migrations after model changes
-.venv/bin/python manage.py makemigrations && .venv/bin/python manage.py migrate
+venv/bin/python manage.py makemigrations && venv/bin/python manage.py migrate
 
 # Django shell
-.venv/bin/python manage.py shell
+venv/bin/python manage.py shell
 
 # Celery (signals, alerts, autotrade monitoring)
-nohup .venv/bin/celery -A trading_assistant worker -B --loglevel=warning --logfile=logs/celery.log &
+nohup venv/bin/celery -A trading_assistant worker -B --loglevel=warning --logfile=logs/celery.log &
 
 # Frontend React (Vite dev server, port 5173)
 cd frontend && npm run dev
@@ -41,7 +41,7 @@ cd frontend && npm run build
 Django 4.2 uses `cached.Loader` — **always restart Daphne after editing any `.html` template**:
 ```bash
 fuser -k 8002/tcp 2>/dev/null; sleep 1
-nohup .venv/bin/daphne -b 0.0.0.0 -p 8002 trading_assistant.asgi:application > /tmp/daphne.log 2>&1 &
+nohup venv/bin/daphne -b 0.0.0.0 -p 8002 trading_assistant.asgi:application > /tmp/daphne.log 2>&1 &
 ```
 
 Use `fuser -k 8002/tcp` not `pkill` — pkill can silently fail if process already exited.
@@ -50,24 +50,22 @@ Use `fuser -k 8002/tcp` not `pkill` — pkill can silently fail if process alrea
 
 ## Project Architecture
 
+Full map: **`docs/ARCHITECTURE.md`** (process topology, signal flow, per-app responsibilities).
+
 ```
-trading_assistant/          ← Django project root
-├── accounts/               ← SaaS auth, signals, subscriptions
-├── autotrade/              ← Automated order execution engine
-├── dashboard/              ← Main dashboard + Trade Now views
-├── fastapi_app/            ← FastAPI layer (port 8003, high-perf endpoints)
-├── frontend/               ← React + Vite + TypeScript (port 5173 dev)
-│   └── src/
-│       ├── pages/          ← 12 /app/* pages (Signals, Chain, Safety, etc.)
-│       ├── components/     ← Layout, Trading, UI widgets
-│       └── store/          ← Zustand global state
-├── marketdata/             ← Core market data, safety, patterns, backtest
-├── optionchain/            ← Option chain live view + Upstox integration
-├── option_reversal/        ← PRI reversal signals
-├── sniper/                 ← Sniper entry level calculator
-├── trade_plans/            ← AI trade plan generator
-├── traps/                  ← SMC / Trap detector / CVD / GEX / Order blocks
-└── trading_assistant/      ← Django settings, URLs, ASGI, Celery config
+accounts/       SaaS auth, billing, TradeSignal + signal engine
+autotrade/      Order execution (paper/live), broker adapters, SL/trailing, EOD close
+marketdata/     Market data hub, indicators, backtest, AI chat, daily-setup view
+optionchain/    Live option chain (Upstox/AngelOne), WS ticks, cache
+option_reversal/ sniper/ traps/   Reversal, sniper entry, SMC/CVD/GEX signal modules
+strategy/  copytrade/  portfolio/  publicapi/   Strategy builder, copy trading, P&L, public REST API
+mbie/  knowledge/  cai/           Market intelligence engine, RAG, continuous-AI loop (advisory)
+dashboard/      Dashboard + Trade Now views
+fastapi_app/    FastAPI service (port 8003)
+frontend/       React + Vite + TS (port 5173 dev)
+backtesting/ analytics/           Shared backtest metrics / orderflow validation helpers
+trading_assistant/                Django settings, URLs, ASGI, Celery config
+tests/          Central pytest suite     docs/  Architecture + living reference docs
 ```
 
 ---
@@ -368,7 +366,7 @@ OUTCOME_LABEL = {
 All lot sizes now live in **`marketdata.IndexConfig`** DB model.
 - Admin-editable: `/admin/marketdata/indexconfig/` — change lot size once, it applies everywhere immediately.
 - Code access: `from marketdata.models import get_index_config; cfg = get_index_config("NIFTY")` → `{"lot_size": 65, "strike_step": 50, ...}`
-- Re-seed after fresh deploy: `.venv/bin/python manage.py seed_index_config`
+- Re-seed after fresh deploy: `venv/bin/python manage.py seed_index_config`
 - Fallback: if DB row missing, hardcoded defaults in `get_index_config()` keep the system running.
 
 **ATM Premium Estimation (off-market-hours)**:
@@ -380,7 +378,7 @@ return max(atm_premium, 30)
 
 **When NSE changes lot sizes:**
 1. Update `marketdata.IndexConfig` via `/admin/marketdata/indexconfig/` — immediate, no restart needed.
-2. Also run `.venv/bin/python manage.py seed_index_config` to refresh the DB rows.
+2. Also run `venv/bin/python manage.py seed_index_config` to refresh the DB rows.
 3. The `get_index_config()` in-memory cache auto-clears on admin save.
 4. Engines that still use hardcoded `LOT_MAP` dicts (legacy) also need manual update — but new code should use `get_index_config()` instead.
 
@@ -720,7 +718,7 @@ The `name=` kwarg in `@shared_task` must match what's in `CELERY_BEAT_SCHEDULE`.
 # Use fuser, not pkill (pkill can silently fail)
 fuser -k 8002/tcp 2>/dev/null
 sleep 1
-nohup .venv/bin/daphne -b 0.0.0.0 -p 8002 trading_assistant.asgi:application > /tmp/daphne.log 2>&1 &
+nohup venv/bin/daphne -b 0.0.0.0 -p 8002 trading_assistant.asgi:application > /tmp/daphne.log 2>&1 &
 ```
 
 ---
@@ -759,7 +757,7 @@ tail -f /tmp/daphne.log
 tail -f logs/celery.log
 
 # Check today's signals
-.venv/bin/python manage.py shell -c "
+venv/bin/python manage.py shell -c "
 from accounts.models import TradeSignal
 from django.utils import timezone
 sigs = TradeSignal.objects.filter(generated_at__date=timezone.now().date()).order_by('-generated_at')[:5]
@@ -768,7 +766,7 @@ for s in sigs:
 "
 
 # Check 30-day NIFTY signal stats
-.venv/bin/python manage.py shell -c "
+venv/bin/python manage.py shell -c "
 from accounts.models import TradeSignal
 from django.utils import timezone
 import datetime
@@ -780,30 +778,30 @@ print(f'Total: {total}, Wins: {wins}, Win rate: {wins/total*100:.1f}%' if total 
 "
 
 # Check Upstox auth status
-.venv/bin/python manage.py shell -c "from optionchain.upstox import is_authenticated; print(is_authenticated())"
+venv/bin/python manage.py shell -c "from optionchain.upstox import is_authenticated; print(is_authenticated())"
 
 # Check AutoTrade profile
-.venv/bin/python manage.py shell -c "
+venv/bin/python manage.py shell -c "
 from autotrade.models import AutoTradeProfile
 for p in AutoTradeProfile.objects.all():
     print(p.user.username, p.enabled, p.paper_mode, p.daily_pnl)
 "
 
 # Reset stuck BacktestRun
-.venv/bin/python manage.py shell -c "
+venv/bin/python manage.py shell -c "
 from marketdata.models import BacktestRun
 BacktestRun.objects.filter(status='RUNNING').update(status='FAILED', error_msg='Manual reset')
 "
 
 # Run backtest manually
-.venv/bin/python manage.py shell -c "
+venv/bin/python manage.py shell -c "
 from accounts.tasks import run_single_backtest
 t = run_single_backtest.delay('NIFTY', 90)
 print('Task:', t.id)
 "
 
 # Check backtest results
-.venv/bin/python manage.py shell -c "
+venv/bin/python manage.py shell -c "
 from marketdata.models import BacktestRun
 for r in BacktestRun.objects.filter(status='DONE').order_by('-run_date')[:5]:
     print(r.index, r.period_days, r.total_trades, r.accuracy_pct, r.data_quality)
@@ -832,7 +830,7 @@ for r in BacktestRun.objects.filter(status='DONE').order_by('-run_date')[:5]:
 ## Files NOT to Edit
 
 - `db.sqlite3` — use Django shell/admin for data changes
-- `.venv/` — virtual environment
+- `venv/` — virtual environment
 - `staticfiles/` — collected static files (run `collectstatic`)
 - `frontend/dist/` — built React output
 - `celerybeat-schedule` — Celery beat state file

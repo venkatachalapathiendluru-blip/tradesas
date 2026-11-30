@@ -4,9 +4,9 @@
 {% block extra_head %}
 <style>
 .wh-card{background:var(--bg-panel);border:1px solid var(--b);border-radius:12px;padding:16px;margin-bottom:12px}
-.wh-url{font-family:monospace;font-size:11px;background:rgba(0,0,0,.3);border:1px solid var(--b);border-radius:6px;padding:8px 12px;word-break:break-all;color:var(--blue);margin:8px 0}
+.wh-url{font-family:monospace;font-size:11px;background:color-mix(in srgb,var(--shade-base,#000) 30%,transparent);border:1px solid var(--b);border-radius:6px;padding:8px 12px;word-break:break-all;color:var(--blue);margin:8px 0}
 .copy-btn{padding:5px 12px;background:rgba(59,130,246,.12);border:1px solid rgba(59,130,246,.35);border-radius:6px;color:var(--blue);font-size:11px;cursor:pointer;font-weight:600}
-.pine-block{background:#1a1a2e;border:1px solid var(--b);border-radius:8px;padding:12px;margin-top:10px;font-family:monospace;font-size:11px;color:#e2e8f0;white-space:pre-wrap;overflow-x:auto}
+.pine-block{background:#1a1a2e;border:1px solid var(--b);border-radius:8px;padding:12px;margin-top:10px;font-family:monospace;font-size:11px;color:var(--text,#e2e8f0);white-space:pre-wrap;overflow-x:auto}
 </style>
 {% endblock %}
 
@@ -26,7 +26,7 @@
     <ol style="font-size:12px;color:var(--t2);margin:0;padding-left:18px;display:grid;gap:4px">
       <li>Create a webhook below → get a unique URL</li>
       <li>In TradingView → Alerts → Webhook URL → paste your URL</li>
-      <li>In Pine Script alert message, send JSON: <code style="background:rgba(0,0,0,.3);padding:2px 6px;border-radius:4px">{"action":"buy","instrument":"NIFTY_FUT","lots":1,"price":{{close}}}</code></li>
+      <li>In Pine Script alert message, send JSON: <code style="background:color-mix(in srgb,var(--shade-base,#000) 30%,transparent);padding:2px 6px;border-radius:4px">{"action":"buy","instrument":"NIFTY_FUT","lots":1,"price":{{close}}}</code></li>
       <li>TradeAssist receives the alert and creates a paper trade automatically</li>
     </ol>
   </div>

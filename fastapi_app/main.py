@@ -32,6 +32,7 @@ from fastapi_app.routers import realtime, safety, optionchain, stream, war_room
 from fastapi_app.routers import autotrade_fast, insight
 from fastapi_app.routers import trade_intelligence
 from fastapi_app.routers import diagnostics
+from fastapi_app.routers import sniper
 
 app = FastAPI(
     title="TradeAssist API v2",
@@ -64,6 +65,7 @@ app.include_router(autotrade_fast.router)
 app.include_router(insight.router)
 app.include_router(trade_intelligence.router)
 app.include_router(diagnostics.router)
+app.include_router(sniper.router)
 
 
 @app.get("/health", tags=["health"])

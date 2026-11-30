@@ -1,0 +1,33 @@
+{# Yesterday close → today close: news counts + how the market followed (advisory, not a signal) #}
+{% if news_day %}{% with d=news_day %}
+<section class="nw-card nw-day" id="nwDayCard" aria-label="News effect from yesterday's close to today's close" data-fold="closed" data-fold-sum="{{ d.verdict_label }}{% if d.move_pct is not None %} · NIFTY {% if d.move_pct > 0 %}+{% endif %}{{ d.move_pct|floatformat:2 }}%{% endif %}">
+  <div class="nw-card-h">
+    <span class="nw-k"><i class="bi bi-brightness-high"></i> Yesterday close → today close · news effect</span>
+    <span class="nw-pill {{ d.verdict_css }}">{{ d.verdict_label }}</span>
+  </div>
+  <p class="nw-sc-win">{{ d.window_label }}{% if d.counts.major %} · {{ d.counts.major }} major stories{% endif %}</p>
+  <p class="nw-sc-read">{{ d.read.text }}</p>
+  <div class="nw-sc-stats">
+    <div><b class="dn">{{ d.counts.bearish }}</b><span>bearish news</span></div>
+    <div><b class="up">{{ d.counts.bullish }}</b><span>bullish news</span></div>
+    <div><b class="warn">{{ d.counts.neutral }}</b><span>neutral</span></div>
+    <div><b class="{% if d.lean == 'BULLISH' %}up{% elif d.lean == 'BEARISH' %}dn{% endif %}">{{ d.lean }}</b><span>news lean</span></div>
+    <div><b class="{% if d.move_pct is not None and d.move_pct > 0 %}up{% elif d.move_pct is not None and d.move_pct < 0 %}dn{% endif %}">{% if d.move_pct is not None %}{% if d.move_pct > 0 %}+{% endif %}{{ d.move_pct|floatformat:2 }}%{% else %}—{% endif %}</b><span>NIFTY move</span></div>
+  </div>
+  {% if d.latest %}
+  <span class="nw-sc-h">Top stories in this window</span>
+  <ul class="nw-drivers nw-sc-list">
+    {% for a in d.latest %}
+    <li>
+      <span class="nw-dir {% if a.sentiment == 'BULLISH' %}up{% elif a.sentiment == 'BEARISH' %}dn{% endif %}">{% if a.sentiment == 'BULLISH' %}▲{% elif a.sentiment == 'BEARISH' %}▼{% else %}●{% endif %}</span>
+      <div>
+        {% if a.url %}<a href="{{ a.url }}" target="_blank" rel="noopener noreferrer">{{ a.title }}</a>{% else %}<span>{{ a.title }}</span>{% endif %}
+        <div class="nw-drv-meta">{{ a.time }} IST{% if a.claude %} · AI-read{% endif %}{% if a.impact %} · impact {{ a.impact }}{% endif %}</div>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  <p class="nw-muted nw-sm" style="margin-top:8px">Count = market-relevant stories published after yesterday's close heading into today. NIFTY move is vs the previous session's close. Advisory only — not a trade signal.</p>
+</section>
+{% endwith %}{% endif %}

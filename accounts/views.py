@@ -8,6 +8,7 @@ import urllib.parse
 import requests
 
 from django.conf import settings
+from django.contrib import messages
 from django.contrib.auth import login, logout
 from django.contrib.auth.models import User
 from django.contrib.auth.decorators import login_required
@@ -20,6 +21,8 @@ from django.views.decorators.http import require_POST, require_GET
 from django_ratelimit.decorators import ratelimit
 
 from .models import UserProfile, Subscription, TradeSignal, APIToken
+from . import pin_security
+from accounts.signal_grading import is_loss as _sg_is_loss, is_win as _sg_is_win, outcome_view as _sg_outcome_view
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +43,18 @@ def _get_or_create_subscription(user):
     if created and not user.is_staff and not user.is_superuser:
         sub.start_trial(days=7)
     return sub
+
+
+def _normalize_in_phone(raw):
+    """Indian mobile → 10 digits ('+91 98765-43210' → '9876543210'); '' if invalid."""
+    import re as _re
+
+    digits = _re.sub(r"\D", "", raw or "")
+    if len(digits) == 12 and digits.startswith("91"):
+        digits = digits[2:]
+    elif len(digits) == 11 and digits.startswith("0"):
+        digits = digits[1:]
+    return digits if _re.fullmatch(r"[6-9]\d{9}", digits) else ""
 
 
 def _ensure_profile(user, google_id=None, avatar=None):
@@ -73,7 +88,10 @@ def public_signals_preview(request):
     }
     data = []
     for s in signals:
-        lbl, css = oc_map.get(s.outcome, ("—", "neut"))
+        lbl, css = (_sg_outcome_view(s.outcome, s.pnl_pct) if s.outcome == "EXPIRED"
+                    else oc_map.get(s.outcome, ("—", "neut")))
+        if s.outcome == "EXPIRED":
+            css = "win" if css.startswith("win") else "loss"
         pnl = round(float(s.pnl_pct), 1) if s.pnl_pct is not None else None
         # Sanity guard: a resolution computed against bad data (e.g. the
         # pre-rescale stale-level signals) can claim ±100% — never show an
@@ -209,6 +227,7 @@ def login_page(request):
         {
             "GOOGLE_CLIENT_ID": settings.GOOGLE_CLIENT_ID,
             "error": error,
+            "track": _public_track_record(),
             "features": [
                 "Live CE/PE trade calls",
                 "OI heatmap & Max Pain",
@@ -241,9 +260,13 @@ def register_page(request):
         email = request.POST.get("email", "").strip()
         password = request.POST.get("password", "").strip()
         password2 = request.POST.get("password2", "").strip()
+        raw_phone = request.POST.get("phone", "").strip()
+        phone = _normalize_in_phone(raw_phone)
 
         if not username or not email or not password:
             error = "Username, email and password are required."
+        elif raw_phone and not phone:
+            error = "Enter a valid 10-digit Indian mobile number."
         elif password != password2:
             error = "Passwords do not match."
         elif len(password) < 6:
@@ -262,7 +285,10 @@ def register_page(request):
                 user.last_name = parts[1] if len(parts) > 1 else ""
                 user.save()
             _get_or_create_subscription(user)
-            _ensure_profile(user)
+            _profile = _ensure_profile(user)
+            if phone:
+                _profile.phone = phone
+                _profile.save(update_fields=["phone"])
             login(request, user)
             from accounts.welcome_email import send_welcome_email, notify_admin_new_user
 
@@ -283,6 +309,7 @@ def register_page(request):
             {
                 "GOOGLE_CLIENT_ID": settings.GOOGLE_CLIENT_ID,
                 "error": error,
+                "track": _public_track_record(),
                 "active_tab": "register",
             },
         )
@@ -310,10 +337,15 @@ def google_auth(request):
             timeout=8,
         )
         info = resp.json()
-    except Exception as e:
-        return JsonResponse({"error": f"Could not reach Google: {e}"}, status=502)
+    except Exception:
+        logger.warning("google_auth: tokeninfo request failed", exc_info=True)
+        return JsonResponse({"error": "Could not reach Google"}, status=502)
 
     if "error_description" in info or "error" in info:
+        return JsonResponse({"error": "Google verification failed"}, status=401)
+    # tokeninfo validates Google's signature, not the audience: a token minted
+    # for ANY other site's client ID would otherwise log its holder in here.
+    if not settings.GOOGLE_CLIENT_ID or info.get("aud") != settings.GOOGLE_CLIENT_ID:
         return JsonResponse({"error": "Google verification failed"}, status=401)
 
     email = info.get("email", "").strip()
@@ -322,30 +354,9 @@ def google_auth(request):
     if info.get("email_verified") != "true":
         return JsonResponse({"error": "Google email not verified"}, status=401)
 
-    google_id = info.get("sub", "")
-    name = info.get("name", email.split("@")[0])
-    avatar = info.get("picture", "")
-    first = info.get("given_name", name)
-    last = info.get("family_name", "")
-
-    # Get or create user
-    user = None
-    created = False
-    profile = UserProfile.objects.filter(google_id=google_id).first()
-    if profile:
-        user = profile.user
-    else:
-        user, created = User.objects.get_or_create(
-            email=email,
-            defaults={"username": email, "first_name": first, "last_name": last},
-        )
-        if not created:
-            user.first_name = user.first_name or first
-            user.last_name = user.last_name or last
-            user.save()
-
-    _ensure_profile(user, google_id=google_id, avatar=avatar)
-    _get_or_create_subscription(user)
+    user, created, err = _google_account_for(info)
+    if err:
+        return JsonResponse({"error": _GOOGLE_LINK_MESSAGES[err]}, status=409)
 
     login(request, user, backend="django.contrib.auth.backends.ModelBackend")
     if created:
@@ -355,6 +366,59 @@ def google_auth(request):
         notify_admin_new_user(user)
         return JsonResponse({"ok": True, "redirect": "/signals/?welcome=1"})
     return JsonResponse({"ok": True, "redirect": "/signals/"})
+
+
+_GOOGLE_LINK_MESSAGES = {
+    "link_required": "An account with this email already exists. Sign in with your password.",
+    "account_conflict": "This email belongs to an account linked to a different Google login.",
+    "no_subject": "Google verification failed",
+}
+
+
+def _google_account_for(info):
+    """(user, created, error_code) for a verified Google identity.
+
+    Never silently attaches a Google identity to an account someone else may
+    control: an existing account with a usable password (registered without
+    email verification) or one already linked to another Google ID is
+    refused. Only accounts without a password (created by Google sign-in or
+    by an admin) are linked by email.
+    """
+    google_id = (info.get("sub") or "").strip()
+    if not google_id:
+        return None, False, "no_subject"
+    email = (info.get("email") or "").strip()
+    name = info.get("name", email.split("@")[0])
+    first = info.get("given_name", name)
+    last = info.get("family_name", "")
+
+    profile = UserProfile.objects.filter(google_id=google_id).select_related("user").first()
+    created = False
+    if profile:
+        user = profile.user
+    else:
+        matches = list(User.objects.filter(email__iexact=email)[:2])
+        if len(matches) > 1:
+            return None, False, "account_conflict"
+        if matches:
+            user = matches[0]
+            linked = UserProfile.objects.filter(user=user).values_list("google_id", flat=True).first()
+            if linked and linked != google_id:
+                return None, False, "account_conflict"
+            if user.has_usable_password():
+                return None, False, "link_required"
+            user.first_name = user.first_name or first
+            user.last_name = user.last_name or last
+            user.save()
+        else:
+            user = User.objects.create_user(
+                username=email, email=email, first_name=first, last_name=last
+            )  # no password: Google is this account's only sign-in
+            created = True
+
+    _ensure_profile(user, google_id=google_id, avatar=info.get("picture", ""))
+    _get_or_create_subscription(user)
+    return user, created, None
 
 
 def google_login_redirect(request):
@@ -397,7 +461,10 @@ def google_login_callback(request):
     """Handle Google OAuth2 callback — exchange code, get user info, log in."""
     error = request.GET.get("error")
     if error:
-        return redirect(f"/login/?google_error={error}")
+        # Fixed codes only — never reflect provider text into the login page.
+        return redirect(
+            "/login/?google_error=" + ("cancelled" if error == "access_denied" else "provider_error")
+        )
 
     code = request.GET.get("code", "")
     state = request.GET.get("state", "")
@@ -438,9 +505,7 @@ def google_login_callback(request):
         return redirect("/login/?google_error=token_exchange_failed")
 
     if "error" in token_data:
-        return redirect(
-            f"/login/?google_error={token_data.get('error', 'token_error')}"
-        )
+        return redirect("/login/?google_error=token_error")
 
     id_token = token_data.get("id_token", "")
     if not id_token:
@@ -471,28 +536,9 @@ def google_login_callback(request):
     if not email or info.get("email_verified") not in (True, "true"):
         return redirect("/login/?google_error=email_not_verified")
 
-    google_id = info.get("sub", "")
-    name = info.get("name", email.split("@")[0])
-    avatar = info.get("picture", "")
-    first = info.get("given_name", name)
-    last = info.get("family_name", "")
-
-    profile = UserProfile.objects.filter(google_id=google_id).first()
-    created = False
-    if profile:
-        user = profile.user
-    else:
-        user, created = User.objects.get_or_create(
-            email=email,
-            defaults={"username": email, "first_name": first, "last_name": last},
-        )
-        if not created:
-            user.first_name = user.first_name or first
-            user.last_name = user.last_name or last
-            user.save()
-
-    _ensure_profile(user, google_id=google_id, avatar=avatar)
-    _get_or_create_subscription(user)
+    user, created, err = _google_account_for(info)
+    if err:
+        return redirect(f"/login/?google_error={err}")
     login(request, user, backend="django.contrib.auth.backends.ModelBackend")
     request.session['show_daily_modal'] = True
     if created:
@@ -854,7 +900,7 @@ def _get_trade_now_panel():
     accounts/signal_engine.py.
     """
     try:
-        from optionchain.services import fetch_option_chain
+        from optionchain.services import fetch_option_chain_cached
 
         candidates = []
         summaries = []
@@ -875,7 +921,7 @@ def _get_trade_now_panel():
             pcr  = float(sig.pcr or 1.0)
 
             try:
-                data, _, _, _, max_pain, step, _ = fetch_option_chain(index=idx)
+                data, _, _, _, max_pain, step, _ = fetch_option_chain_cached(index=idx)
                 valid_ce = [x for x in data if x.get("call_oi", 0) > 0]
                 valid_pe = [x for x in data if x.get("put_oi", 0) > 0]
                 max_ce = max(valid_ce, key=lambda x: x["call_oi"]) if valid_ce else {}
@@ -940,9 +986,10 @@ def _today_signal_stats(index):
         today = timezone.localdate()
         signals = TradeSignal.objects.filter(index=index, generated_at__date=today)
         total = signals.count()
-        wins = signals.filter(outcome__in=["WIN_T1", "WIN_T2"]).count()
-        losses = signals.filter(outcome="LOSS").count()
-        expired = signals.filter(outcome="EXPIRED").count()
+        _rows = list(signals.values_list("outcome", "pnl_pct"))
+        wins = sum(1 for o, p in _rows if _sg_is_win(o, p))
+        losses = sum(1 for o, p in _rows if _sg_is_loss(o, p))
+        expired = 0   # time exits count as wins/losses by their P&L
         pending = signals.filter(outcome="PENDING").count()
         resolved_to_date = wins + losses + expired
         win_rate = (
@@ -1090,12 +1137,59 @@ def _iv_defaults():
 # ── Main Dashboard ────────────────────────────────────────────────────────────
 
 
+def _dash_signal_record(idx, days=30):
+    """{wins, losses, win_rate, avg_pnl_pct, trades[]} from graded TREND
+    signals — the same rows the Signal Log counts as canonical."""
+    import datetime as _d
+
+    import pytz
+    from django.core.cache import cache as _c
+    from django.utils import timezone as _tz
+
+    key = f"dash_sigrec:{idx}:{days}"
+    hit = _c.get(key)
+    if hit is not None:
+        return hit
+    ist = pytz.timezone("Asia/Kolkata")
+    qs = (TradeSignal.objects.filter(index=idx, strategy_source="TREND",
+                                     generated_at__gte=_tz.now() - _d.timedelta(days=days),
+                                     outcome__in=["WIN_T1", "WIN_T2", "LOSS", "EXPIRED"],
+                                     pnl_pct__isnull=False)
+          .exclude(reason__startswith="[DUP-CONTRACT #").order_by("-generated_at"))
+    trades, wins, losses, pnls = [], 0, 0, []
+    for s in qs[:60]:
+        pnl = round(float(s.pnl_pct), 1)
+        win, loss = _sg_is_win(s.outcome, pnl), _sg_is_loss(s.outcome, pnl)
+        wins += win
+        losses += loss
+        pnls.append(pnl)
+        label, _css = _sg_outcome_view(s.outcome, pnl)
+        trades.append({
+            "date": s.generated_at.astimezone(ist).strftime("%Y-%m-%d %H:%M"),
+            "direction": s.direction,
+            "entry": round(float(s.entry_hi or s.entry_lo or 0), 1),
+            "exit": round(float(s.exit_price), 1) if s.exit_price else "—",
+            "pnl_pct": pnl,
+            "result": s.outcome if s.outcome != "EXPIRED" else ("EXIT_WIN" if win else "EXIT_LOSS"),
+            "label": label,
+        })
+    n = wins + losses
+    out = {
+        "wins": wins, "losses": losses,
+        "win_rate": round(wins / n * 100, 1) if n else 0,
+        "avg_pnl_pct": round(sum(pnls) / len(pnls), 1) if pnls else 0,
+        "trades": trades,
+        "source": "graded signals",
+    }
+    _c.set(key, out, 300)
+    return out
+
+
 @login_required
 def main_dashboard(request):
     """All-in-one dashboard: live prices, signals, backtest, LTP, prediction."""
     from .signal_engine import _compute_signal, _get_option_chain_data
-    from .backtest import run_backtest
-    from optionchain.services import _fetch_live_spot_and_vix, fetch_option_chain
+    from optionchain.services import _fetch_live_spot_and_vix, fetch_option_chain_cached
 
     active_index = request.GET.get("index", "NIFTY")
     indices = ["NIFTY", "SENSEX"]  # focused on main indices
@@ -1107,40 +1201,13 @@ def main_dashboard(request):
 
     for idx in indices:
         spot, vix = _fetch_live_spot_and_vix(idx)
-        # run_backtest does 30 days of yfinance downloads + BS pricing —
-        # ~15s per index. Running it inline made this page take 35s+ (users
-        # reported LOGIN as slow — this is the first page many land on).
-        # Backtest stats change once a day at most: cache per calendar day.
+        # Real graded record of this index's main (Trend) signals, last 30
+        # days — replaces the accounts.backtest replay, which booked every
+        # trade at a fixed −50% / +50% / +100% (live plans use ~−12% / +18%)
+        # and showed buyers "Avg +36%" beside a real record near +2%.
+        bt = _dash_signal_record(idx)
+
         from django.core.cache import cache as _dcache
-        from django.utils import timezone as _tzd
-
-        _bt_key = f"dash_bt:{idx}:{_tzd.localdate()}"
-        _bt_stale_key = f"dash_bt_stale:{idx}"
-        bt = _dcache.get(_bt_key)
-        if bt is None:
-            # Stale-while-revalidate: serve the last computed stats instantly
-            # (they change once a day at most) and refresh in a background
-            # thread — never block the first visitor of the day on yfinance.
-            bt = _dcache.get(_bt_stale_key)
-            if bt is not None:
-                import threading as _thr_bt
-
-                def _refresh_bt(_idx=idx, _key=_bt_key, _skey=_bt_stale_key):
-                    try:
-                        _fresh = run_backtest(index=_idx, days=30)
-                    except Exception:
-                        return
-                    _dcache.set(_key, _fresh, 12 * 3600)
-                    _dcache.set(_skey, _fresh, 7 * 24 * 3600)
-
-                # Soft lock: stops concurrent requests spawning duplicate runs
-                _dcache.set(_bt_key, bt, 600)
-                _thr_bt.Thread(target=_refresh_bt, daemon=True).start()
-            else:
-                # True cold start (no stale copy yet) — compute inline once
-                bt = run_backtest(index=idx, days=30)
-                _dcache.set(_bt_key, bt, 12 * 3600)
-                _dcache.set(_bt_stale_key, bt, 7 * 24 * 3600)
 
         # Use master signal engine (same as daily-setup page) to avoid direction
         # mismatch. Read the war-room's cached result (ds_mse:{idx}) instead of
@@ -1202,7 +1269,7 @@ def main_dashboard(request):
             sig = None
 
         try:
-            data, _, expiries, pcr, max_pain, step, _ = fetch_option_chain(index=idx)
+            data, _, expiries, pcr, max_pain, step, _ = fetch_option_chain_cached(index=idx)
             atm = round(spot / step) * step
             has_oi = any(r["call_oi"] > 0 or r["put_oi"] > 0 for r in data)
             if has_oi:
@@ -1325,11 +1392,6 @@ def main_dashboard(request):
             "url": f"/option-chain/?index={active_index}",
         },
         {
-            "icon": "🔄",
-            "label": "Reversal Signals",
-            "url": f"/reversal-signals/?index={active_index}",
-        },
-        {
             "icon": "🕯️",
             "label": "Pattern Scanner",
             "url": f"/marketdata/candle-scanner/?index={active_index}",
@@ -1392,8 +1454,32 @@ def live_ltp_api(request):
             atm = round(spot / step) * step
             strike = atm + step if direction == "CE" else atm - step
 
-        ce_ltp, pe_ltp, iv = _bs_price(spot, strike, T, 0.065, sigma)
-        ltp = ce_ltp if direction == "CE" else pe_ltp
+        # Real premium first: the option-chain quote for this exact strike.
+        # This endpoint used to return ONLY a Black-Scholes price (with the
+        # caller's dte, hard-coded 5 on the dashboard) labelled "live" —
+        # 2026-10-12 it showed 22500 CE ₹172.4 while the chain traded ₹137.
+        real, meta = None, {}
+        if direction in ("CE", "PE"):
+            try:
+                from autotrade.tasks import _quote_from_paper_cache
+
+                real, meta = _quote_from_paper_cache(index, int(strike), direction)
+            except Exception:
+                real = None
+        if real:
+            ltp, iv, source = float(real), None, "chain"
+        else:
+            # Estimate with the real days to expiry, not the caller's guess
+            try:
+                from marketdata.expiry_calendar import next_expiry
+
+                days = (next_expiry(index) - _dt.now().date()).days
+                is_expiry = days <= 0
+                T = (mins_left / (365 * 24 * 60)) if is_expiry else max(days, 0.5) / 365
+            except Exception:
+                pass
+            ce_ltp, pe_ltp, iv = _bs_price(spot, strike, T, 0.065, sigma)
+            ltp, source = (ce_ltp if direction == "CE" else pe_ltp), "estimate"
 
         return JsonResponse(
             {
@@ -1403,7 +1489,9 @@ def live_ltp_api(request):
                 "strike": strike,
                 "direction": direction,
                 "ltp": round(ltp, 2),
-                "iv": round(iv, 2),
+                "source": source,
+                "age_s": round(float(meta.get("age_s") or 0)) if source == "chain" else None,
+                "iv": round(iv, 2) if iv is not None else None,
                 "vix": round(vix, 2),
                 "is_expiry": is_expiry,
                 "mins_left": mins_left if is_expiry else None,
@@ -1515,13 +1603,12 @@ def pricing(request):
         "Risk Gauge · Safety Score",
         "Live AutoTrade (Upstox / Kite / Dhan)",
         "20 Algo slots (live broker execution)",
-        "Copy Trading · Multi-leg builder",
+        "Multi-leg builder",
         "Swing Brief · Night Plan",
         "50 NSE stock screener signals",
         "Instant Telegram + morning email digest",
         "Events Calendar · 90-day backtest",
         "Trade Journal · PCR Chart · IV Rank",
-        "TradingView & Chartink webhooks",
         "Strategy builder (no-code)",
         "Algo Vault (46 pre-built strategies)",
     ]
@@ -1579,6 +1666,50 @@ PLAN_DAYS = {
     "pro": 35, "pro_year": 370,
     "institutional": 35, "inst_year": 370,
 }
+
+
+def _plan_amount(plan):
+    """Paise to charge for ``plan``: the price set in Admin → Site settings for
+    monthly / yearly / lifetime, else PLAN_PRICES (legacy plans). The pricing
+    pages read the same settings, so the amount charged is the amount shown."""
+    try:
+        from accounts.models import get_site_settings
+
+        return get_site_settings().plan_price_paise(plan) or PLAN_PRICES[plan]
+    except Exception:
+        return PLAN_PRICES[plan]
+
+
+def _razorpay_plan_id(client, plan, amount):
+    """Razorpay plan for (plan, amount). A Razorpay plan has a fixed amount, so a
+    price changed in Admin gets a new plan; ids are kept in SiteSettings so a
+    cache flush or restart never reuses a plan created at an old price. The
+    RAZORPAY_PLAN_<PLAN>_ID env value is used only at the default price."""
+    from accounts.models import SiteSettings
+
+    env_id = os.environ.get(f"RAZORPAY_PLAN_{plan.upper()}_ID", "").strip()
+    if env_id and amount == PLAN_PRICES.get(plan):
+        return env_id
+    key = f"{plan}:{amount}"
+    row, _ = SiteSettings.objects.get_or_create(pk=1)
+    if row.razorpay_plan_ids.get(key):
+        return row.razorpay_plan_ids[key]
+    rzp_plan = client.plan.create(
+        {
+            "period": "yearly" if plan in ("yearly", "pro_year", "inst_year", "starter_year") else "monthly",
+            "interval": 1,
+            "item": {
+                "name": PLAN_NAMES[plan],
+                "amount": amount,
+                "currency": "INR",
+                "description": f"TradeAssist {PLAN_NAMES[plan]}",
+            },
+        }
+    )
+    row.razorpay_plan_ids[key] = rzp_plan["id"]
+    row.save(update_fields=["razorpay_plan_ids", "updated_at"])
+    logger.info(f"Created Razorpay plan {plan} @ {amount} paise: {rzp_plan['id']}")
+    return rzp_plan["id"]
 
 
 def _get_razorpay_client():
@@ -1658,7 +1789,7 @@ def razorpay_subscribe(request):
             descs = {
                 "lifetime": "Lifetime Access — pay once, use forever",
             }
-            base_amount = PLAN_PRICES[plan]
+            base_amount = _plan_amount(plan)
             if coupon_obj:
                 discount = coupon_obj.compute_discount_paise(base_amount)
                 final_amount = max(base_amount - discount, 100)  # min ₹1
@@ -1701,25 +1832,8 @@ def razorpay_subscribe(request):
             except Exception:
                 pass
 
-        env_key = f"RAZORPAY_PLAN_{plan.upper()}_ID"
-        rzp_plan_id = os.environ.get(env_key, "").strip()
-
-        if not rzp_plan_id:
-            rzp_plan = client.plan.create(
-                {
-                    "period": "yearly" if plan in ("yearly", "pro_year", "inst_year", "starter_year") else "monthly",
-                    "interval": 1,
-                    "item": {
-                        "name": PLAN_NAMES[plan],
-                        "amount": PLAN_PRICES[plan],
-                        "currency": "INR",
-                        "description": f"TradeAssist {PLAN_NAMES[plan]}",
-                    },
-                }
-            )
-            rzp_plan_id = rzp_plan["id"]
-            os.environ[env_key] = rzp_plan_id
-            logger.info(f"Created Razorpay plan {plan}: {rzp_plan_id}")
+        amount = _plan_amount(plan)
+        rzp_plan_id = _razorpay_plan_id(client, plan, amount)
 
         subscription = client.subscription.create(
             {
@@ -1737,7 +1851,7 @@ def razorpay_subscribe(request):
                 "subscription_id": subscription["id"],
                 "key_id": settings.RAZORPAY_KEY_ID,
                 "plan": plan,
-                "amount": PLAN_PRICES[plan],
+                "amount": amount,
                 "name": "TradeAssist Pro",
                 "description": PLAN_NAMES[plan],
                 "prefill_email": user.email,
@@ -1819,10 +1933,16 @@ def razorpay_webhook(request):
     raw_body = request.body
     signature = request.headers.get("X-Razorpay-Signature", "")
 
-    if webhook_secret and signature:
-        mac = hmac.new(webhook_secret.encode(), raw_body, hashlib.sha256).hexdigest()
-        if not hmac.compare_digest(mac, signature):
-            return JsonResponse({"error": "Invalid signature"}, status=400)
+    # Fail closed (24 Oct 2026): an unsigned request — or any request while no
+    # webhook secret is configured — used to skip verification entirely, so
+    # anyone could POST "subscription.activated" and grant a paid plan.
+    if not webhook_secret:
+        return JsonResponse({"error": "Webhook not configured"}, status=503)
+    if not signature:
+        return JsonResponse({"error": "Missing signature"}, status=400)
+    mac = hmac.new(webhook_secret.encode(), raw_body, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(mac, signature):
+        return JsonResponse({"error": "Invalid signature"}, status=400)
 
     try:
         payload = json.loads(raw_body)
@@ -1896,11 +2016,11 @@ def profile(request):
         if action == "regenerate_token":
             token_obj.regenerate()
             return redirect("accounts:profile")
-        phone = request.POST.get("phone", "").strip()
-        telegram = request.POST.get("telegram_chat_id", "").strip()
-        profile.phone = phone
-        profile.telegram_chat_id = telegram
-        profile.save()
+        # The Telegram chat id is NOT user-editable any more: it is set only by the
+        # one-time deep link (telegram_link) so nobody can point alerts at a group
+        # or at someone else's chat.
+        profile.phone = request.POST.get("phone", "").strip()
+        profile.save(update_fields=["phone"])
         return redirect("accounts:profile")
     return render(
         request,
@@ -1912,6 +2032,28 @@ def profile(request):
             "active_nav": "profile",
         },
     )
+
+
+@login_required
+@require_POST
+def telegram_link(request):
+    """Start linking Telegram: issue a one-time token and send the user to the bot."""
+    from accounts import telegram_access as acc
+
+    url = acc.deep_link(acc.create_link_token(request.user))
+    if not url:
+        messages.error(request, "Telegram is not configured on this server yet.")
+        return redirect("accounts:profile")
+    return redirect(url)
+
+
+@login_required
+@require_POST
+def telegram_unlink(request):
+    from accounts import telegram_access as acc
+
+    messages.success(request, "Telegram disconnected." if acc.unlink_user(request.user) else "Telegram was not connected.")
+    return redirect("accounts:profile")
 
 
 # ── Performance Analytics ──────────────────────────────────────────────────────
@@ -1926,7 +2068,6 @@ def performance_analytics(request):
     from .models import MarketEvent
     from .market_events import get_upcoming_events
     from datetime import timedelta
-    from django.db.models import Count, Avg
 
     sub = _get_or_create_subscription(request.user)
 
@@ -1940,9 +2081,10 @@ def performance_analytics(request):
     )
 
     total = resolved.count()
-    wins = resolved.filter(outcome__in=["WIN_T1", "WIN_T2"]).count()
-    losses = resolved.filter(outcome="LOSS").count()
-    expired = resolved.filter(outcome="EXPIRED").count()
+    _rows = list(resolved.values_list("outcome", "pnl_pct"))
+    wins = sum(1 for o, p in _rows if _sg_is_win(o, p))
+    losses = sum(1 for o, p in _rows if _sg_is_loss(o, p))
+    expired = 0   # time exits count as wins/losses by their P&L
     win_rate = round(wins / total * 100, 1) if total else 0
 
     avg_win_pnl = (
@@ -2156,9 +2298,20 @@ def send_otp_api(request):
 
     from accounts.trial_guard import send_phone_otp
 
+    from accounts.sms_service import sms_configured
+
     phone = request.POST.get("phone", "").strip()
     if not phone:
         return JsonResponse({"ok": False, "error": "Phone number required"}, status=400)
+    # Validate before the rate limit so a typo doesn't cost a 60 s lockout.
+    if not _normalize_in_phone(phone):
+        return JsonResponse({"ok": False, "error": "Enter a valid 10-digit Indian mobile number."}, status=400)
+    if not sms_configured():
+        logger.error("send_otp_api: SMS provider not configured (FAST2SMS_API_KEY missing)")
+        return JsonResponse(
+            {"ok": False, "error": "SMS verification is temporarily unavailable. Please try again later."},
+            status=503,
+        )
 
     # Rate-limit: one OTP request per 60 seconds per session
     rk = f"otp_rate:{request.user.pk}"
@@ -2169,7 +2322,8 @@ def send_otp_api(request):
 
     sent = send_phone_otp(phone)
     if not sent:
-        return JsonResponse({"ok": False, "error": "Could not send OTP. Check the number and try again."}, status=400)
+        # Provider detail (status code/message, masked number) is logged in sms_service.
+        return JsonResponse({"ok": False, "error": "Could not send OTP right now. Please try again in a minute."}, status=502)
     return JsonResponse({"ok": True, "message": "OTP sent to your mobile number"})
 
 
@@ -2261,9 +2415,179 @@ def strategy_builder(request):
 # ── Token Login ───────────────────────────────────────────────────────────────
 
 
+# ── Password reset ───────────────────────────────────────────────────────────
+# There was no way to recover a forgotten password at all: no reset view, no
+# reset template, nothing in the login card. A user who forgot their password
+# had to ask support for a manual fix.
+
+_RESET_VALIDITY_HOURS = 24
+
+
+@ensure_csrf_cookie
+def forgot_password(request):
+    """Email a time-limited reset link.
+
+    Always reports success, whether or not the address exists. A different
+    response for "no such user" turns this form into a way to harvest the
+    customer list.
+    """
+    if request.method != "POST":
+        return render(request, "accounts/password_reset.html", {"stage": "request"})
+
+    # Checked here rather than via the @ratelimit decorator: block=True answers
+    # a blocked browser POST with a bare 403 page, and "try again in a minute"
+    # is all the user is told. The PIN endpoint returns JSON 429; this one keeps
+    # the user on the form.
+    from django_ratelimit.core import is_ratelimited
+    limited = is_ratelimited(
+        request, group="forgot-password", key="ip", rate="5/m", method="POST",
+        increment=True,
+    )
+    if limited:
+        return render(
+            request,
+            "accounts/password_reset.html",
+            {"stage": "request", "error": "Too many reset requests. Please wait a minute and try again."},
+            status=429,
+        )
+
+    email = (request.POST.get("email") or "").strip().lower()
+    if email:
+        user = User.objects.filter(email__iexact=email, is_active=True).first()
+        if user:
+            _send_password_reset_email(user, request)
+    return render(
+        request,
+        "accounts/password_reset.html",
+        {"stage": "sent", "sent": True, "email": email},
+    )
+
+
+@ensure_csrf_cookie
+def reset_password(request, uidb64, token):
+    """Set a new password from a reset link. Invalid links never render a form."""
+    from django.contrib.auth.tokens import default_token_generator
+    from django.utils.encoding import force_str
+    from django.utils.http import urlsafe_base64_decode
+
+    try:
+        uid = force_str(urlsafe_base64_decode(uidb64))
+        user = User.objects.get(pk=uid)
+    except (TypeError, ValueError, OverflowError, User.DoesNotExist):
+        user = None
+
+    # default_token_generator also encodes the last password hash, so using a
+    # link after a password change invalidates it.
+    if user is None or not default_token_generator.check_token(user, token):
+        return render(
+            request,
+            "accounts/password_reset.html",
+            {"stage": "invalid"},
+        )
+
+    if request.method != "POST":
+        return render(
+            request,
+            "accounts/password_reset.html",
+            {"stage": "set", "uidb64": uidb64, "token": token},
+        )
+
+    pwd = request.POST.get("password") or ""
+    pwd2 = request.POST.get("password2") or ""
+    error = ""
+    if len(pwd) < 8:
+        error = "Password must be at least 8 characters."
+    elif pwd != pwd2:
+        error = "The two passwords do not match."
+    if error:
+        return render(
+            request,
+            "accounts/password_reset.html",
+            {"stage": "set", "uidb64": uidb64, "token": token, "error": error},
+        )
+
+    user.set_password(pwd)
+    user.save(update_fields=["password"])
+    # A reset means the old session may be compromised — end it, and end every
+    # other session too, then let them sign in with the new password.
+    _destroy_user_sessions(user)
+    login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+    from accounts.models import UserAuditLog
+    UserAuditLog.log("PASSWORD_CHANGED", user=user, request=request)
+    return render(request, "accounts/password_reset.html", {"stage": "done"})
+
+
+def _send_password_reset_email(user, request):
+    from django.contrib.auth.tokens import default_token_generator
+    from django.core.mail import send_mail
+    from django.utils.encoding import force_bytes
+    from django.utils.http import urlsafe_base64_encode
+
+    uid = urlsafe_base64_encode(force_bytes(user.pk))
+    tk = default_token_generator.make_token(user)
+    link = request.build_absolute_uri(f"/reset-password/{uid}/{tk}/")
+    from django.conf import settings
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    mins = _RESET_VALIDITY_HOURS * 60
+    try:
+        send_mail(
+            subject="Reset your TradeAssist Pro password",
+            message=(
+                f"Hi {user.first_name or user.username},\n\n"
+                f"Use the link below to choose a new password. "
+                f"It expires in {_RESET_VALIDITY_HOURS} hours ({mins} minutes) "
+                f"and can only be used once.\n\n"
+                f"{link}\n\n"
+                f"If you did not ask for this, you can ignore this email — "
+                f"your password has not changed."
+            ),
+            from_email=getattr(settings, "DEFAULT_FROM_EMAIL", "noreply@tradeassist.app"),
+            recipient_list=[user.email],
+            fail_silently=True,
+        )
+    except Exception as exc:  # never 500 the form on a mail outage
+        logger.warning("[RESET] could not send reset email to %s: %s", user.pk, exc)
+
+
+def _pin_lock_message(seconds: int) -> str:
+    """Human lockout copy. Minutes when it is long enough to matter."""
+    minutes = max(1, round(seconds / 60))
+    if minutes >= 2:
+        return (
+            f"Too many failed PIN attempts. Try again in {minutes} minutes, "
+            "or sign in with your password."
+        )
+    return f"Too many failed PIN attempts. Try again in {max(1, round(seconds))}s."
+
+
 @require_POST
 def pin_login(request):
-    """Quick login with email + PIN — returns session cookie."""
+    """Quick login with email + PIN — returns session cookie.
+
+    Rate limited per IP and locked per account (see accounts/pin_security) —
+    this endpoint hands out a full session from a 4-8 character secret, so it
+    needs the same protection as the password form, which it previously lacked.
+    """
+    # Checked here rather than via @ratelimit(block=True): block=True answers a
+    # JSON endpoint with a 403 HTML error page, which the sign-in card cannot
+    # read — it fell through to "Network error. Please try again." and the user
+    # never learned they were being throttled.
+    from django_ratelimit.core import is_ratelimited
+    if is_ratelimited(
+        request, group="pin-login", key="ip", rate="10/m", method="POST",
+        increment=True,
+    ):
+        return JsonResponse(
+            {
+                "error": "Too many PIN attempts from this network. Try again in a minute, or sign in with your password.",
+                "retry_after": 60,
+            },
+            status=429,
+        )
+
     try:
         body = json.loads(request.body)
         email = body.get("email", "").strip().lower()
@@ -2288,13 +2612,47 @@ def pin_login(request):
             raise User.DoesNotExist
         profile = user.profile
     except (User.DoesNotExist, UserProfile.DoesNotExist):
+        # Deliberately identical to the bad-PIN response below: telling the
+        # caller "no such account" would turn this into an account enumerator.
         return JsonResponse({"error": "Invalid credentials"}, status=401)
+
+    locked = pin_security.lock_remaining(user.pk)
+    if locked:
+        return JsonResponse(
+            {"error": _pin_lock_message(locked), "retry_after": locked},
+            status=429,
+        )
+
+    cool = pin_security.cooldown_remaining(user.pk)
+    if cool:
+        return JsonResponse(
+            {"error": f"Too many attempts. Wait {cool}s and try again.",
+             "retry_after": cool},
+            status=429,
+        )
 
     if not profile.login_pin_enabled or not profile.check_login_pin(pin):
+        count =         pin_security.register_failure(user.pk)
+        from accounts.models import UserAuditLog
+        UserAuditLog.log(
+            "LOGIN_FAIL", user=user, request=request,
+            detail={"method": "pin", "failures": count}, success=False,
+        )
+        if count >= pin_security.PIN_MAX_FAILURES:
+            return JsonResponse(
+                {"error": _pin_lock_message(pin_security.PIN_LOCK_SECONDS),
+                 "retry_after": pin_security.PIN_LOCK_SECONDS},
+                status=429,
+            )
         return JsonResponse({"error": "Invalid credentials"}, status=401)
 
+    pin_security.register_success(user.pk)
     _get_or_create_subscription(user)
     login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+    from accounts.models import UserAuditLog
+    UserAuditLog.log(
+        "LOGIN_OK", user=user, request=request, detail={"method": "pin"}
+    )
     redirect_url = _safe_redirect_url(request)
     return JsonResponse({"ok": True, "redirect": redirect_url})
 
@@ -2368,39 +2726,6 @@ def regenerate_token(request):
     return JsonResponse({"ok": True, "token": token_obj.key})
 
 
-@require_POST
-def token_login_form(request):
-    """Form-based token login (non-AJAX fallback)."""
-    key = request.POST.get("token", "").strip()
-    if not key:
-        return render(
-            request,
-            "accounts/login.html",
-            {
-                "GOOGLE_CLIENT_ID": settings.GOOGLE_CLIENT_ID,
-                "error": "Please enter your API token.",
-                "active_tab": "token",
-            },
-        )
-    try:
-        token_obj = APIToken.objects.select_related("user").get(key=key, is_active=True)
-    except APIToken.DoesNotExist:
-        return render(
-            request,
-            "accounts/login.html",
-            {
-                "GOOGLE_CLIENT_ID": settings.GOOGLE_CLIENT_ID,
-                "error": "Invalid or inactive API token.",
-                "active_tab": "token",
-            },
-        )
-    token_obj.last_used = timezone.now()
-    token_obj.save(update_fields=["last_used"])
-    _get_or_create_subscription(token_obj.user)
-    login(request, token_obj.user, backend="django.contrib.auth.backends.ModelBackend")
-    return redirect(_safe_redirect_url(request))
-
-
 # ── Signal History / Listing Page ─────────────────────────────────────────────
 
 
@@ -2431,6 +2756,8 @@ _SIGNAL_STRATEGY_LABELS = {
     "SMARTMONEY": "Smart Money",
     "NIGHTPLAN": "Night Plan",
     "HARMONICS": "Harmonics",
+    "OCCHAIN": "Option Chain",
+    "NEWS": "News",
 }
 
 # Alias used by the signals_page per-engine table (same canonical label set).
@@ -2438,7 +2765,7 @@ _STRAT_LABELS = _SIGNAL_STRATEGY_LABELS
 
 _RESEARCH_STRATEGIES = {"HARMONICS"}
 _SUPPORTING_STRATEGIES = {
-    "SCALP", "VOLPROFILE", "SMARTMONEY", "NIGHTPLAN",
+    "SCALP", "VOLPROFILE", "SMARTMONEY", "NIGHTPLAN", "OCCHAIN", "NEWS",
 }
 
 
@@ -2501,18 +2828,20 @@ def signals_page(request):
 
     # Server-side filters.
     _engine_f = request.GET.get("engine", "").strip().upper()
-    if _engine_f in ("TREND", "SCALP", "VOLPROFILE", "SMARTMONEY", "NIGHTPLAN", "HARMONICS"):
+    if _engine_f in ("TREND", "SCALP", "VOLPROFILE", "SMARTMONEY", "NIGHTPLAN", "HARMONICS", "OCCHAIN", "NEWS"):
         _hist_qs = _hist_qs.filter(strategy_source=_engine_f)
     _side_f = request.GET.get("side", "").strip().upper()
     if _side_f in ("CE", "PE"):
         _hist_qs = _hist_qs.filter(direction=_side_f)
     _result_f = request.GET.get("result", "").strip().lower()
+    from django.db.models import Q as _Q
+
+    # A time exit (EXPIRED) is a win or a loss by its P&L — no separate bucket
     if _result_f == "win":
-        _hist_qs = _hist_qs.filter(outcome__in=["WIN_T1", "WIN_T2"])
+        _hist_qs = _hist_qs.filter(_Q(outcome__in=["WIN_T1", "WIN_T2"]) | _Q(outcome="EXPIRED", pnl_pct__gt=0))
     elif _result_f == "loss":
-        _hist_qs = _hist_qs.filter(outcome="LOSS")
-    elif _result_f == "expired":
-        _hist_qs = _hist_qs.filter(outcome="EXPIRED")
+        _hist_qs = _hist_qs.filter(_Q(outcome="LOSS") | _Q(outcome="EXPIRED", pnl_pct__lte=0)
+                                   | _Q(outcome="EXPIRED", pnl_pct__isnull=True))
     elif _result_f == "active":
         _hist_qs = _hist_qs.filter(outcome="PENDING")
     _q_f = request.GET.get("q", "").strip()
@@ -2558,6 +2887,33 @@ def signals_page(request):
     _MAX_ROWS = 1000
     historical = list(_hist_qs[:_MAX_ROWS])
 
+    # Official calls (accounts.official_call): the one open call per index from
+    # a callable engine — what a subscriber is told to trade. Default view;
+    # "all" shows every engine's signal for research. Judged on the full
+    # index-days of the shown rows, so page filters cannot change the verdict.
+    _calls = "all" if request.GET.get("calls", "").strip().lower() == "all" else "official"
+    _official = set()
+    _consensus = {}
+    try:
+        from .official_call import official_ids as _official_ids
+
+        _days = {h.generated_at.astimezone(_ist).date() for h in historical}
+        if _days:
+            _ctx_qs = TradeSignal.objects.filter(
+                direction__in=["CE", "PE"],
+                generated_at__date__gte=min(_days), generated_at__date__lte=max(_days),
+            )
+            if not show_all:
+                _ctx_qs = _ctx_qs.filter(index=index)
+            _ctx_list = list(_ctx_qs)
+            _official = _official_ids(_ctx_list)
+            from .official_call import consensus_map as _consensus_map
+
+            _consensus = _consensus_map(_ctx_list)
+    except Exception:
+        logger.warning("signal log: official-call lookup failed", exc_info=True)
+        _calls = "all"
+
     _OUT_CSS = {
         "WIN_T2": "win2",
         "WIN_T1": "win1",
@@ -2568,22 +2924,35 @@ def signals_page(request):
     _OUT_LBL = {
         "WIN_T2": "T2 Hit",
         "WIN_T1": "T1 Hit",
-        "LOSS": "SL Hit",
+        "LOSS": "Loss",
         "EXPIRED": "Expired",
         "PENDING": "Open",
     }
+    from .signal_grading import is_ungraded as _sg_ungraded
+
     def _summarise_rows(pop_rows):
         pop_rows = list(pop_rows)
         pop_resolved = [r for r in pop_rows if r["outcome"] != "PENDING"]
         pop_wins = sum(1 for r in pop_resolved if r["is_win"])
         pop_losses = sum(1 for r in pop_resolved if r["is_loss"])
-        pop_expired = sum(1 for r in pop_resolved if r["outcome"] == "EXPIRED")
+        pop_expired = 0   # time exits are already in wins/losses (is_win / is_loss)
         pop_pnls = [
             r["pnl_pct"] for r in pop_resolved if r["pnl_pct"] is not None
         ]
         pop_decided = pop_wins + pop_losses + pop_expired
+        pop_points = [r["points"] for r in pop_resolved if r.get("points") is not None]
         return {
             "total": len(pop_rows),
+            # Premium points captured across closed calls (per unit; × lot = ₹)
+            "points_total": round(sum(pop_points), 1) if pop_points else 0,
+            "points_avg": round(sum(pop_points) / len(pop_points), 1) if pop_points else 0,
+            "points_won": round(sum(p for p in pop_points if p > 0), 1),
+            "points_lost": round(sum(p for p in pop_points if p < 0), 1),
+            # Split by side — CE (calls) vs PE (puts) — same closed rows
+            "points_ce": round(sum(r["points"] for r in pop_resolved
+                                   if r.get("points") is not None and r["direction"] == "CE"), 1),
+            "points_pe": round(sum(r["points"] for r in pop_resolved
+                                   if r.get("points") is not None and r["direction"] == "PE"), 1),
             "total_closed": pop_decided,
             "wins": pop_wins,
             "losses": pop_losses,
@@ -2596,6 +2965,15 @@ def signals_page(request):
             "has_pnl": bool(pop_pnls),
         }
 
+    def _backing_fields(c):
+        """Engine consensus chip for the row (accounts.official_call)."""
+        if c is None:
+            return {"backing": "", "backing_css": ""}
+        from .official_call import consensus_text
+
+        css = "conflict" if c["conflict"] else ("backed" if c["agree"] else "alone")
+        return {"backing": consensus_text(c), "backing_css": css, "backing_n": len(c["agree"])}
+
     def _make_row(h):
         entry_mid = ((h.entry_lo or 0) + (h.entry_hi or 0)) / 2
         t1 = h.target1 or 0
@@ -2604,9 +2982,13 @@ def signals_page(request):
             if entry_mid and h.stop_loss and entry_mid > h.stop_loss
             else 0
         )
-        pnl = h.pnl_pct
-        if pnl is not None and abs(pnl) > 200:
-            pnl = None
+        from accounts.signal_pnl import display_pnl as _display_pnl
+        from accounts.signal_pnl import signal_points as _sig_pts
+
+        pnl = _display_pnl(h.pnl_pct)      # the one display rule (|P&L| > 200 is hidden)
+        # Points captured ("entered 100, exited 155 → +55 pts"): same entry as
+        # the P&L %, and hidden exactly when the % is hidden.
+        _pts = _sig_pts(h.entry_lo, h.entry_hi, h.exit_price) if pnl is not None else None
         gen_ist = h.generated_at.astimezone(_ist)
         strategy, population_class, population_label = _classify_signal_population(
             h.strategy_source
@@ -2622,7 +3004,17 @@ def signals_page(request):
             ),
             "gen_date": gen_ist.strftime("%Y-%m-%d"),
             "gen_iso": gen_ist.strftime("%Y-%m-%d %H:%M"),
-            "is_trading_day": _is_nse_trading_date(gen_ist.date()),
+            # TREND signals are generated only during the live session. Keep
+            # pre/post-session rows visible for audit, but out of performance
+            # figures (date-only filtering admitted synthetic/off-hours rows).
+            "is_trading_day": (
+                _is_nse_trading_date(gen_ist.date())
+                and (
+                    strategy != "TREND"
+                    or (gen_ist.hour, gen_ist.minute) >= (9, 30)
+                    and (gen_ist.hour, gen_ist.minute) <= (15, 25)
+                )
+            ),
             "time_str": gen_ist.strftime("%H:%M"),
             "weekday": gen_ist.strftime("%a"),
             "resolved_at_str": (
@@ -2648,17 +3040,41 @@ def signals_page(request):
             "target2": round(h.target2 or 0, 1),
             "rr_ratio": rr,
             "confidence": h.confidence_score or 50,
+            "win_chance": _win_chance(strategy, h.generated_at, h.vix),
             "vix": round(h.vix or 0, 1),
             "pcr": round(h.pcr or 0, 2),
             "outcome": h.outcome,
-            "outcome_css": _OUT_CSS.get(h.outcome, "neut"),
-            "outcome_label": _OUT_LBL.get(h.outcome, h.outcome or "—"),
+            "outcome_css": "neut" if _sg_ungraded(h) else (_sg_outcome_view(h.outcome, h.pnl_pct)[1] if h.outcome == "EXPIRED" else _OUT_CSS.get(h.outcome, "neut")),
+            "outcome_label": "Not graded" if _sg_ungraded(h) else (_sg_outcome_view(h.outcome, h.pnl_pct)[0] if h.outcome == "EXPIRED" else _OUT_LBL.get(h.outcome, h.outcome or "—")),
             "pnl_pct": pnl,
+            "points": _pts,
+            **_backing_fields(_consensus.get(h.id)),
+            "t1_pts": _sig_pts(h.entry_lo, h.entry_hi, h.target1),
+            "t2_pts": _sig_pts(h.entry_lo, h.entry_hi, h.target2),
+            "sl_pts": _sig_pts(h.entry_lo, h.entry_hi, h.stop_loss),
             "exit_price": h.exit_price,
             "note": (h.resolution_note or h.failure_reason or "")[:120],
-            "is_win": h.outcome in ("WIN_T1", "WIN_T2"),
-            "is_loss": h.outcome == "LOSS",
+            "is_win": _sg_is_win(h.outcome, h.pnl_pct),
+            "is_loss": _sg_is_loss(h.outcome, h.pnl_pct),
+            "is_official": h.id in _official,
         }
+
+    # Engine score ≠ win chance: show each engine's calibrated record next to it
+    # (accounts.confidence_calibration) so a "91" isn't read as a 91% win chance.
+    try:
+        from accounts.confidence_calibration import calibrate as _calib, table as _calib_tbl
+
+        _ctbl = _calib_tbl()
+    except Exception:
+        _ctbl = None
+
+    def _win_chance(strategy, at, vix):
+        if not _ctbl or strategy in ("", "UNKNOWN"):
+            return None
+        try:
+            return round(_calib(strategy, at, vix, tbl=_ctbl)["p"] * 100)
+        except Exception:
+            return None
 
     all_rows = [_make_row(h) for h in historical]
 
@@ -2668,8 +3084,11 @@ def signals_page(request):
     # otherwise non-genuine artifact. Such rows are rendered verbatim in their own
     # subdued section and are excluded from EVERY trading-day performance figure —
     # the genuine win-rate / Σ P&L never sees them. No data is mutated.
-    trading_rows = [r for r in all_rows if r["is_trading_day"]]
+    trading_rows_all = [r for r in all_rows if r["is_trading_day"]]
     demo_rows = [r for r in all_rows if not r["is_trading_day"]]
+    # Everything on the page follows the calls view except the engine tab,
+    # which always reports every engine (research).
+    trading_rows = [r for r in trading_rows_all if _calls == "all" or r["is_official"]]
 
     # ── Server-side pagination. Stats cover the whole window; the table page
     # carries a continuous S.No so the sequence never falsely resets at 1.
@@ -2704,6 +3123,8 @@ def signals_page(request):
     canonical_rows = [
         r for r in trading_rows if r["population_class"] == "CANONICAL_TRADING"
     ]
+    if _calls == "official":
+        canonical_rows = list(trading_rows)   # top-line = the official calls shown
     supporting_rows = [
         r for r in trading_rows if r["population_class"] == "SUPPORTING_SIGNAL"
     ]
@@ -2752,7 +3173,7 @@ def signals_page(request):
     _by_strat = {
         _k: _zero_eng(_k, _lbl) for _k, _lbl in _SIGNAL_STRATEGY_LABELS.items()
     }
-    for r in trading_rows:
+    for r in trading_rows_all:
         st = _by_strat.setdefault(
             r["strategy"], _zero_eng(r["strategy"], r["strategy_label"])
         )
@@ -2790,6 +3211,18 @@ def signals_page(request):
     )
 
     # ── Group by day for the daily-history view ──
+    _lot_cache = {}
+
+    def _day_lot(ix):
+        if ix not in _lot_cache:
+            try:
+                from marketdata.models import get_index_config
+
+                _lot_cache[ix] = int(get_index_config(ix)["lot_size"])
+            except Exception:
+                _lot_cache[ix] = {"NIFTY": 65, "SENSEX": 20, "BANKNIFTY": 30}.get(ix, 0)
+        return _lot_cache[ix]
+
     days = []
     _seen_dates = {}
     for r in rows:
@@ -2803,23 +3236,43 @@ def signals_page(request):
                 "losses": 0,
                 "expired": 0,
                 "actives": 0,
+                "capital": 0.0,
+                "pnl_rs": 0.0,
+                "closed_capital": 0.0,
+                "has_pnl": False,
             }
             days.append(_seen_dates[dk])
         _seen_dates[dk]["rows"].append(r)
+        # Day money (1 lot per signal): capital = entry-zone midpoint × lot;
+        # P&L ₹ = points captured × lot, closed rows only.
+        _lot = _day_lot(r["index"])
+        _cap = (r["entry_lo"] + r["entry_hi"]) / 2 * _lot
+        _seen_dates[dk]["capital"] += _cap
+        if r["outcome"] != "PENDING" and r["points"] is not None:
+            _seen_dates[dk]["pnl_rs"] += r["points"] * _lot
+            _seen_dates[dk]["closed_capital"] += _cap
+            _seen_dates[dk]["has_pnl"] = True
         if r["is_win"]:
             _seen_dates[dk]["wins"] += 1
         if r["is_loss"]:
             _seen_dates[dk]["losses"] += 1
-        if r["outcome"] == "EXPIRED":
-            _seen_dates[dk]["expired"] += 1
+        # (time exits are counted in wins/losses above)
         if r["outcome"] == "PENDING":
             _seen_dates[dk]["actives"] += 1
+
+    for _d in days:
+        _d["capital"] = round(_d["capital"])
+        _d["pnl_rs"] = round(_d["pnl_rs"])
+        _d["pnl_abs"] = abs(_d["pnl_rs"])
+        _d["pnl_ret"] = (
+            round(_d["pnl_rs"] / _d["closed_capital"] * 100, 1) if _d["closed_capital"] else None
+        )
 
     # ── DAILY PERFORMANCE — full trading-day population, newest day first ──
     # Contract (2026-09-12): a day aggregates ONLY trading-day signals; DAY P&L is
     # the arithmetic sum of stored per-signal pnl_pct over that day's RESOLVED
     # rows (missing pnl skipped, never zeroed → all-missing day shows "—"); day
-    # win rate = wins ÷ (wins + SL hits + expired), same formula as the top bar.
+    # Win rate = wins ÷ (wins + losses + expired), same formula as the top bar.
     daily_sorted = sorted(
         (r for r in trading_rows),
         key=lambda r: r["gen_iso"],
@@ -2948,7 +3401,8 @@ def signals_page(request):
         for _ix in ("NIFTY", "SENSEX", "BANKNIFTY"):
             _sub = [r for r in trading_rows if r["index"] == _ix]
             _canon_sub = [
-                r for r in _sub if r["population_class"] == "CANONICAL_TRADING"
+                r for r in _sub
+                if _calls == "official" or r["population_class"] == "CANONICAL_TRADING"
             ]
             _support_sub = [
                 r for r in _sub if r["population_class"] != "CANONICAL_TRADING"
@@ -2964,6 +3418,9 @@ def signals_page(request):
                     "active": _s["active"],
                     "win_rate": _s["win_rate"],
                     "total_pnl": _s["total_pnl"],
+                    "points_total": _s["points_total"],
+                    "points_ce": _s["points_ce"],
+                    "points_pe": _s["points_pe"],
                     "supporting_total": len(_support_sub),
                 }
             )
@@ -2973,6 +3430,8 @@ def signals_page(request):
         "accounts/signals.html",
         {
             "active_nav": "signals_hist",
+            # Official-call track record + credibility block (accounts.track_record)
+            "track": _public_track_record(),
             "index": index,
             "indices": ["NIFTY", "SENSEX", "BANKNIFTY"],
             "signals": visible_signals,
@@ -3011,6 +3470,10 @@ def signals_page(request):
             "window": _window,
             "f_q": _q_f,
             "f_engine": _engine_f,
+            "calls": _calls,
+            "official_total": sum(1 for r in trading_rows_all if r["is_official"]),
+            "all_total": len(trading_rows_all),
+            "not_called_total": sum(1 for r in trading_rows_all if not r["is_official"]),
             "f_side": _side_f,
             "f_result": _result_f,
             # Daily-performance / trading-day refinement (2026-09-12)
@@ -3047,6 +3510,24 @@ def _admin_required(view_func):
         if not request.user.is_authenticated:
             return redirect(f"/login/?next={request.path}")
         if not (request.user.is_staff or request.user.is_superuser):
+            return redirect("/dashboard/")
+        return view_func(request, *args, **kwargs)
+
+    return _inner
+
+
+def _superuser_required(view_func):
+    """Stricter gate than _admin_required — superuser only.
+
+    Used for the mutating admin actions (activate/deactivate, staff toggle,
+    subscription changes, delete) on /admin-panel/users/.
+    """
+    @wraps(view_func)
+    def _inner(request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            return redirect(f"/login/?next={request.path}")
+        if not request.user.is_superuser:
+            messages.error(request, "Super admin access required for this action.")
             return redirect("/dashboard/")
         return view_func(request, *args, **kwargs)
 
@@ -3106,10 +3587,19 @@ def admin_users(request):
 
     sub_map = _subscription_map()
     atp_map = {a.user_id: a for a in AutoTradeProfile.objects.all()}
+    phone_map, verified_ids = {}, set()
+    for _uid, _ph, _ver in UserProfile.objects.exclude(phone__isnull=True).exclude(
+        phone=""
+    ).values_list("user_id", "phone", "phone_verified"):
+        phone_map[_uid] = _ph
+        if _ver:
+            verified_ids.add(_uid)
 
     qs = User.objects.all().order_by("-date_joined")
     if q:
-        qs = qs.filter(Q(email__icontains=q) | Q(username__icontains=q))
+        qs = qs.filter(
+            Q(email__icontains=q) | Q(username__icontains=q) | Q(profile__phone__icontains=q)
+        )
     if plan_filter:
         ids = [uid for uid, s in sub_map.items() if s.plan == plan_filter]
         qs = qs.filter(id__in=ids)
@@ -3137,6 +3627,8 @@ def admin_users(request):
                 "id": u.id,
                 "email": u.email or u.username,
                 "username": u.username,
+                "phone": phone_map.get(u.id, ""),
+                "phone_verified": u.id in verified_ids,
                 "joined": joined_ist,
                 "last_login": last_login_ist,
                 "plan": sub.plan if sub else "free",
@@ -3179,9 +3671,158 @@ def admin_users(request):
             "plan_filter": plan_filter,
             "status_filter": status_filter,
             "q": q,
+            "is_super": request.user.is_superuser,
             "sub": None,
         },
     )
+
+
+# Valid values for the "action" field posted from the Actions column
+# (button labels live in admin_users.html — this is the server-side whitelist)
+ADMIN_USER_ACTIONS = frozenset(
+    {
+        "toggle_active",
+        "toggle_staff",
+        "toggle_superuser",
+        "grant_pro",
+        "cancel_sub",
+        "delete",
+    }
+)
+
+
+def _destroy_user_sessions(user):
+    """Force-logout a user on every session backend (db, cache, cached_db)."""
+    from importlib import import_module
+
+    from django.contrib.sessions.models import Session
+
+    try:
+        engine = import_module(settings.SESSION_ENGINE)
+        for row in Session.objects.filter(user_id=user.pk).only("session_key"):
+            engine.SessionStore(row.session_key).delete()
+    except Exception:
+        # Never let session cleanup block the admin action
+        pass
+
+
+@_superuser_required
+@require_POST
+def admin_user_action(request):
+    """Row-level user management from /admin-panel/users/ (superuser only)."""
+    action = request.POST.get("action", "")
+    back = request.POST.get("next") or "/admin-panel/users/"
+    if not url_has_allowed_host_and_scheme(back, allowed_hosts={request.get_host()}):
+        back = "/admin-panel/users/"
+
+    if action not in ADMIN_USER_ACTIONS:
+        messages.error(request, "Unknown action.")
+        return redirect(back)
+
+    try:
+        target = User.objects.get(pk=int(request.POST.get("user_id")))
+    except (User.DoesNotExist, TypeError, ValueError):
+        messages.error(request, "User not found.")
+        return redirect(back)
+
+    label = target.email or target.username
+    is_self = target.pk == request.user.pk
+
+    # ── self-protection: never let a super admin lock themselves out ──
+    if is_self and action in (
+        "toggle_active",
+        "toggle_staff",
+        "toggle_superuser",
+        "delete",
+    ):
+        messages.error(request, "You cannot apply that action to your own account.")
+        return redirect(back)
+
+    if action == "toggle_active":
+        target.is_active = not target.is_active
+        target.save(update_fields=["is_active"])
+        if target.is_active:
+            messages.success(request, f"{label} activated.")
+        else:
+            # Kick any live sessions — Django's auth backend only blocks new
+            # logins for inactive users, existing sessions survive otherwise.
+            _destroy_user_sessions(target)
+            messages.success(request, f"{label} deactivated and logged out.")
+
+    elif action == "toggle_staff":
+        if target.is_superuser:
+            messages.error(request, "Revoke Super Admin first, then change Staff.")
+            return redirect(back)
+        target.is_staff = not target.is_staff
+        target.save(update_fields=["is_staff"])
+        state = "granted" if target.is_staff else "revoked"
+        messages.success(request, f"Staff {state} for {label}.")
+
+    elif action == "toggle_superuser":
+        if target.is_superuser:
+            # Never leave the platform with zero super admins.
+            others = User.objects.filter(
+                is_superuser=True, is_active=True
+            ).exclude(pk=target.pk)
+            if not others.exists():
+                messages.error(
+                    request,
+                    f"{label} is the last active Super Admin — promote another "
+                    f"Super Admin before revoking this one.",
+                )
+                return redirect(back)
+            # Demotion steps down one level only — is_staff is left untouched so
+            # the account keeps read-only admin-panel access.
+            target.is_superuser = False
+            target.save(update_fields=["is_superuser"])
+            messages.success(request, f"Super Admin revoked for {label} (now Staff).")
+        else:
+            # is_staff gates Django admin login — a superuser without it cannot
+            # actually use the admin, so always set both when promoting.
+            target.is_superuser = True
+            target.is_staff = True
+            target.save(update_fields=["is_superuser", "is_staff"])
+            messages.success(request, f"{label} is now a Super Admin.")
+
+    elif action == "grant_pro":
+        sub, _ = Subscription.objects.get_or_create(
+            user=target, defaults={"plan": Subscription.PLAN_FREE}
+        )
+        plan = request.POST.get("plan") or Subscription.PLAN_MONTHLY
+        try:
+            days = int(request.POST.get("days") or 30)
+        except (TypeError, ValueError):
+            days = 30
+        days = max(1, min(days, 3650))
+        if plan not in dict(Subscription.PLAN_CHOICES):
+            plan = Subscription.PLAN_MONTHLY
+        sub.activate(plan, days=days)
+        sub.algo_slots = Subscription.ALGO_SLOTS_BY_PLAN.get(plan, 0)
+        sub.save(update_fields=["algo_slots", "updated_at"])
+        messages.success(request, f"{label} → {sub.plan} active for {days} days.")
+
+    elif action == "cancel_sub":
+        sub, created = Subscription.objects.get_or_create(
+            user=target, defaults={"plan": Subscription.PLAN_FREE}
+        )
+        if created:
+            messages.info(request, f"{label} has no subscription to cancel.")
+        else:
+            sub.plan = Subscription.PLAN_FREE
+            sub.status = Subscription.STATUS_CANCELLED
+            sub.active_until = None
+            sub.algo_slots = 0
+            sub.save(
+                update_fields=["plan", "status", "active_until", "algo_slots", "updated_at"]
+            )
+            messages.success(request, f"Subscription cancelled for {label}.")
+
+    elif action == "delete":
+        username = target.username
+        target.delete()
+        messages.success(request, f"User {username} and all related data deleted.")
+
+    return redirect(back)
 
 
 @_admin_required
@@ -3282,132 +3923,168 @@ def admin_revenue(request):
 
 
 @_admin_required
+def admin_sharing(request):
+    """Accounts most likely shared between several people (see accounts/sharing_risk)."""
+    from accounts.sharing_risk import sharing_report, user_for_tag
+
+    try:
+        days = int(request.GET.get("days", 7))
+    except (TypeError, ValueError):
+        days = 7
+    days = days if days in (3, 7, 14, 30) else 7
+    rows = sharing_report(days=days)
+    tag = (request.GET.get("tag") or "").strip().upper()
+    found = None
+    if tag:
+        u = user_for_tag(tag)
+        found = {"tag": tag, "user": u}
+    return render(request, "accounts/admin_sharing.html", {
+        "rows": rows, "days": days, "suspicious": [r for r in rows if r["suspicious"]], "lookup": found, "active_nav": "admin",
+    })
+
+
+@_admin_required
 def admin_pnl(request):
-    from accounts.models import TradeSignal, Subscription
+    """Platform P&L for admins: signal quality per engine and index, and real
+    money (LIVE) kept apart from simulated (PAPER) P&L per user.
+
+    Definitions match the rest of the product: win rate = wins / (wins +
+    losses) — EXPIRED and still-open signals are not decided and WAIT rows are
+    not trades; a trade is won/lost by the sign of its P&L whatever exited it
+    (TARGET, TRAIL_SL, EOD, TIMESTOP …), and every number follows the chosen
+    period."""
+    from collections import defaultdict
+    import datetime
+
+    import pytz
+
+    from accounts.models import TradeSignal
     from autotrade.models import AutoTrade, AutoTradeProfile
+    from autotrade.services.broker_accounts import connected_brokers, label as broker_label
+    from autotrade.services.engine_weights import get_engine_weight
+    from autotrade.signal_tracking import OUTCOME_CSS, OUTCOME_LABEL, source_label
     from django.contrib.auth.models import User
-    import pytz, datetime
 
     ist = pytz.timezone("Asia/Kolkata")
-
-    days = int(request.GET.get("days", 30))
+    try:
+        days = int(request.GET.get("days", 30))
+    except ValueError:
+        days = 30
+    days = days if days in (7, 30, 90) else 30
     cutoff = timezone.now() - datetime.timedelta(days=days)
 
-    # --- Signal P&L (platform-wide, no user FK) ---
-    OUTCOME_CSS = {
-        "WIN_T2": "win2",
-        "WIN_T1": "win1",
-        "LOSS": "loss",
-        "EXPIRED": "neut",
-        "PENDING": "active",
-    }
-    OUTCOME_LABEL = {
-        "WIN_T2": "T2 Hit",
-        "WIN_T1": "T1 Hit",
-        "LOSS": "Loss",
-        "EXPIRED": "Expired",
-        "PENDING": "Open",
-    }
+    WIN = ("WIN_T1", "WIN_T2")
 
-    index_stats = []
-    for idx in ["NIFTY", "SENSEX", "BANKNIFTY"]:
-        qs = TradeSignal.objects.filter(index=idx, generated_at__gte=cutoff)
-        total = qs.count()
-        wins = qs.filter(outcome__in=["WIN_T1", "WIN_T2"]).count()
-        t2 = qs.filter(outcome="WIN_T2").count()
-        losses = qs.filter(outcome="LOSS").count()
-        expired = qs.filter(outcome="EXPIRED").count()
-        pending = qs.filter(outcome="PENDING").count()
-        avg_pnl = qs.exclude(pnl_pct=None).aggregate(a=Avg("pnl_pct"))["a"] or 0
-        avg_win = (
-            qs.filter(outcome__in=["WIN_T1", "WIN_T2"])
-            .exclude(pnl_pct=None)
-            .aggregate(a=Avg("pnl_pct"))["a"]
-            or 0
-        )
-        avg_loss = (
-            qs.filter(outcome="LOSS")
-            .exclude(pnl_pct=None)
-            .aggregate(a=Avg("pnl_pct"))["a"]
-            or 0
-        )
-        wr = round(wins / total * 100, 1) if total else 0
-        index_stats.append(
-            {
-                "index": idx,
-                "total": total,
-                "wins": wins,
-                "t2": t2,
-                "losses": losses,
-                "expired": expired,
-                "pending": pending,
-                "win_rate": wr,
-                "avg_pnl": round(avg_pnl, 1),
-                "avg_win": round(avg_win, 1),
-                "avg_loss": round(avg_loss, 1),
-            }
-        )
+    def _signal_block(rows):
+        wins = sum(1 for r in rows if _sg_is_win(r["outcome"], r["pnl_pct"]))
+        losses = sum(1 for r in rows if _sg_is_loss(r["outcome"], r["pnl_pct"]))
+        expired = 0   # time exits count as wins/losses by their P&L
+        pending = sum(1 for r in rows if r["outcome"] == "PENDING")
+        resolved = [r["pnl_pct"] for r in rows if r["pnl_pct"] is not None]
+        decided = wins + losses
+        return {
+            "fired": len(rows), "wins": wins, "losses": losses, "expired": expired,
+            "pending": pending,
+            "t2": sum(1 for r in rows if r["outcome"] == "WIN_T2"),
+            # An EXPIRED signal touched neither stop nor target; it closed at
+            # whatever the premium was. Split by sign so flat expiries are not
+            # silently read as losses (or wins).
+            "expired_up": sum(1 for r in rows if r["outcome"] == "EXPIRED" and (r["pnl_pct"] or 0) > 0),
+            "expired_down": sum(1 for r in rows if r["outcome"] == "EXPIRED" and (r["pnl_pct"] or 0) < 0),
+            "win_rate": round(wins / decided * 100, 1) if decided else None,
+            "win_rate_all": round(wins / (decided + expired) * 100, 1) if (decided + expired) else None,
+            "avg_pnl": round(sum(resolved) / len(resolved), 1) if resolved else None,
+        }
 
-    # Recent signals table
+    sig_rows = list(
+        TradeSignal.objects.filter(generated_at__gte=cutoff, direction__in=["CE", "PE"])
+        .values("id", "generated_at", "index", "direction", "strike", "entry_lo", "entry_hi",
+                "target1", "stop_loss", "outcome", "pnl_pct", "confidence", "strategy_source")
+    )
+    signals = _signal_block(sig_rows)
+
+    by_engine = defaultdict(list)
+    by_index = defaultdict(list)
+    for r in sig_rows:
+        by_engine[(r["strategy_source"] or "TREND").upper()].append(r)
+        by_index[r["index"]].append(r)
+    engine_stats = []
+    for src, rows in by_engine.items():
+        w = get_engine_weight(src)
+        engine_stats.append({
+            "source": src, "label": source_label(src), **_signal_block(rows),
+            "weight": w.get("weight", 1.0), "blocked": float(w.get("weight", 1.0)) <= 0,
+        })
+    engine_stats.sort(key=lambda e: -e["fired"])
+    index_stats = [{"index": idx, **_signal_block(by_index.get(idx, []))}
+                   for idx in ("NIFTY", "SENSEX", "BANKNIFTY")]
+
     recent_signals = []
-    for s in TradeSignal.objects.filter(generated_at__gte=cutoff).order_by(
-        "-generated_at"
-    )[:50]:
-        recent_signals.append(
-            {
-                "date": s.generated_at.astimezone(ist).strftime("%-d %b %H:%M"),
-                "index": s.index,
-                "direction": s.direction,
-                "strike": s.strike,
-                "entry_lo": s.entry_lo,
-                "target1": s.target1,
-                "stop_loss": s.stop_loss,
-                "outcome": s.outcome,
-                "outcome_css": OUTCOME_CSS.get(s.outcome, "neut"),
-                "outcome_label": OUTCOME_LABEL.get(s.outcome, "—"),
-                "pnl_pct": round(s.pnl_pct, 1) if s.pnl_pct is not None else None,
-                "grade": s.confidence,
-                "vix": s.vix,
-                "pcr": s.pcr,
-            }
-        )
+    for r in sorted(sig_rows, key=lambda x: x["generated_at"], reverse=True)[:50]:
+        recent_signals.append({
+            "date": r["generated_at"].astimezone(ist).strftime("%d %b %H:%M"),
+            "index": r["index"], "direction": r["direction"], "strike": r["strike"],
+            "engine": source_label(r["strategy_source"]),
+            "entry": f"{r['entry_lo']:.1f}–{r['entry_hi']:.1f}" if r["entry_lo"] and r["entry_hi"] else "—",
+            "target1": r["target1"], "stop_loss": r["stop_loss"],
+            "confidence": r["confidence"] or "—",
+            "outcome_css": _sg_outcome_view(r["outcome"], r["pnl_pct"])[1] if r["outcome"] == "EXPIRED" else OUTCOME_CSS.get(r["outcome"], "neut"),
+            "outcome_label": _sg_outcome_view(r["outcome"], r["pnl_pct"])[0] if r["outcome"] == "EXPIRED" else OUTCOME_LABEL.get(r["outcome"], r["outcome"] or "—"),
+            "pnl_pct": round(r["pnl_pct"], 1) if r["pnl_pct"] is not None else None,
+        })
 
-    # --- Per-user AutoTrade P&L ---
+    # ── Per user: LIVE (real money) and PAPER kept apart, period-filtered ──
     sub_map = _subscription_map()
-    user_pnl = []
-    for u in User.objects.filter(autotrade_profile__isnull=False).select_related():
-        atp = AutoTradeProfile.objects.filter(user=u).first()
-        trades = AutoTrade.objects.filter(user=u)
-        total_trades = trades.count()
-        closed = trades.filter(status="CLOSED")
-        wins_t = closed.filter(exit_reason="TARGET").count()
-        losses_t = closed.filter(exit_reason="SL").count()
-        gross_pnl = float(trades.aggregate(s=Sum("pnl"))["s"] or 0)
-        brok = float(trades.aggregate(s=Sum("brokerage"))["s"] or 0)
-        net_pnl = float(trades.aggregate(s=Sum("net_pnl"))["s"] or gross_pnl - brok)
-        live_trades = trades.filter(paper_trade=False)
-        sub = sub_map.get(u.id)
-        user_pnl.append(
-            {
-                "email": u.email or u.username,
-                "plan": sub.plan if sub else "free",
-                "mode": "LIVE" if atp and not atp.paper_mode else "Paper",
-                "broker": atp.active_broker_label if atp else "—",
-                "enabled": atp.enabled if atp else False,
-                "total_trades": total_trades,
-                "live_trades": live_trades.count(),
-                "wins": wins_t,
-                "losses": losses_t,
-                "gross_pnl": gross_pnl,
-                "net_pnl": net_pnl,
-                "brokerage": brok,
-            }
-        )
+    trades_by_user = defaultdict(list)
+    for t in AutoTrade.objects.filter(status="CLOSED", closed_at__gte=cutoff).only(
+        "user_id", "paper_trade", "pnl", "net_pnl", "brokerage", "taxes", "entry_price", "quantity"
+    ):
+        trades_by_user[t.user_id].append(t)
+    open_by_user = defaultdict(int)
+    for uid in AutoTrade.objects.filter(status="OPEN").values_list("user_id", flat=True):
+        open_by_user[uid] += 1
 
-    # Totals
-    total_sig = sum(s["total"] for s in index_stats)
-    total_wins = sum(s["wins"] for s in index_stats)
-    overall_wr = round(total_wins / total_sig * 100, 1) if total_sig else 0
+    def _money(trades):
+        pnl = sum(float(t.pnl or 0) for t in trades)
+        invested = sum(float(t.entry_price or 0) * (t.quantity or 0) for t in trades)
+        return {
+            "trades": len(trades),
+            "wins": sum(1 for t in trades if float(t.pnl or 0) > 0),
+            "losses": sum(1 for t in trades if float(t.pnl or 0) < 0),
+            "invested": round(invested, 2),
+            "received": round(invested + pnl, 2),
+            "pnl": round(pnl, 2),
+            "net": round(sum(t.net_pnl_value() for t in trades), 2),
+            "charges": round(pnl - sum(t.net_pnl_value() for t in trades), 2),
+        }
+
+    user_pnl = []
+    for prof in AutoTradeProfile.objects.select_related("user").filter(user__is_active=True):
+        u = prof.user
+        trades = trades_by_user.get(u.id, [])
+        live = _money([t for t in trades if not t.paper_trade])
+        paper = _money([t for t in trades if t.paper_trade])
+        conn = connected_brokers(prof)
+        sub = sub_map.get(u.id)
+        user_pnl.append({
+            "email": u.email or u.username,
+            "username": u.username,
+            "plan": "admin" if (u.is_superuser or u.is_staff) and not sub else (sub.plan if sub else "free"),
+            "mode": "LIVE" if not prof.paper_mode else "Paper",
+            "broker": broker_label(conn[0]) if conn else "—",
+            "enabled": prof.enabled,
+            "open": open_by_user.get(u.id, 0),
+            "live": live,
+            "paper": paper,
+        })
+    user_pnl.sort(key=lambda r: (-abs(r["live"]["pnl"]), -r["paper"]["trades"]))
+
+    totals = {
+        "live": _money([t for ts in trades_by_user.values() for t in ts if not t.paper_trade]),
+        "paper": _money([t for ts in trades_by_user.values() for t in ts if t.paper_trade]),
+        "live_users": sum(1 for r in user_pnl if r["mode"] == "LIVE"),
+        "users": len(user_pnl),
+    }
 
     return render(
         request,
@@ -3415,12 +4092,12 @@ def admin_pnl(request):
         {
             "active_nav": "admin_pnl",
             "days": days,
+            "signals": signals,
+            "engine_stats": engine_stats,
             "index_stats": index_stats,
             "recent_signals": recent_signals,
             "user_pnl": user_pnl,
-            "total_sig": total_sig,
-            "total_wins": total_wins,
-            "overall_wr": overall_wr,
+            "totals": totals,
             "sub": None,
         },
     )
@@ -3517,7 +4194,12 @@ def events_calendar(request):
     import datetime
 
     today = timezone.now().date()
-    month_offset = int(request.GET.get("month", 0))
+    # Month offset from the current month; a malformed value used to 500 and a
+    # huge one looped once per month — fall back to 0 and clamp to ±24.
+    try:
+        month_offset = max(-24, min(24, int(request.GET.get("month", 0))))
+    except (TypeError, ValueError):
+        month_offset = 0
     view_date = today.replace(day=1)
     if month_offset > 0:
         for _ in range(month_offset):
@@ -3544,16 +4226,17 @@ def events_calendar(request):
     weeks = cal.monthdayscalendar(view_date.year, view_date.month)
 
     # ── Algo layer ────────────────────────────────────────────────────────
-    # What the AUTO engine does on each event day (mirrors
-    # buyer_protection.iv_event_entry_gate + market_events score penalty):
-    #   HIGH   → auto entries blocked all day
-    #   MEDIUM → confidence penalty, trading allowed
+    # What the AUTO engine does on each event day (buyer_protection.event_gate_status):
+    #   HIGH   → automated entries (and War Room live orders) blocked all day
+    #   MEDIUM → not blocked. No live confidence penalty: the event penalty in
+    #            accounts/signal_engine._compute_signal is not on the live path
+    #            (master_signal_engine) — 2026-10-14 audit; the page said otherwise.
     #   LOW    → no algo impact
     def _algo_action(ev):
         if ev.severity == "HIGH":
             return "AUTO BLOCKED", "blocked", "Auto engine takes no fresh entries this day"
         if ev.severity == "MEDIUM":
-            return "CONF PENALTY", "penalty", "Engine trades with a confidence-score penalty"
+            return "CAUTION", "penalty", "Not blocked — the engine applies no event penalty; expect volatility"
         return "NO IMPACT", "normal", "No algo behaviour change"
 
     # Materialize first: annotating a queryset's instances is lost when the
@@ -3574,16 +4257,40 @@ def events_calendar(request):
         and MarketEvent.objects.filter(date=today, severity="MEDIUM").exists()
     )
 
-    # Weekly 0DTE days in the viewed month (NIFTY expires Tue, SENSEX Thu)
+    # Weekly 0DTE days in the viewed month (NIFTY Tue, SENSEX Thu) — holiday-
+    # adjusted: an expiry on an exchange holiday moves to the previous trading
+    # day (20 Oct 2026 Dussehra → NIFTY expires Mon 19 Oct). Holidays are shown.
     _days_in_month = _cal.monthrange(view_date.year, view_date.month)[1]
     zdte_tuesdays = set()
     zdte_thursdays = set()
+    market_holidays = {}
+    try:
+        from marketdata.expiry_calendar import next_expiry as _next_exp
+        from marketdata.holidays import holiday_name as _hol_name
+    except Exception:
+        _next_exp = _hol_name = None
     for d in range(1, _days_in_month + 1):
-        wd = datetime.date(view_date.year, view_date.month, d).weekday()
-        if wd == 1:
-            zdte_tuesdays.add(d)
-        elif wd == 3:
-            zdte_thursdays.add(d)
+        dd = datetime.date(view_date.year, view_date.month, d)
+        wd = dd.weekday()
+        if _next_exp is None:
+            if wd == 1:
+                zdte_tuesdays.add(d)
+            elif wd == 3:
+                zdte_thursdays.add(d)
+            continue
+        if wd >= 5:
+            continue
+        try:
+            _hn = _hol_name(dd)
+            if _hn:
+                market_holidays[d] = _hn
+                continue
+            if _next_exp("NIFTY", today=dd) == dd:
+                zdte_tuesdays.add(d)
+            if _next_exp("SENSEX", today=dd) == dd:
+                zdte_thursdays.add(d)
+        except Exception:
+            pass
 
     context = {
         "active_nav": "events_calendar",
@@ -3600,6 +4307,7 @@ def events_calendar(request):
         "today_penalty": today_penalty,
         "zdte_tuesdays": zdte_tuesdays,
         "zdte_thursdays": zdte_thursdays,
+        "market_holidays": market_holidays,
     }
     return render(request, "accounts/events_calendar.html", context)
 
@@ -3764,7 +4472,12 @@ def webhook_save(request):
         return HttpResponseNotAllowed(["POST"])
 
     from accounts.models import OutboundWebhook
+    from accounts.telegram_access import is_entitled
     from django.contrib import messages
+
+    if not is_entitled(request.user):
+        messages.error(request, "Webhooks are part of the paid plans. Upgrade to stream signals to your own systems.")
+        return redirect("accounts:webhooks")
 
     wh_id  = request.POST.get("webhook_id")
     name   = request.POST.get("name", "").strip()[:80]
@@ -3821,3 +4534,10 @@ def webhook_test(request, wh_id: int):
         wh.pk, "test.ping", {"message": "StrykeX webhook test ping"}
     )
     return JsonResponse({"ok": result.get("ok", False), "status": result.get("status")})
+
+
+def _public_track_record():
+    """Official-call results since TRACKING_START for the landing page."""
+    from accounts.track_record import public_track_record
+
+    return public_track_record()

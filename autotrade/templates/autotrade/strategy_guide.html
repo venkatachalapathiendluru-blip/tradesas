@@ -4,7 +4,7 @@
 {% block title %}Strategy Guide — StrykeX AutoTrade{% endblock %}
 
 {% block extra_css %}
-:root { --g: #22C55E; --r: #EF4444; --b: #3B82F6; --am: #F59E0B; --pu: #A855F7; --cy: #06B6D4; --or: #F97316; }
+:root { --g:light-dark(#15803D,#22C55E); --r:light-dark(#B91C1C,#EF4444); --b:light-dark(#1D4ED8,#3B82F6); --am:light-dark(#B45309,#F59E0B); --pu:light-dark(#6D28D9,#A855F7); --cy:light-dark(#0E7490,#06B6D4); --or:light-dark(#C2410C,#F97316); }
 
 .guide-hero {
   background: linear-gradient(135deg, rgba(59,130,246,.10) 0%, rgba(168,85,247,.07) 100%);
@@ -16,31 +16,31 @@
   background: radial-gradient(circle at 70% 50%, rgba(168,85,247,.06) 0%, transparent 60%);
 }
 .hero-badge { display:inline-flex; align-items:center; gap:8px; background:rgba(59,130,246,.15); border:1px solid rgba(59,130,246,.3); border-radius:20px; padding:4px 14px; font-size:12px; color:var(--b); font-weight:700; letter-spacing:.5px; margin-bottom:16px; }
-.guide-hero h1 { font-size:32px; font-weight:900; color:#F8FAFC; margin:0 0 10px; line-height:1.2; }
+.guide-hero h1 { font-size:32px; font-weight:900; color:var(--text,#F8FAFC); margin:0 0 10px; line-height:1.2; }
 .guide-hero h1 span { color:var(--b); }
-.guide-hero p { color:#94A3B8; font-size:15px; max-width:620px; line-height:1.75; margin:0; }
+.guide-hero p { color:var(--text-3,#94A3B8); font-size:15px; max-width:620px; line-height:1.75; margin:0; }
 
 .stats-strip { display:grid; grid-template-columns:repeat(4,1fr); gap:16px; margin-bottom:28px; }
 .stat-card { background:var(--bg-card); border:1px solid var(--b2); border-radius:12px; padding:18px; text-align:center; }
 .stat-num { font-size:28px; font-weight:900; font-family:'JetBrains Mono',monospace; }
-.stat-lbl { font-size:11px; color:#64748B; margin-top:4px; letter-spacing:.5px; text-transform:uppercase; }
+.stat-lbl { font-size:11px; color:var(--muted,#64748B); margin-top:4px; letter-spacing:.5px; text-transform:uppercase; }
 
 /* Navigation tabs */
 .guide-tabs { display:flex; gap:8px; margin-bottom:24px; flex-wrap:wrap; }
-.guide-tab { padding:8px 16px; border-radius:8px; border:1px solid var(--b2); background:var(--bg-card); color:#94A3B8; font-size:13px; font-weight:600; cursor:pointer; transition:all .15s; white-space:nowrap; }
+.guide-tab { padding:8px 16px; border-radius:8px; border:1px solid var(--b2); background:var(--bg-card); color:var(--text-3,#94A3B8); font-size:13px; font-weight:600; cursor:pointer; transition:all .15s; white-space:nowrap; }
 .guide-tab.active,.guide-tab:hover { border-color:var(--b); color:var(--b); background:rgba(59,130,246,.1); }
-.guide-tab.c-green { --tc:#22C55E; }
-.guide-tab.c-amber { --tc:#F59E0B; }
-.guide-tab.c-blue  { --tc:#3B82F6; }
-.guide-tab.c-purple{ --tc:#A855F7; }
-.guide-tab.c-cyan  { --tc:#06B6D4; }
-.guide-tab.c-orange{ --tc:#F97316; }
-.guide-tab.active.c-green  { border-color:#22C55E; color:#22C55E; background:rgba(34,197,94,.1); }
-.guide-tab.active.c-amber  { border-color:#F59E0B; color:#F59E0B; background:rgba(245,158,11,.1); }
-.guide-tab.active.c-blue   { border-color:#3B82F6; color:#3B82F6; background:rgba(59,130,246,.1); }
-.guide-tab.active.c-purple { border-color:#A855F7; color:#A855F7; background:rgba(168,85,247,.1); }
-.guide-tab.active.c-cyan   { border-color:#06B6D4; color:#06B6D4; background:rgba(6,182,212,.1); }
-.guide-tab.active.c-orange { border-color:#F97316; color:#F97316; background:rgba(249,115,22,.1); }
+.guide-tab.c-green { --tc:light-dark(#15803D,#22C55E); }
+.guide-tab.c-amber { --tc:light-dark(#B45309,#F59E0B); }
+.guide-tab.c-blue  { --tc:light-dark(#1D4ED8,#3B82F6); }
+.guide-tab.c-purple{ --tc:light-dark(#6D28D9,#A855F7); }
+.guide-tab.c-cyan  { --tc:light-dark(#0E7490,#06B6D4); }
+.guide-tab.c-orange{ --tc:light-dark(#C2410C,#F97316); }
+.guide-tab.active.c-green  { border-color:#22C55E; color:light-dark(#15803D,#22C55E); background:rgba(34,197,94,.1); }
+.guide-tab.active.c-amber  { border-color:#F59E0B; color:light-dark(#B45309,#F59E0B); background:rgba(245,158,11,.1); }
+.guide-tab.active.c-blue   { border-color:#3B82F6; color:light-dark(#1D4ED8,#3B82F6); background:rgba(59,130,246,.1); }
+.guide-tab.active.c-purple { border-color:#A855F7; color:light-dark(#6D28D9,#A855F7); background:rgba(168,85,247,.1); }
+.guide-tab.active.c-cyan   { border-color:#06B6D4; color:light-dark(#0E7490,#06B6D4); background:rgba(6,182,212,.1); }
+.guide-tab.active.c-orange { border-color:#F97316; color:light-dark(#C2410C,#F97316); background:rgba(249,115,22,.1); }
 
 /* Content panes */
 .guide-pane { display:none; }
@@ -49,82 +49,82 @@
 /* Category header */
 .cat-header { background:var(--bg-card); border:1px solid var(--b2); border-radius:14px; padding:20px 24px; margin-bottom:20px; display:flex; align-items:flex-start; gap:20px; }
 .cat-icon { width:48px; height:48px; border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:20px; flex-shrink:0; }
-.cat-icon.green  { background:rgba(34,197,94,.15);  color:#22C55E; }
-.cat-icon.amber  { background:rgba(245,158,11,.15); color:#F59E0B; }
-.cat-icon.blue   { background:rgba(59,130,246,.15); color:#3B82F6; }
-.cat-icon.purple { background:rgba(168,85,247,.15); color:#A855F7; }
-.cat-icon.cyan   { background:rgba(6,182,212,.15);  color:#06B6D4; }
-.cat-icon.orange { background:rgba(249,115,22,.15); color:#F97316; }
-.cat-info h2 { font-size:18px; font-weight:800; color:#F8FAFC; margin:0 0 6px; }
-.cat-info p  { font-size:13px; color:#94A3B8; margin:0; line-height:1.6; }
+.cat-icon.green  { background:rgba(34,197,94,.15);  color:light-dark(#15803D,#22C55E); }
+.cat-icon.amber  { background:rgba(245,158,11,.15); color:light-dark(#B45309,#F59E0B); }
+.cat-icon.blue   { background:rgba(59,130,246,.15); color:light-dark(#1D4ED8,#3B82F6); }
+.cat-icon.purple { background:rgba(168,85,247,.15); color:light-dark(#6D28D9,#A855F7); }
+.cat-icon.cyan   { background:rgba(6,182,212,.15);  color:light-dark(#0E7490,#06B6D4); }
+.cat-icon.orange { background:rgba(249,115,22,.15); color:light-dark(#C2410C,#F97316); }
+.cat-info h2 { font-size:18px; font-weight:800; color:var(--text,#F8FAFC); margin:0 0 6px; }
+.cat-info p  { font-size:13px; color:var(--text-3,#94A3B8); margin:0; line-height:1.6; }
 .cat-count { margin-left:auto; text-align:right; flex-shrink:0; }
-.cat-count span { display:block; font-size:26px; font-weight:900; font-family:'JetBrains Mono',monospace; color:#F8FAFC; }
-.cat-count small { font-size:11px; color:#64748B; text-transform:uppercase; letter-spacing:.5px; }
+.cat-count span { display:block; font-size:26px; font-weight:900; font-family:'JetBrains Mono',monospace; color:var(--text,#F8FAFC); }
+.cat-count small { font-size:11px; color:var(--muted,#64748B); text-transform:uppercase; letter-spacing:.5px; }
 
 /* Strategy cards grid */
 .strategy-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(320px,1fr)); gap:14px; margin-bottom:28px; }
 .strat-card { background:var(--bg-card); border:1px solid var(--b2); border-radius:12px; padding:18px; transition:border-color .2s; }
 .strat-card:hover { border-color:rgba(59,130,246,.4); }
-.strat-name { font-size:14px; font-weight:700; color:#F1F5F9; margin:0 0 6px; }
-.strat-desc { font-size:12px; color:#64748B; line-height:1.5; margin:0 0 12px; min-height:36px; }
+.strat-name { font-size:14px; font-weight:700; color:var(--text,#F1F5F9); margin:0 0 6px; }
+.strat-desc { font-size:12px; color:var(--muted,#64748B); line-height:1.5; margin:0 0 12px; min-height:36px; }
 .strat-params { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
 .param-chip { padding:3px 9px; border-radius:6px; font-size:11px; font-weight:600; font-family:'JetBrains Mono',monospace; }
-.chip-sl  { background:rgba(239,68,68,.15);  color:#EF4444; }
-.chip-t1  { background:rgba(34,197,94,.15);  color:#22C55E; }
-.chip-t2  { background:rgba(59,130,246,.15); color:#3B82F6; }
-.chip-vix { background:rgba(245,158,11,.15); color:#F59E0B; }
-.chip-time{ background:rgba(168,85,247,.15); color:#A855F7; }
-.strat-bt { display:flex; align-items:center; gap:8px; padding-top:10px; border-top:1px solid rgba(255,255,255,.04); }
-.bt-win  { font-size:11px; font-weight:700; color:#22C55E; }
-.bt-ret  { font-size:11px; font-weight:700; color:#3B82F6; }
-.bt-na   { font-size:11px; color:#475569; }
-.bt-label{ font-size:10px; color:#64748B; }
+.chip-sl  { background:rgba(239,68,68,.15);  color:light-dark(#B91C1C,#EF4444); }
+.chip-t1  { background:rgba(34,197,94,.15);  color:light-dark(#15803D,#22C55E); }
+.chip-t2  { background:rgba(59,130,246,.15); color:light-dark(#1D4ED8,#3B82F6); }
+.chip-vix { background:rgba(245,158,11,.15); color:light-dark(#B45309,#F59E0B); }
+.chip-time{ background:rgba(168,85,247,.15); color:light-dark(#6D28D9,#A855F7); }
+.strat-bt { display:flex; align-items:center; gap:8px; padding-top:10px; border-top:1px solid var(--border,rgba(255,255,255,.04)); }
+.bt-win  { font-size:11px; font-weight:700; color:light-dark(#15803D,#22C55E); }
+.bt-ret  { font-size:11px; font-weight:700; color:light-dark(#1D4ED8,#3B82F6); }
+.bt-na   { font-size:11px; color:var(--muted,#475569); }
+.bt-label{ font-size:10px; color:var(--muted,#64748B); }
 
 /* How it works flow */
 .flow-section { background:var(--bg-card); border:1px solid var(--b2); border-radius:14px; padding:24px; margin-bottom:20px; }
-.flow-section h3 { font-size:15px; font-weight:800; color:#F1F5F9; margin:0 0 16px; display:flex; align-items:center; gap:10px; }
+.flow-section h3 { font-size:15px; font-weight:800; color:var(--text,#F1F5F9); margin:0 0 16px; display:flex; align-items:center; gap:10px; }
 .flow-steps { display:flex; gap:0; align-items:stretch; }
 .flow-step { flex:1; text-align:center; padding:16px 12px; position:relative; }
 .flow-step::after { content:''; position:absolute; right:0; top:50%; transform:translateY(-50%); width:0; height:0; border-top:8px solid transparent; border-bottom:8px solid transparent; border-left:10px solid rgba(59,130,246,.3); }
 .flow-step:last-child::after { display:none; }
 .flow-step-icon { width:40px; height:40px; border-radius:50%; background:rgba(59,130,246,.15); border:2px solid rgba(59,130,246,.3); display:flex; align-items:center; justify-content:center; margin:0 auto 8px; font-size:16px; color:var(--b); }
-.flow-step-title { font-size:12px; font-weight:700; color:#F1F5F9; margin-bottom:4px; }
-.flow-step-desc  { font-size:11px; color:#64748B; line-height:1.4; }
+.flow-step-title { font-size:12px; font-weight:700; color:var(--text,#F1F5F9); margin-bottom:4px; }
+.flow-step-desc  { font-size:11px; color:var(--muted,#64748B); line-height:1.4; }
 
 /* Risk levels */
 .risk-table { width:100%; border-collapse:collapse; }
-.risk-table th { text-align:left; padding:10px 14px; font-size:11px; color:#64748B; text-transform:uppercase; letter-spacing:.5px; border-bottom:1px solid var(--b2); }
-.risk-table td { padding:12px 14px; font-size:13px; border-bottom:1px solid rgba(255,255,255,.04); }
+.risk-table th { text-align:left; padding:10px 14px; font-size:11px; color:var(--muted,#64748B); text-transform:uppercase; letter-spacing:.5px; border-bottom:1px solid var(--b2); }
+.risk-table td { padding:12px 14px; font-size:13px; border-bottom:1px solid var(--border,rgba(255,255,255,.04)); }
 .risk-badge { display:inline-flex; align-items:center; gap:4px; padding:3px 10px; border-radius:5px; font-size:11px; font-weight:700; }
-.risk-high   { background:rgba(239,68,68,.15);  color:#EF4444; }
-.risk-med    { background:rgba(245,158,11,.15);  color:#F59E0B; }
-.risk-low    { background:rgba(34,197,94,.15);   color:#22C55E; }
+.risk-high   { background:rgba(239,68,68,.15);  color:light-dark(#B91C1C,#EF4444); }
+.risk-med    { background:rgba(245,158,11,.15);  color:light-dark(#B45309,#F59E0B); }
+.risk-low    { background:rgba(34,197,94,.15);   color:light-dark(#15803D,#22C55E); }
 
 /* Deploy guide */
 .deploy-steps { counter-reset:step; }
-.deploy-step { display:flex; gap:16px; padding:16px 0; border-bottom:1px solid rgba(255,255,255,.04); }
+.deploy-step { display:flex; gap:16px; padding:16px 0; border-bottom:1px solid var(--border,rgba(255,255,255,.04)); }
 .deploy-step:last-child { border-bottom:none; }
 .step-num { width:32px; height:32px; border-radius:50%; background:var(--b); color:#fff; font-weight:900; font-size:13px; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
-.step-content h4 { font-size:13px; font-weight:700; color:#F1F5F9; margin:0 0 4px; }
-.step-content p  { font-size:12px; color:#64748B; margin:0; line-height:1.5; }
-.step-content code { background:rgba(59,130,246,.1); border:1px solid rgba(59,130,246,.2); border-radius:4px; padding:1px 6px; font-size:11px; color:#93C5FD; font-family:'JetBrains Mono',monospace; }
+.step-content h4 { font-size:13px; font-weight:700; color:var(--text,#F1F5F9); margin:0 0 4px; }
+.step-content p  { font-size:12px; color:var(--muted,#64748B); margin:0; line-height:1.5; }
+.step-content code { background:rgba(59,130,246,.1); border:1px solid rgba(59,130,246,.2); border-radius:4px; padding:1px 6px; font-size:11px; color:light-dark(#1D4ED8,#93C5FD); font-family:'JetBrains Mono',monospace; }
 
 /* Best picks table */
 .picks-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }
 .pick-card { background:var(--bg-card); border-radius:12px; padding:16px; border:1px solid var(--b2); }
 .pick-card.top { border-color:rgba(34,197,94,.3); background:rgba(34,197,94,.04); }
-.pick-label { font-size:10px; color:#64748B; text-transform:uppercase; letter-spacing:.5px; margin-bottom:8px; }
-.pick-name  { font-size:14px; font-weight:800; color:#F1F5F9; margin-bottom:6px; }
+.pick-label { font-size:10px; color:var(--muted,#64748B); text-transform:uppercase; letter-spacing:.5px; margin-bottom:8px; }
+.pick-name  { font-size:14px; font-weight:800; color:var(--text,#F1F5F9); margin-bottom:6px; }
 .pick-stats { display:flex; gap:12px; }
 .pick-stat  { text-align:center; }
 .pick-stat .val { font-size:18px; font-weight:900; font-family:'JetBrains Mono',monospace; }
-.pick-stat .lbl { font-size:10px; color:#64748B; }
+.pick-stat .lbl { font-size:10px; color:var(--muted,#64748B); }
 
 /* Glossary */
 .glossary-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:12px; }
 .gloss-item { background:var(--bg-card); border:1px solid var(--b2); border-radius:10px; padding:14px 16px; }
-.gloss-term { font-size:13px; font-weight:800; color:#93C5FD; margin-bottom:4px; }
-.gloss-def  { font-size:12px; color:#94A3B8; line-height:1.5; }
+.gloss-term { font-size:13px; font-weight:800; color:light-dark(#1D4ED8,#93C5FD); margin-bottom:4px; }
+.gloss-def  { font-size:12px; color:var(--text-3,#94A3B8); line-height:1.5; }
 
 /* Alert box */
 .alert-box { border-radius:10px; padding:14px 16px; margin-bottom:16px; display:flex; gap:12px; }
@@ -135,7 +135,7 @@
 .alert-info i    { color:var(--b); }
 .alert-warning i { color:var(--am); }
 .alert-success i { color:var(--g); }
-.alert-box p { font-size:13px; color:#94A3B8; margin:0; line-height:1.5; }
+.alert-box p { font-size:13px; color:var(--text-3,#94A3B8); margin:0; line-height:1.5; }
 
 @media(max-width:768px) {
   .stats-strip { grid-template-columns:repeat(2,1fr); }
@@ -160,19 +160,19 @@
 <!-- STATS STRIP -->
 <div class="stats-strip">
   <div class="stat-card">
-    <div class="stat-num" style="color:#3B82F6;">{{ total_strategies }}</div>
+    <div class="stat-num" style="color:light-dark(#1D4ED8,#3B82F6);">{{ total_strategies }}</div>
     <div class="stat-lbl">Total Strategies</div>
   </div>
   <div class="stat-card">
-    <div class="stat-num" style="color:#22C55E;">3</div>
+    <div class="stat-num" style="color:light-dark(#15803D,#22C55E);">3</div>
     <div class="stat-lbl">Trade Categories</div>
   </div>
   <div class="stat-card">
-    <div class="stat-num" style="color:#F59E0B;">90d</div>
+    <div class="stat-num" style="color:light-dark(#B45309,#F59E0B);">90d</div>
     <div class="stat-lbl">Backtest Period</div>
   </div>
   <div class="stat-card">
-    <div class="stat-num" style="color:#A855F7;">24/7</div>
+    <div class="stat-num" style="color:light-dark(#6D28D9,#A855F7);">24/7</div>
     <div class="stat-lbl">Bot Monitoring</div>
   </div>
 </div>
@@ -211,7 +211,7 @@
 
 <!-- QUICK START DEPLOY GUIDE -->
 <div class="flow-section" style="margin-bottom:28px;">
-  <h3><i class="fa-solid fa-rocket" style="color:#22C55E;"></i> How to Deploy an Algo — 5 Steps</h3>
+  <h3><i class="fa-solid fa-rocket" style="color:light-dark(#15803D,#22C55E);"></i> How to Deploy an Algo — 5 Steps</h3>
   <div class="deploy-steps">
     <div class="deploy-step">
       <div class="step-num">1</div>
@@ -253,60 +253,60 @@
 
 <!-- TOP PICKS -->
 <div class="flow-section" style="margin-bottom:28px;">
-  <h3><i class="fa-solid fa-trophy" style="color:#F59E0B;"></i> Best Strategies by Profile (90-Day Backtest)</h3>
+  <h3><i class="fa-solid fa-trophy" style="color:light-dark(#B45309,#F59E0B);"></i> Best Strategies by Profile (90-Day Backtest)</h3>
   <div class="picks-grid">
     <div class="pick-card top">
       <div class="pick-label">Best for Beginners</div>
       <div class="pick-name">Gap Fill Reversal</div>
       <div class="pick-stats">
-        <div class="pick-stat"><div class="val" style="color:#22C55E;">70%</div><div class="lbl">Win Rate</div></div>
-        <div class="pick-stat"><div class="val" style="color:#3B82F6;">+174%</div><div class="lbl">90d Return</div></div>
-        <div class="pick-stat"><div class="val" style="color:#F59E0B;">10</div><div class="lbl">Trades</div></div>
+        <div class="pick-stat"><div class="val" style="color:light-dark(#15803D,#22C55E);">70%</div><div class="lbl">Win Rate</div></div>
+        <div class="pick-stat"><div class="val" style="color:light-dark(#1D4ED8,#3B82F6);">+174%</div><div class="lbl">90d Return</div></div>
+        <div class="pick-stat"><div class="val" style="color:light-dark(#B45309,#F59E0B);">10</div><div class="lbl">Trades</div></div>
       </div>
     </div>
     <div class="pick-card top">
       <div class="pick-label">Best Option Selling</div>
       <div class="pick-name">Iron Condor</div>
       <div class="pick-stats">
-        <div class="pick-stat"><div class="val" style="color:#22C55E;">54%</div><div class="lbl">Win Rate</div></div>
-        <div class="pick-stat"><div class="val" style="color:#3B82F6;">+312%</div><div class="lbl">90d Return</div></div>
-        <div class="pick-stat"><div class="val" style="color:#F59E0B;">43</div><div class="lbl">Trades</div></div>
+        <div class="pick-stat"><div class="val" style="color:light-dark(#15803D,#22C55E);">54%</div><div class="lbl">Win Rate</div></div>
+        <div class="pick-stat"><div class="val" style="color:light-dark(#1D4ED8,#3B82F6);">+312%</div><div class="lbl">90d Return</div></div>
+        <div class="pick-stat"><div class="val" style="color:light-dark(#B45309,#F59E0B);">43</div><div class="lbl">Trades</div></div>
       </div>
     </div>
     <div class="pick-card top">
       <div class="pick-label">Best SMC Strategy</div>
       <div class="pick-name">Fair Value Gap (SMC)</div>
       <div class="pick-stats">
-        <div class="pick-stat"><div class="val" style="color:#22C55E;">60%</div><div class="lbl">Win Rate</div></div>
-        <div class="pick-stat"><div class="val" style="color:#3B82F6;">+36%</div><div class="lbl">90d Return</div></div>
-        <div class="pick-stat"><div class="val" style="color:#F59E0B;">5</div><div class="lbl">Trades</div></div>
+        <div class="pick-stat"><div class="val" style="color:light-dark(#15803D,#22C55E);">60%</div><div class="lbl">Win Rate</div></div>
+        <div class="pick-stat"><div class="val" style="color:light-dark(#1D4ED8,#3B82F6);">+36%</div><div class="lbl">90d Return</div></div>
+        <div class="pick-stat"><div class="val" style="color:light-dark(#B45309,#F59E0B);">5</div><div class="lbl">Trades</div></div>
       </div>
     </div>
     <div class="pick-card">
       <div class="pick-label">Best for Trending Market</div>
       <div class="pick-name">Trend Day Ride</div>
       <div class="pick-stats">
-        <div class="pick-stat"><div class="val" style="color:#22C55E;">57%</div><div class="lbl">Win Rate</div></div>
-        <div class="pick-stat"><div class="val" style="color:#3B82F6;">+80%</div><div class="lbl">90d Return</div></div>
-        <div class="pick-stat"><div class="val" style="color:#F59E0B;">7</div><div class="lbl">Trades</div></div>
+        <div class="pick-stat"><div class="val" style="color:light-dark(#15803D,#22C55E);">57%</div><div class="lbl">Win Rate</div></div>
+        <div class="pick-stat"><div class="val" style="color:light-dark(#1D4ED8,#3B82F6);">+80%</div><div class="lbl">90d Return</div></div>
+        <div class="pick-stat"><div class="val" style="color:light-dark(#B45309,#F59E0B);">7</div><div class="lbl">Trades</div></div>
       </div>
     </div>
     <div class="pick-card">
       <div class="pick-label">Best Premium Seller</div>
       <div class="pick-name">Short Straddle</div>
       <div class="pick-stats">
-        <div class="pick-stat"><div class="val" style="color:#22C55E;">56%</div><div class="lbl">Win Rate</div></div>
-        <div class="pick-stat"><div class="val" style="color:#3B82F6;">+220%</div><div class="lbl">90d Return</div></div>
-        <div class="pick-stat"><div class="val" style="color:#F59E0B;">54</div><div class="lbl">Trades</div></div>
+        <div class="pick-stat"><div class="val" style="color:light-dark(#15803D,#22C55E);">56%</div><div class="lbl">Win Rate</div></div>
+        <div class="pick-stat"><div class="val" style="color:light-dark(#1D4ED8,#3B82F6);">+220%</div><div class="lbl">90d Return</div></div>
+        <div class="pick-stat"><div class="val" style="color:light-dark(#B45309,#F59E0B);">54</div><div class="lbl">Trades</div></div>
       </div>
     </div>
     <div class="pick-card">
       <div class="pick-label">Best Smart Money</div>
       <div class="pick-name">Liquidity Sweep</div>
       <div class="pick-stats">
-        <div class="pick-stat"><div class="val" style="color:#22C55E;">40%</div><div class="lbl">Win Rate</div></div>
-        <div class="pick-stat"><div class="val" style="color:#3B82F6;">+33%</div><div class="lbl">90d Return</div></div>
-        <div class="pick-stat"><div class="val" style="color:#F59E0B;">5</div><div class="lbl">Trades</div></div>
+        <div class="pick-stat"><div class="val" style="color:light-dark(#15803D,#22C55E);">40%</div><div class="lbl">Win Rate</div></div>
+        <div class="pick-stat"><div class="val" style="color:light-dark(#1D4ED8,#3B82F6);">+33%</div><div class="lbl">90d Return</div></div>
+        <div class="pick-stat"><div class="val" style="color:light-dark(#B45309,#F59E0B);">5</div><div class="lbl">Trades</div></div>
       </div>
     </div>
   </div>
@@ -348,7 +348,7 @@
       </thead>
       <tbody>
         <tr>
-          <td style="color:#22C55E;font-weight:700;">Option Buying</td>
+          <td style="color:light-dark(#15803D,#22C55E);font-weight:700;">Option Buying</td>
           <td>₹5,000–₹15,000/lot</td>
           <td>Beginner–Mid</td>
           <td><span class="risk-badge risk-high">HIGH</span></td>
@@ -356,7 +356,7 @@
           <td>Trending + volatile</td>
         </tr>
         <tr>
-          <td style="color:#F59E0B;font-weight:700;">Option Selling</td>
+          <td style="color:light-dark(#B45309,#F59E0B);font-weight:700;">Option Selling</td>
           <td>₹50,000–₹2L/lot</td>
           <td>Advanced</td>
           <td><span class="risk-badge risk-med">MEDIUM</span></td>
@@ -364,7 +364,7 @@
           <td>Sideways, low VIX</td>
         </tr>
         <tr>
-          <td style="color:#3B82F6;font-weight:700;">Futures</td>
+          <td style="color:light-dark(#1D4ED8,#3B82F6);font-weight:700;">Futures</td>
           <td>₹30,000–₹1L/lot</td>
           <td>Intermediate</td>
           <td><span class="risk-badge risk-high">HIGH</span></td>
@@ -372,7 +372,7 @@
           <td>Strong directional</td>
         </tr>
         <tr>
-          <td style="color:#A855F7;font-weight:700;">Smart Money (SMC)</td>
+          <td style="color:light-dark(#6D28D9,#A855F7);font-weight:700;">Smart Money (SMC)</td>
           <td>₹5,000–₹15,000/lot</td>
           <td>Advanced</td>
           <td><span class="risk-badge risk-med">MEDIUM</span></td>
@@ -380,7 +380,7 @@
           <td>Any — precision entries</td>
         </tr>
         <tr>
-          <td style="color:#06B6D4;font-weight:700;">Wyckoff</td>
+          <td style="color:light-dark(#0E7490,#06B6D4);font-weight:700;">Wyckoff</td>
           <td>₹5,000–₹15,000/lot</td>
           <td>Expert</td>
           <td><span class="risk-badge risk-low">LOW</span></td>
@@ -410,7 +410,7 @@
   <div class="strategy-grid">
     {% for s in cat.strategies %}
     <div class="strat-card">
-      <div class="strat-name"><i class="fa-solid fa-code-branch" style="color:#475569;font-size:10px;margin-right:5px;"></i>{{ s.name }}</div>
+      <div class="strat-name"><i class="fa-solid fa-code-branch" style="color:var(--muted,#475569);font-size:10px;margin-right:5px;"></i>{{ s.name }}</div>
       <div class="strat-desc">{{ s.description|default:"Advanced strategy plugin with entry conditions, risk management, and AI explanation." }}</div>
       <div class="strat-params">
         {% if s.sl_pct %}
@@ -452,7 +452,7 @@
   </div>
 
   <div class="flow-section">
-    <h3><i class="fa-solid fa-shield" style="color:#EF4444;"></i> Automatic Safety Guards</h3>
+    <h3><i class="fa-solid fa-shield" style="color:light-dark(#B91C1C,#EF4444);"></i> Automatic Safety Guards</h3>
     <div class="deploy-steps">
       <div class="deploy-step">
         <div class="step-num" style="background:#EF4444;">1</div>
@@ -507,15 +507,15 @@
   </div>
 
   <div class="flow-section">
-    <h3><i class="fa-solid fa-gauge-high" style="color:#3B82F6;"></i> Reading Confidence Score (0–100)</h3>
+    <h3><i class="fa-solid fa-gauge-high" style="color:light-dark(#1D4ED8,#3B82F6);"></i> Reading Confidence Score (0–100)</h3>
     <table class="risk-table">
       <thead><tr><th>Score</th><th>Grade</th><th>Action</th><th>Position Size</th></tr></thead>
       <tbody>
-        <tr><td style="color:#22C55E;font-weight:700;">80–100</td><td>A+</td><td>High conviction — enter</td><td>Full size (1–2 lots)</td></tr>
-        <tr><td style="color:#22C55E;font-weight:700;">70–79</td><td>A</td><td>Strong signal — enter</td><td>Full size</td></tr>
-        <tr><td style="color:#3B82F6;font-weight:700;">60–69</td><td>B</td><td>Moderate — enter carefully</td><td>Half size</td></tr>
-        <tr><td style="color:#F59E0B;font-weight:700;">50–59</td><td>C</td><td>Weak — paper only</td><td>Skip in live mode</td></tr>
-        <tr><td style="color:#EF4444;font-weight:700;">&lt; 50</td><td>D</td><td>No signal — skip</td><td>Do not enter</td></tr>
+        <tr><td style="color:light-dark(#15803D,#22C55E);font-weight:700;">80–100</td><td>A+</td><td>High conviction — enter</td><td>Full size (1–2 lots)</td></tr>
+        <tr><td style="color:light-dark(#15803D,#22C55E);font-weight:700;">70–79</td><td>A</td><td>Strong signal — enter</td><td>Full size</td></tr>
+        <tr><td style="color:light-dark(#1D4ED8,#3B82F6);font-weight:700;">60–69</td><td>B</td><td>Moderate — enter carefully</td><td>Half size</td></tr>
+        <tr><td style="color:light-dark(#B45309,#F59E0B);font-weight:700;">50–59</td><td>C</td><td>Weak — paper only</td><td>Skip in live mode</td></tr>
+        <tr><td style="color:light-dark(#B91C1C,#EF4444);font-weight:700;">&lt; 50</td><td>D</td><td>No signal — skip</td><td>Do not enter</td></tr>
       </tbody>
     </table>
   </div>

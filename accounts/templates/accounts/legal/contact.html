@@ -1,0 +1,11 @@
+{% extends "accounts/legal/_base.html" %}
+{% block body %}
+<h2>Support</h2>
+<p>Email: <a href="mailto:{{ L.email }}">{{ L.email }}</a>{% if L.phone %} · Phone: {{ L.phone }}{% else %} · Phone: <span class="fill">to be filled</span>{% endif %}<br>We reply within one working day (Mon–Fri, 9 AM–6 PM IST).</p>
+<h2>Business details</h2>
+<p>{% if L.company %}{{ L.company }}{% else %}<span class="fill">registered business name — to be filled</span>{% endif %}<br>
+{% if L.address %}{{ L.address|linebreaksbr }}{% else %}<span class="fill">registered address — to be filled</span>{% endif %}</p>
+{% if L.sebi_ra_number %}<p>SEBI Research Analyst registration: <strong>{{ L.sebi_ra_number }}</strong></p>{% endif %}
+<h2>Grievances</h2>
+<p>Grievance Officer: {% if L.grievance_officer %}{{ L.grievance_officer }}{% else %}<span class="fill">name — to be filled</span>{% endif %}, <a href="mailto:{{ L.email }}">{{ L.email }}</a>. We acknowledge complaints within 48 hours and aim to resolve them within 30 days.{% if L.sebi_ra_number %} If unresolved, you may escalate on SEBI SCORES (scores.sebi.gov.in) or the Online Dispute Resolution portal (smartodr.in).{% endif %}</p>
+{% endblock %}

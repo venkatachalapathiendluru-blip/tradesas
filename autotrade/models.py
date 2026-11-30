@@ -30,6 +30,17 @@ class EncryptedTextField(models.TextField):
         return name, path, args, kwargs
 
 
+# Signal engines a user can choose to auto-trade (TradeSignal.strategy_source).
+SIGNAL_SOURCE_CHOICES = [
+    ("TREND", "Trend (master engine)"),
+    ("SMARTMONEY", "Smart Money"),
+    ("VOLPROFILE", "Volume Profile"),
+    ("SCALP", "Quick Scalp"),
+    ("OCCHAIN", "Option-Chain OI"),
+    ("NIGHTPLAN", "Night Plan (overnight)"),
+]
+
+
 class AutoTradeProfile(models.Model):
     """Per-user auto-trade configuration and Upstox token."""
 
@@ -110,6 +121,16 @@ class AutoTradeProfile(models.Model):
     lots_per_trade = models.IntegerField(default=1)
     max_open_trades = models.IntegerField(default=2)
     daily_loss_limit = models.DecimalField(max_digits=8, decimal_places=2, default=3000)
+    # Daily profit goal. NULL = follow the platform default
+    # (settings.AUTOTRADE_DEFAULT_DAILY_TARGET); a number is this user's own goal.
+    # Once realised P&L reaches it, new entries stop for the rest of the day.
+    daily_profit_target = models.DecimalField(
+        max_digits=8, decimal_places=2, null=True, blank=True,
+        help_text="Own daily profit goal in rupees; empty = platform default",
+    )
+    # Latch: the day the goal was reached. Keeps trading stopped even if a
+    # trade closing later in the day pulls realised P&L back under the goal.
+    target_reached_on = models.DateField(null=True, blank=True)
     min_confidence = models.CharField(
         max_length=8, choices=CONF_CHOICES, default="HIGH"
     )
@@ -118,6 +139,24 @@ class AutoTradeProfile(models.Model):
         default="NIFTY,SENSEX",
         help_text="Comma-separated: NIFTY,SENSEX,BANKNIFTY",
     )
+    # Which signal engines this user auto-trades. TREND is the master engine
+    # (the only one that traded before this setting existed); the others are
+    # opt-in. Engine auto-weighting still blocks any engine whose rolling
+    # win rate is below 35%, whatever the user ticks.
+    signal_sources = models.CharField(
+        max_length=120,
+        default="TREND",
+        help_text="Comma-separated: " + ",".join(k for k, _ in SIGNAL_SOURCE_CHOICES),
+    )
+    # Position sizing: FIXED = lots_per_trade; CAPITAL = lots derived from
+    # trading_capital and risk_per_trade_pct for each trade's actual SL risk.
+    sizing_mode = models.CharField(
+        max_length=8,
+        choices=[("FIXED", "Fixed lots"), ("CAPITAL", "Based on capital")],
+        default="FIXED",
+    )
+    trading_capital = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    risk_per_trade_pct = models.DecimalField(max_digits=4, decimal_places=2, default=2)
     # War Room "Auto Paper" toggle — persisted per user so it survives
     # new tabs/sessions (previously sessionStorage-only, resetting to OFF).
     auto_paper_enabled = models.BooleanField(
@@ -196,6 +235,23 @@ class AutoTradeProfile(models.Model):
         help_text="Reason trading is paused (auto-set when limits hit)",
     )
 
+    # ── Day-end handling ──────────────────────────────────────────────────────
+    # carry_forward=True: this user's positions are NOT force-closed by
+    # eod_close_all — they are held past the session. (A live MIS position is
+    # still squared off by the broker at its own cutoff; carry-forward is only
+    # guaranteed for paper and NRML positions.)
+    carry_forward = models.BooleanField(
+        default=False,
+        help_text="Hold positions past the session instead of auto-closing at 3:24 PM",
+    )
+    # Set when the user cancels the 10-second "closing all positions" popup.
+    # eod_close_all leaves that user's positions alone for the rest of the day.
+    eod_close_skip_date = models.DateField(
+        null=True,
+        blank=True,
+        help_text="Date on which the user cancelled the EOD auto-close",
+    )
+
     def reset_daily_pnl_if_needed(self):
         today = timezone.now().date()
         if self.pnl_reset_date != today:
@@ -223,6 +279,42 @@ class AutoTradeProfile(models.Model):
         self.reset_daily_pnl_if_needed()
         return float(self.daily_pnl) > -float(self.daily_loss_limit)
 
+    # ── Daily profit goal ────────────────────────────────────────────────────
+    @staticmethod
+    def system_daily_target() -> float:
+        from django.conf import settings
+
+        return max(float(getattr(settings, "AUTOTRADE_DEFAULT_DAILY_TARGET", 0) or 0), 0.0)
+
+    @staticmethod
+    def system_daily_loss_limit() -> float:
+        from django.conf import settings
+
+        return max(float(getattr(settings, "AUTOTRADE_DEFAULT_DAILY_LOSS", 3000) or 3000), 500.0)
+
+    @property
+    def target_is_custom(self) -> bool:
+        return self.daily_profit_target is not None
+
+    def effective_daily_target(self) -> float:
+        """Rupee goal in force for this user (0 = no goal)."""
+        if self.daily_profit_target is not None:
+            return max(float(self.daily_profit_target), 0.0)
+        return self.system_daily_target()
+
+    def target_reached(self) -> bool:
+        """True once today's realised P&L met the goal (latched for the day)."""
+        self.reset_daily_pnl_if_needed()
+        today = timezone.now().date()
+        if self.target_reached_on == today:
+            return True
+        goal = self.effective_daily_target()
+        if goal > 0 and float(self.daily_pnl) >= goal:
+            self.target_reached_on = today
+            self.save(update_fields=["target_reached_on"])
+            return True
+        return False
+
     def within_consecutive_loss_limit(self):
         return self.consecutive_losses < self.max_consecutive_losses
 
@@ -239,6 +331,12 @@ class AutoTradeProfile(models.Model):
             )
         if not self.within_loss_limit():
             return False, f"Daily loss limit ₹{self.daily_loss_limit} reached"
+        if self.target_reached():
+            return (
+                False,
+                f"Daily profit target ₹{self.effective_daily_target():,.0f} reached — "
+                "trading resumes tomorrow",
+            )
         if not self.within_consecutive_loss_limit():
             return (
                 False,
@@ -258,9 +356,18 @@ class AutoTradeProfile(models.Model):
         else:
             self.consecutive_losses = 0
         self.save(update_fields=["trades_today", "daily_pnl", "consecutive_losses"])
+        self.target_reached()  # latch the moment the goal is met
 
     def index_list(self):
         return [i.strip().upper() for i in self.indices.split(",") if i.strip()]
+
+    def source_list(self):
+        return [
+            s.strip().upper() for s in (self.signal_sources or "").split(",") if s.strip()
+        ]
+
+    def accepts_source(self, strategy_source):
+        return (strategy_source or "TREND").upper() in self.source_list()
 
 
 class AutoTrade(models.Model):
@@ -291,12 +398,40 @@ class AutoTrade(models.Model):
     strike = models.IntegerField()
     option_type = models.CharField(max_length=4)  # CE / PE
 
+    # ── Immutable exact-contract identity (forensic audit 2026-09-17) ───
+    # The trade was opened against ONE specific expiry/key. Persisting it here
+    # (from the accepted quote) lets exits/telemetry prove same-contract
+    # equality instead of independently re-resolving the nearest expiry.
+    expiry = models.DateField(
+        null=True, blank=True,
+        help_text="Exact contract expiry (IST date) the trade was filled against",
+    )
+    # Entry quote provenance: the actual accepted quote that set entry_price.
+    # Persisted at fill time — the audit found paper fills outside the signal
+    # entry zone AND blank instrument tokens on every row.
+    entry_quote_observed_at = models.DateTimeField(
+        null=True, blank=True,
+        help_text="Instant the accepted entry quote was observed (payload time)",
+    )
+    entry_quote_age_s = models.FloatField(
+        null=True, blank=True,
+        help_text="Cache-wrapper refresh age in seconds at entry fill",
+    )
+    entry_quote_source = models.CharField(
+        max_length=32, blank=True, default="",
+        help_text="Accepted entry quote source label (upstox / angelone / …)",
+    )
+    entry_quote_provenance = models.CharField(
+        max_length=32, blank=True, default="",
+        help_text="Accepted entry quote provenance (REAL_LIVE / FRESH_CACHE)",
+    )
+
     instrument_token = models.CharField(max_length=64, blank=True)
     lots = models.IntegerField(default=1)
     lot_size = models.IntegerField(default=65)
     quantity = models.IntegerField(default=65)  # lots × lot_size
 
-    # MIS = intraday, force-squared by eod_close_all at 3:28 PM.
+    # MIS = intraday, force-squared by eod_close_all at 3:24 PM.
     # NRML = overnight carry (Night Plan swing trades) — exempt from EOD
     # close and the intraday time-stop; broker DAY SL orders die at close,
     # so monitor_positions enforces the SL in software from the next session.
@@ -510,6 +645,53 @@ class AutoTrade(models.Model):
             f"| {self.status} | {'PAPER' if self.paper_trade else 'LIVE'}"
         )
 
+    # ── Net P&L: one definition for every reader ────────────────────────────
+    # `net_pnl` is the persisted answer; this fallback exists because rows
+    # closed before net_pnl was ever written (all history) still have NULL and
+    # were previously shown as GROSS on every "net" surface — the calendar in
+    # analytics.py and the trade-memory bridge included.
+    #
+    # PAPER positions are never charged brokerage/taxes (the virtual-balance
+    # refund in tasks._close_trade returns cost + pnl with no charge), so net
+    # equals gross for them. LIVE positions subtract both charges.
+    def derived_net_pnl(self) -> float:
+        gross = float(self.pnl or 0)
+        if self.paper_trade:
+            return round(gross, 2)
+        return round(gross - float(self.brokerage or 0) - float(self.taxes or 0), 2)
+
+    def net_pnl_value(self) -> float:
+        """Net P&L to report. Persisted value wins; else derived from charges."""
+        if self.net_pnl is not None:
+            return float(self.net_pnl)
+        return self.derived_net_pnl()
+
+    def apply_net_pnl(self) -> float:
+        """Recompute net_pnl from the CURRENT pnl and persist it on save().
+
+        Called by every close path (tasks._close_trade and
+        api_views._close_trade_locally) so a closed trade always carries its
+        own net figure instead of leaving NULL for readers to guess at.
+        """
+        self.net_pnl = self.derived_net_pnl()
+        return float(self.net_pnl)
+
+    def pnl_entry_price(self) -> float:
+        """Entry price realized P&L is measured from.
+
+        A live trade's ``entry_price`` is the quote the decision was taken
+        at; what was actually paid is the broker's average fill
+        (``fill_price_actual``, set by verify_pending_fills). P&L — and so
+        the daily loss limit — is measured from the fill once the broker has
+        confirmed it, so entry slippage is not left out. Without a confirmed
+        fill (and for paper trades, whose entry_price IS the simulated fill)
+        it falls back to ``entry_price``; live_policy refuses new live
+        entries while P&L was booked on that unconfirmed basis.
+        """
+        if not self.paper_trade and self.fill_price_actual is not None and float(self.fill_price_actual) > 0:
+            return float(self.fill_price_actual)
+        return float(self.entry_price or 0)
+
     def remaining_open_qty(self) -> int:
         """Open quantity still held by this position.
 
@@ -529,9 +711,9 @@ class AutoTrade(models.Model):
         legacy rows (``half_exited`` set, no fill field) on the floor-half rule.
         """
         if self.t1_exit_fill_qty_actual not in (None, 0):
-            return max(self.quantity - self.t1_exit_fill_qty_actual, 1)
+            return max(self.quantity - self.t1_exit_fill_qty_actual, 0)
         if self.half_exited:
-            return max(self.quantity - (self.quantity // 2), 1)
+            return max(self.quantity - (self.quantity // 2), 0)
         return self.quantity
 
 
@@ -1245,6 +1427,9 @@ class FundManagerProfile(models.Model):
     display_name = models.CharField(max_length=100)
     sebi_ra_number = models.CharField(max_length=30, blank=True, help_text="SEBI RA Registration Number")
     is_active = models.BooleanField(default=True)
+    # Live multi-client execution is unlocked ONLY by a superuser setting this
+    # in Django admin. Default False; never set by page visits or user input.
+    live_execution_approved = models.BooleanField(default=False)
     max_clients = models.IntegerField(default=10)
     created_at = models.DateTimeField(auto_now_add=True)
 

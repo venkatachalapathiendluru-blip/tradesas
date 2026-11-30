@@ -1,0 +1,26 @@
+{# All news as simple bullets (marketdata/news_ai/bullets.py) — loaded into the News page dialog. #}
+<div class="nb" lang="{{ b.lang }}">
+  <div class="nb-sum">
+    <b>{{ b.count }}</b> · <span class="up">▲ {{ b.bull }}</span> <span class="dn">▼ {{ b.bear }}</span>
+    <span class="nb-langs">
+      {% for code, name in langs %}<button type="button" class="{% if code == b.lang %}on{% endif %}" data-lang="{{ code }}">{{ name|default:"" }}</button>{% endfor %}
+    </span>
+  </div>
+  {% if b.pending_note %}<p class="nb-note">{{ b.pending_note|default:"" }}</p>{% endif %}
+  {% for g in b.groups %}
+  <section class="nb-g">
+    <h3>{{ g.label|default:"" }} <em>{{ g.items|length }}</em></h3>
+    <ul>
+      {% for it in g.items %}
+      <li class="{{ it.dir|lower }}{% if not it.translated %} en{% endif %}">
+        <span class="nb-d">{% if it.dir == 'BULLISH' %}▲{% elif it.dir == 'BEARISH' %}▼{% else %}●{% endif %}</span>
+        <span class="nb-t">{{ it.text|default:"" }}{% if it.url %} <a href="{{ it.url }}" target="_blank" rel="noopener" aria-label="Open story">↗</a>{% endif %}<small>{{ it.source|default:"" }}{% if it.time %} · {{ it.time }}{% endif %}</small></span>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% empty %}
+  <p class="nb-note">{{ b.ui.empty|default:"" }}</p>
+  {% endfor %}
+  <p class="nb-foot">{{ b.ui.note|default:"" }}</p>
+</div>

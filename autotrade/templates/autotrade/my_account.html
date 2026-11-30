@@ -4,44 +4,58 @@
 <style>
   .acc-grid{display:grid;grid-template-columns:280px 1fr;gap:20px;align-items:start}
   @media(max-width:860px){.acc-grid{grid-template-columns:1fr}}
-  .acc-card{background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:13px;padding:0;overflow:hidden;margin-bottom:16px}
-  .acc-card-hdr{padding:14px 18px;border-bottom:1px solid rgba(255,255,255,.06);font-size:11px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:#4b5563}
+  .acc-card{background:var(--card,#111827);border:1px solid var(--border,rgba(255,255,255,.07));border-radius:13px;padding:0;overflow:hidden;margin-bottom:16px}
+  .acc-card-hdr{padding:14px 18px;border-bottom:1px solid var(--border,rgba(255,255,255,.06));font-size:11px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--muted,#4b5563)}
   .acc-body{padding:18px}
   .acc-field{margin-bottom:14px}
-  .acc-lbl{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:#374151;margin-bottom:5px}
-  .acc-input{width:100%;padding:9px 12px;border-radius:7px;border:1px solid rgba(255,255,255,.1);background:#0f172a;color:#e2e8f0;font-size:13px;font-family:inherit;outline:none;box-sizing:border-box}
+  .acc-lbl{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:light-dark(#374151,#64748B);margin-bottom:5px}
+  .acc-input{width:100%;padding:9px 12px;border-radius:7px;border:1px solid var(--border-2,rgba(255,255,255,.1));background:var(--card,#0f172a);color:var(--text,#e2e8f0);font-size:13px;font-family:inherit;outline:none;box-sizing:border-box}
   .acc-input:focus{border-color:rgba(59,130,246,.4)}
   .acc-input:disabled{opacity:.45;cursor:not-allowed}
   .acc-btn{padding:9px 20px;border-radius:7px;font-size:12px;font-weight:700;border:none;cursor:pointer;background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;font-family:inherit;transition:.15s}
   .acc-btn:hover{background:linear-gradient(135deg,#3b82f6,#2563eb)}
-  .acc-btn.ghost{background:transparent;border:1px solid rgba(255,255,255,.12);color:#6b7280;cursor:pointer}
-  .acc-btn.ghost:hover{background:rgba(255,255,255,.05);color:#9ca3af}
+  .acc-btn.ghost{background:transparent;border:1px solid var(--border-2,rgba(255,255,255,.12));color:var(--muted,#6b7280);cursor:pointer}
+  .acc-btn.ghost:hover{background:color-mix(in srgb,var(--text,#FFFFFF) 5%,transparent);color:var(--text-3,#9ca3af)}
 
   /* Profile sidebar */
   .profile-pic{width:72px;height:72px;border-radius:50%;background:linear-gradient(135deg,#2563eb,#7c3aed);display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:900;color:#fff;font-family:monospace;margin:0 auto 12px}
-  .profile-name{font-size:16px;font-weight:800;color:#e2e8f0;text-align:center;margin-bottom:4px}
-  .profile-email{font-size:11px;color:#4b5563;text-align:center;margin-bottom:14px}
-  .profile-plan{display:inline-block;padding:4px 12px;border-radius:20px;font-size:10px;font-weight:800;background:rgba(124,58,237,.12);border:1px solid rgba(124,58,237,.25);color:#a78bfa;margin:0 auto;display:table}
+  .profile-name{font-size:16px;font-weight:800;color:var(--text,#e2e8f0);text-align:center;margin-bottom:4px}
+  .profile-email{font-size:11px;color:var(--muted,#4b5563);text-align:center;margin-bottom:14px}
+  .profile-plan{display:inline-block;padding:4px 12px;border-radius:20px;font-size:10px;font-weight:800;background:rgba(124,58,237,.12);border:1px solid rgba(124,58,237,.25);color:light-dark(#6D28D9,#a78bfa);margin:0 auto;display:table}
 
   /* Broker card */
-  .broker-chip{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-radius:9px;border:1px solid rgba(255,255,255,.07);background:#0f172a;margin-bottom:8px}
-  .broker-name{font-size:13px;font-weight:700;color:#e2e8f0}
+  .broker-chip{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-radius:9px;border:1px solid var(--border,rgba(255,255,255,.07));background:var(--card,#0f172a);margin-bottom:8px}
+  .broker-name{font-size:13px;font-weight:700;color:var(--text,#e2e8f0)}
   .broker-status{font-size:10px;font-weight:700;padding:3px 8px;border-radius:5px}
-  .broker-status.connected{background:rgba(34,197,94,.1);color:#4ade80;border:1px solid rgba(34,197,94,.2)}
-  .broker-status.disconnected{background:rgba(239,68,68,.08);color:#f87171;border:1px solid rgba(239,68,68,.15)}
+  .broker-status.connected{background:rgba(34,197,94,.1);color:light-dark(#047857,#4ade80);border:1px solid rgba(34,197,94,.2)}
+  .broker-status.disconnected{background:rgba(239,68,68,.08);color:light-dark(#B91C1C,#f87171);border:1px solid rgba(239,68,68,.15)}
 
   /* Toggle */
-  .notif-row{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.04)}
+  .notif-row{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border,rgba(255,255,255,.04))}
   .notif-row:last-child{border-bottom:none}
   .toggle-wrap{position:relative;width:38px;height:20px;cursor:pointer;flex-shrink:0}
   .toggle-input{opacity:0;width:0;height:0;position:absolute}
-  .toggle-slider{position:absolute;inset:0;border-radius:20px;background:rgba(255,255,255,.1);transition:.2s}
+  .toggle-slider{position:absolute;inset:0;border-radius:20px;background:color-mix(in srgb,var(--text,#FFFFFF) 10%,transparent);transition:.2s}
   .toggle-slider::before{content:'';position:absolute;width:16px;height:16px;border-radius:50%;background:#4b5563;top:2px;left:2px;transition:.2s}
   .toggle-input:checked+.toggle-slider{background:#2563eb}
   .toggle-input:checked+.toggle-slider::before{transform:translateX(18px);background:#fff}
+
+  /* Signal sources + lot recommendation */
+  .src-row{display:flex;align-items:center;gap:10px;padding:9px 10px;border:1px solid var(--border,rgba(255,255,255,.06));border-radius:8px;margin-bottom:6px;cursor:pointer}
+  .src-row:hover{border-color:rgba(59,130,246,.35)}
+  .src-row.src-blocked{opacity:.6}
+  .src-stat{font-size:10px;font-weight:700;padding:3px 8px;border-radius:5px;white-space:nowrap;font-family:'JetBrains Mono',monospace}
+  .src-stat.good{background:rgba(34,197,94,.1);color:light-dark(#047857,#4ade80)}
+  .src-stat.warn{background:rgba(245,158,11,.1);color:light-dark(#B45309,#f59e0b)}
+  .src-stat.bad{background:rgba(239,68,68,.08);color:light-dark(#B91C1C,#f87171)}
+  .src-stat.neut{background:color-mix(in srgb,var(--text,#FFFFFF) 6%,transparent);color:var(--muted,#6b7280)}
+  .rec-tbl{width:100%;border-collapse:collapse;font-size:12px}
+  .rec-tbl th{text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted,#6b7280);padding:6px 8px;border-bottom:1px solid var(--border,rgba(255,255,255,.06))}
+  .rec-tbl td{padding:8px;border-bottom:1px solid var(--border,rgba(255,255,255,.04));color:var(--text,#e2e8f0);font-family:'JetBrains Mono',monospace;vertical-align:top}
+  .rec-tbl .c-mut{color:var(--muted,#6b7280);font-size:10px}
 </style>
 
-<div style="font-size:20px;font-weight:800;color:#e2e8f0;margin-bottom:20px">My Account</div>
+<div style="font-size:20px;font-weight:800;color:var(--text,#e2e8f0);margin-bottom:20px">My Account</div>
 
 <div class="acc-grid">
   <!-- Left sidebar -->
@@ -63,7 +77,7 @@
         <div class="broker-chip">
           <div>
             <div class="broker-name">Upstox</div>
-            <div style="font-size:10px;color:#4b5563">Primary Broker</div>
+            <div style="font-size:10px;color:var(--muted,#4b5563)">Primary Broker</div>
           </div>
           {% if profile and profile.upstox_access_token %}
           <span class="broker-status connected">● Connected</span>
@@ -72,7 +86,7 @@
           {% endif %}
         </div>
         {% if profile and profile.upstox_access_token %}
-        <div style="font-size:10px;color:#4b5563;margin-top:8px;margin-bottom:10px">Paper Mode: {% if profile.paper_mode %}<span style="color:#f59e0b">ON</span>{% else %}<span style="color:#4ade80">OFF — Live Trading</span>{% endif %}</div>
+        <div style="font-size:10px;color:var(--muted,#4b5563);margin-top:8px;margin-bottom:10px">Paper Mode: {% if profile.paper_mode %}<span style="color:light-dark(#B45309,#f59e0b)">ON</span>{% else %}<span style="color:light-dark(#047857,#4ade80)">OFF — Live Trading</span>{% endif %}</div>
         {% else %}
         <a href="{% url 'autotrade:connect_upstox' %}" class="acc-btn" style="display:block;text-align:center;text-decoration:none;margin-top:10px">Connect Upstox</a>
         {% endif %}
@@ -83,8 +97,8 @@
     <div class="acc-card">
       <div class="acc-card-hdr">Subscription Plan</div>
       <div class="acc-body">
-        <div style="font-size:13px;font-weight:700;color:#e2e8f0;margin-bottom:4px">{% if request.user.subscription.is_pro %}Pro Plan{% else %}Free Plan{% endif %}</div>
-        <div style="font-size:11px;color:#4b5563;margin-bottom:14px">
+        <div style="font-size:13px;font-weight:700;color:var(--text,#e2e8f0);margin-bottom:4px">{% if request.user.subscription.is_pro %}Pro Plan{% else %}Free Plan{% endif %}</div>
+        <div style="font-size:11px;color:var(--muted,#4b5563);margin-bottom:14px">
           {% if request.user.subscription.is_pro %}
           Expires: {{ request.user.subscription.valid_until|date:"d M Y" }}
           {% else %}
@@ -121,14 +135,83 @@
             <input class="acc-input" value="{{ request.user.email }}" disabled>
           </div>
           <div class="acc-field">
-            <div class="acc-lbl">Phone (optional)</div>
-            <input class="acc-input" name="phone" placeholder="+91 9999999999" value="{{ profile.phone|default:'' }}">
+            <div class="acc-lbl">Mobile Number {% if user_profile.phone_verified %}<span style="color:light-dark(#047857,#4ade80)">✓ verified</span>{% endif %}</div>
+            <input class="acc-input" type="tel" name="phone" inputmode="numeric" placeholder="9876543210" value="{{ user_profile.phone|default:'' }}">
+            {% if not user_profile.phone %}<div style="font-size:10px;color:light-dark(#B45309,#f59e0b);margin-top:4px">Add your mobile so we can reach you about trade alerts and account issues.</div>{% endif %}
           </div>
           <button type="submit" class="acc-btn">Save Changes</button>
         </form>
         {% if messages %}
-        {% for msg in messages %}<div style="margin-top:10px;font-size:12px;color:#4ade80">{{ msg }}</div>{% endfor %}
+        {% for msg in messages %}<div style="margin-top:10px;font-size:12px;color:light-dark(#047857,#4ade80)">{{ msg }}</div>{% endfor %}
         {% endif %}
+      </div>
+    </div>
+
+    <!-- Daily goal & loss limit -->
+    <div class="acc-card" id="daily-goal">
+      <div class="acc-card-hdr">Daily Goal &amp; Loss Limit</div>
+      <div class="acc-body">
+        {% if goal.reached %}
+        <div style="padding:9px 12px;border-radius:8px;margin-bottom:12px;font-size:12px;font-weight:700;background:rgba(34,197,94,.12);color:light-dark(#047857,#4ade80)">
+          Goal reached today (+₹{{ goal.pnl|floatformat:0 }}). No new trades until tomorrow; open trades are still managed.
+        </div>
+        {% endif %}
+        <div style="font-size:12px;color:var(--text-3,#9ca3af);margin-bottom:12px;line-height:1.5">
+          AutoTrade stops opening new trades for you today when realised P&amp;L reaches the goal <b>or</b> falls to the loss limit.
+          Using {% if goal.custom %}<b>your own goal</b>{% elif goal.system_target %}<b>the platform default</b> (goal ₹{{ goal.system_target }}){% else %}<b>the system default</b>: no daily cap — each trade exits at its signal's own Target 1 / Target 2 or Stop Loss{% endif %}.
+          Today: <b style="color:{% if goal.pnl >= 0 %}light-dark(#047857,#4ade80){% else %}light-dark(#B91C1C,#f87171){% endif %}">{% if goal.pnl >= 0 %}+{% else %}−{% endif %}₹{{ goal.pnl|floatformat:0 }}</b>
+        </div>
+        <form method="post" action="{% url 'autotrade:daily_goal_update' %}" id="goalForm">
+          {% csrf_token %}
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+            <div class="acc-field">
+              <div class="acc-lbl">Daily goal — stop at profit (₹)</div>
+              <input class="acc-input" id="gl-target" type="number" name="daily_target" min="100" step="100" value="{% if goal.target %}{{ goal.target }}{% endif %}" placeholder="System default: signal targets">
+            </div>
+            <div class="acc-field">
+              <div class="acc-lbl">Daily loss limit — stop at loss (₹)</div>
+              <input class="acc-input" id="gl-loss" type="number" name="daily_loss" min="500" step="100" value="{{ goal.loss }}">
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="submit" class="acc-btn">Save goal &amp; limit</button>
+            <button type="submit" name="action" value="reset" class="acc-btn ghost" formnovalidate
+                    onclick="return confirm('Go back to the system default? Trades use each signal\'s own targets and stop loss, with a daily loss limit of ₹{{ goal.system_loss }}.')">Reset to system default</button>
+          </div>
+        </form>
+
+        <div class="acc-lbl" style="margin-top:20px">Calculator — what these numbers mean for you</div>
+        <div id="gl-calc" style="overflow-x:auto"></div>
+        <div id="gl-note" style="font-size:10px;color:var(--muted,#6b7280);margin-top:8px;line-height:1.5"></div>
+        {{ goal_rows|json_script:"gl-rows" }}
+        <script>
+        (function () {
+          var rows = JSON.parse(document.getElementById('gl-rows').textContent || '[]');
+          var tg = document.getElementById('gl-target'), ls = document.getElementById('gl-loss');
+          var out = document.getElementById('gl-calc'), note = document.getElementById('gl-note');
+          function inr(v) { return '₹' + Math.round(v).toLocaleString('en-IN'); }
+          function paint() {
+            var T = parseFloat(tg.value) || 0, L = parseFloat(ls.value) || 0;
+            if (!rows.length) { out.innerHTML = '<div class="c-mut" style="font-size:11px">Select at least one index and set your lots to see the calculator.</div>'; note.textContent = ''; return; }
+            var h = '<table class="rec-tbl"><thead><tr><th>Index</th><th>1 winning trade</th><th>1 losing trade</th><th>Wins to reach goal</th><th>Losses to hit limit</th><th>Win rate to break even</th></tr></thead><tbody>';
+            rows.forEach(function (r) {
+              var wins = r.win > 0 && T > 0 ? Math.ceil(T / r.win) : '—';
+              var losses = r.loss > 0 && L > 0 ? Math.ceil(L / r.loss) : '—';
+              var be = (r.win + r.loss) > 0 ? Math.round(r.loss / (r.win + r.loss) * 100) + '%' : '—';
+              h += '<tr><td><b>' + r.index + '</b> <span class="c-mut">' + r.lots + ' lot' + (r.lots > 1 ? 's' : '') + ' · ' + r.qty + ' qty</span></td>' +
+                '<td style="color:light-dark(#047857,#4ade80)">+' + inr(r.win) + ' <span class="c-mut" style="display:block">at T1 (+' + r.t1_pct + '%)</span></td>' +
+                '<td style="color:light-dark(#B91C1C,#f87171)">−' + inr(r.loss) + ' <span class="c-mut" style="display:block">at stop (−' + r.sl_pct + '%)</span></td>' +
+                '<td><b>' + wins + '</b></td><td><b>' + losses + '</b></td><td>' + be + '</td></tr>';
+            });
+            out.innerHTML = h + '</tbody></table>';
+            var rr = (L > 0 && T > 0) ? (T / L).toFixed(2) : '—';
+            note.textContent = (T > 0 ? 'Goal ' + inr(T) + ' vs loss limit ' + inr(L) + ' = ' + rr + ' : 1. ' : 'No daily goal: each trade exits at its signal\'s own targets or stop loss; the day stops at the loss limit ' + inr(L) + '. ') +
+              (T > 0 && L > 0 && T < L ? 'Your goal is smaller than your loss limit — one bad day can erase several good ones. ' : '') +
+              'Estimates use the live (or last) ATM premium, your lot size and each index\'s typical stop; real fills, costs and partial exits differ.';
+          }
+          tg.addEventListener('input', paint); ls.addEventListener('input', paint); paint();
+        })();
+        </script>
       </div>
     </div>
 
@@ -137,73 +220,181 @@
       <div class="acc-card-hdr">AutoTrade Risk Settings</div>
       <div class="acc-body">
         {% if profile %}
-        <form method="post" action="{% url 'autotrade:settings' %}">
+        <form method="post" action="{% url 'autotrade:settings' %}" id="riskForm">
           {% csrf_token %}
+          <input type="hidden" name="return_to" value="my_account">
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
             <div class="acc-field">
               <div class="acc-lbl">Lots Per Trade</div>
-              <input class="acc-input" type="number" name="lots_per_trade" min="1" max="50" value="{{ profile.lots_per_trade }}">
+              <input class="acc-input" type="number" name="lots" min="1" max="10" value="{{ profile.lots_per_trade }}">
             </div>
             <div class="acc-field">
               <div class="acc-lbl">Max Open Trades</div>
-              <input class="acc-input" type="number" name="max_open_trades" min="1" max="10" value="{{ profile.max_open_trades }}">
+              <input class="acc-input" type="number" name="max_trades" min="1" max="5" value="{{ profile.max_open_trades }}">
             </div>
             <div class="acc-field">
               <div class="acc-lbl">Daily Loss Limit (₹)</div>
-              <input class="acc-input" type="number" name="daily_loss_limit" value="{{ profile.daily_loss_limit }}">
+              <input class="acc-input" type="number" name="loss_limit" min="500" step="500" value="{{ profile.daily_loss_limit|floatformat:0 }}">
             </div>
             <div class="acc-field">
-              <div class="acc-lbl">Indices</div>
-              <input class="acc-input" name="indices" value="{{ profile.indices }}" placeholder="NIFTY,SENSEX">
+              <div class="acc-lbl">Max Trades / Day</div>
+              <input class="acc-input" type="number" name="max_trades_per_day" min="1" max="20" value="{{ profile.max_trades_per_day }}">
+            </div>
+            <div class="acc-field">
+              <div class="acc-lbl">Stop After Consecutive Losses</div>
+              <input class="acc-input" type="number" name="max_consecutive_losses" min="1" max="10" value="{{ profile.max_consecutive_losses }}">
+            </div>
+            <div class="acc-field">
+              <div class="acc-lbl">Min Signal Confidence</div>
+              <select class="acc-input" name="confidence">
+                <option value="HIGH" {% if profile.min_confidence == "HIGH" %}selected{% endif %}>HIGH only</option>
+                <option value="MEDIUM" {% if profile.min_confidence == "MEDIUM" %}selected{% endif %}>MEDIUM and above</option>
+              </select>
             </div>
           </div>
-          <div style="display:flex;align-items:center;gap:8px;margin-bottom:14px">
-            <label class="toggle-wrap">
-              <input class="toggle-input" type="checkbox" name="paper_mode" {% if profile.paper_mode %}checked{% endif %}>
-              <span class="toggle-slider"></span>
-            </label>
-            <span style="font-size:12px;color:#9ca3af">Paper Mode (no real orders)</span>
+          <div class="acc-field">
+            <div class="acc-lbl">Indices</div>
+            <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--text-3,#9ca3af)">
+              <label><input type="checkbox" name="indices" value="NIFTY" {% if "NIFTY" in profile.indices %}checked{% endif %}> NIFTY</label>
+              <label><input type="checkbox" name="indices" value="SENSEX" {% if "SENSEX" in profile.indices %}checked{% endif %}> SENSEX</label>
+              <label><input type="checkbox" name="indices" value="BANKNIFTY" {% if "BANKNIFTY" in profile.indices %}checked{% endif %}> BANKNIFTY</label>
+            </div>
+          </div>
+          <div class="acc-field">
+            <div class="acc-lbl">Trading Mode</div>
+            <div style="display:flex;gap:16px;font-size:12px;color:var(--text-3,#9ca3af)">
+              <label><input type="radio" name="paper_mode" value="1" {% if profile.paper_mode %}checked{% endif %}> Paper (no real orders)</label>
+              <label><input type="radio" name="paper_mode" value="0" {% if not profile.paper_mode %}checked{% endif %}> <span style="color:light-dark(#B91C1C,#f87171)">Live — real orders</span></label>
+            </div>
           </div>
           <button type="submit" class="acc-btn">Update Risk Settings</button>
         </form>
+        <script>
+          document.getElementById('riskForm').addEventListener('submit', function (e) {
+            var live = this.querySelector('input[name=paper_mode][value="0"]');
+            if (live.checked && {{ profile.paper_mode|yesno:"true,false" }} &&
+                !confirm('Switch to LIVE trading? Real orders will be placed with your broker.')) {
+              e.preventDefault();
+            }
+          });
+        </script>
         {% else %}
-        <div style="font-size:12px;color:#4b5563">Setup AutoTrade to configure risk settings.</div>
+        <div style="font-size:12px;color:var(--muted,#4b5563)">Setup AutoTrade to configure risk settings.</div>
         {% endif %}
       </div>
     </div>
 
+    <!-- Signal sources + position sizing -->
+    <div class="acc-card" id="trading-prefs">
+      <div class="acc-card-hdr">Signals to Trade &amp; Position Sizing</div>
+      <div class="acc-body">
+        <form method="post" action="{% url 'autotrade:trading_prefs_update' %}" id="prefsForm">
+          {% csrf_token %}
+          <div class="acc-lbl">Which signals should AutoTrade take?</div>
+          <div style="font-size:11px;color:var(--muted,#6b7280);margin-bottom:10px">Live 30-day record of each engine. An engine under 35% win rate (10+ decided signals) is auto-blocked even if ticked.</div>
+          {% for s in source_rows %}
+          <label class="src-row{% if s.blocked %} src-blocked{% endif %}">
+            <input type="checkbox" name="signal_sources" value="{{ s.key }}" {% if s.checked %}checked{% endif %} data-src="{{ s.key }}">
+            <span style="flex:1;min-width:0">
+              <span style="font-size:12px;font-weight:700;color:var(--text,#e2e8f0)">{{ s.label }}</span>
+              <span style="display:block;font-size:10px;color:var(--muted,#6b7280)">{{ s.blurb }}</span>
+            </span>
+            <span class="src-stat {% if s.blocked %}bad{% elif s.win_rate is None %}neut{% elif s.win_rate >= 50 %}good{% elif s.win_rate >= 35 %}warn{% else %}bad{% endif %}" title="{{ s.reason }}">
+              {% if s.win_rate is None %}{{ s.decided }} decided · new{% else %}{{ s.win_rate }}% win · {{ s.decided }}{% endif %}{% if s.blocked %} · blocked{% elif s.weight < 1 %} · {{ s.weight|floatformat:2 }}× size{% endif %}
+            </span>
+          </label>
+          {% endfor %}
+          {% if not profile.paper_mode %}
+          <div id="liveSrcWarn" style="display:none;font-size:11px;color:light-dark(#B91C1C,#f87171);margin:8px 0">⚠ You are in LIVE mode — non-Trend engines will place real orders.</div>
+          {% endif %}
+
+          <div class="acc-lbl" style="margin-top:18px">Position sizing</div>
+          <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--text-3,#9ca3af);margin-bottom:12px">
+            <label><input type="radio" name="sizing_mode" value="FIXED" {% if profile.sizing_mode != "CAPITAL" %}checked{% endif %}> Fixed lots ({{ profile.lots_per_trade }} per trade)</label>
+            <label><input type="radio" name="sizing_mode" value="CAPITAL" {% if profile.sizing_mode == "CAPITAL" %}checked{% endif %}> Based on my capital</label>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+            <div class="acc-field">
+              <div class="acc-lbl">Trading Capital (₹)</div>
+              <input class="acc-input" type="number" name="trading_capital" min="0" step="1000" value="{{ profile.trading_capital|floatformat:0 }}">
+            </div>
+            <div class="acc-field">
+              <div class="acc-lbl">Risk Per Trade (% of capital)</div>
+              <input class="acc-input" type="number" name="risk_per_trade_pct" min="0.5" max="5" step="0.5" value="{{ profile.risk_per_trade_pct|floatformat:1 }}">
+            </div>
+          </div>
+          <button type="submit" class="acc-btn">Save Signals &amp; Sizing</button>
+        </form>
+
+        <div class="acc-lbl" style="margin-top:22px">Lot size recommendation</div>
+        <form method="get" action="#trading-prefs" style="display:flex;gap:8px;margin-bottom:10px">
+          <input class="acc-input" type="number" name="capital" min="0" step="1000" placeholder="Try a capital amount, e.g. 50000" value="{% if calc_capital %}{{ calc_capital }}{% endif %}" style="flex:1">
+          <button type="submit" class="acc-btn ghost">Calculate</button>
+        </form>
+        {% if lot_recs %}
+        <div style="overflow-x:auto">
+        <table class="rec-tbl">
+          <thead><tr><th>Index</th><th>ATM prem</th><th>1 lot cost</th><th>Risk / lot</th><th>Recommended</th></tr></thead>
+          <tbody>
+          {% for r in lot_recs %}
+          <tr{% if not r.selected %} style="opacity:.55"{% endif %}>
+            <td><b>{{ r.index }}</b> <span class="c-mut">×{{ r.lot_size }}</span></td>
+            <td>₹{{ r.premium }}{% if not r.live %} <span class="c-mut" title="Not a live quote (market closed / stale feed) — last close or VIX-based estimate">last</span>{% endif %}</td>
+            <td>₹{{ r.cost_per_lot }}</td>
+            <td>₹{{ r.risk_per_lot }} <span class="c-mut" style="display:block">{{ r.sl_pct }}% stop</span></td>
+            <td>{% if r.lots %}<b style="color:light-dark(#047857,#4ade80)">{{ r.lots }} lot{{ r.lots|pluralize }}</b>{% else %}<b style="color:light-dark(#B45309,#f59e0b)">0 lots</b> <span class="c-mut" style="display:block">needs ₹{{ r.needs_capital }}</span>{% endif %}
+              <span class="c-mut" style="display:block">risk {{ r.by_risk }} · cash {{ r.by_cash }}</span></td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        </div>
+        <div style="font-size:10px;color:var(--muted,#6b7280);margin-top:8px;line-height:1.5">
+          Capital ₹{{ calc_capital }} · risk {{ profile.risk_per_trade_pct|floatformat:1 }}% = ₹{{ lot_recs.0.risk_budget }} max loss per trade. Stop % is the median of each index's signals over the last 30 days.
+          “Cash” keeps room for {{ profile.max_open_trades }} open trade{{ profile.max_open_trades|pluralize }} with a 1.25× margin buffer.
+          The smaller of the two is used. In capital mode each live trade is re-sized with its real SL distance.
+        </div>
+        {% else %}
+        <div style="font-size:11px;color:var(--muted,#6b7280)">Enter your trading capital to see how many lots fit each index.</div>
+        {% endif %}
+      </div>
+    </div>
+    <script>
+      (function () {
+        var w = document.getElementById('liveSrcWarn');
+        if (!w) return;
+        function upd() {
+          var any = Array.prototype.some.call(
+            document.querySelectorAll('#prefsForm input[name=signal_sources]:checked'),
+            function (c) { return c.value !== 'TREND'; });
+          w.style.display = any ? 'block' : 'none';
+        }
+        document.querySelectorAll('#prefsForm input[name=signal_sources]').forEach(function (c) { c.addEventListener('change', upd); });
+        upd();
+      })();
+    </script>
+
     <!-- Notifications -->
-    <div class="acc-card">
+    <div class="acc-card" id="notifications">
       <div class="acc-card-hdr">Notifications</div>
       <div class="acc-body">
-        <div class="notif-row">
-          <div>
-            <div style="font-size:12px;font-weight:700;color:#e2e8f0">Trade Signals</div>
-            <div style="font-size:10px;color:#4b5563">Instant alert when new signal fires</div>
+        {% if not user_profile.telegram_chat_id %}
+        <div style="font-size:11px;color:light-dark(#B45309,#f59e0b);margin-bottom:10px">Telegram is not linked — Telegram alerts can't reach you yet. <a href="{% url 'accounts:profile' %}" style="color:inherit;text-decoration:underline">Add your Telegram chat ID</a>.</div>
+        {% endif %}
+        <form method="post" action="{% url 'autotrade:notifications_update' %}">
+          {% csrf_token %}
+          {% for n in notif_rows %}
+          <div class="notif-row">
+            <div>
+              <div style="font-size:12px;font-weight:700;color:var(--text,#e2e8f0)">{{ n.label }}</div>
+              <div style="font-size:10px;color:var(--muted,#4b5563)">{{ n.help }}</div>
+            </div>
+            <label class="toggle-wrap"><input class="toggle-input" type="checkbox" name="{{ n.name }}" value="1" {% if n.on %}checked{% endif %}><span class="toggle-slider"></span></label>
           </div>
-          <label class="toggle-wrap"><input class="toggle-input" type="checkbox" checked><span class="toggle-slider"></span></label>
-        </div>
-        <div class="notif-row">
-          <div>
-            <div style="font-size:12px;font-weight:700;color:#e2e8f0">Telegram Alerts</div>
-            <div style="font-size:10px;color:#4b5563">Signal alerts via Telegram bot</div>
-          </div>
-          <label class="toggle-wrap"><input class="toggle-input" type="checkbox" {% if request.user.subscription.is_pro %}checked{% endif %}><span class="toggle-slider"></span></label>
-        </div>
-        <div class="notif-row">
-          <div>
-            <div style="font-size:12px;font-weight:700;color:#e2e8f0">Morning Digest Email</div>
-            <div style="font-size:10px;color:#4b5563">Daily market overview at 9 AM</div>
-          </div>
-          <label class="toggle-wrap"><input class="toggle-input" type="checkbox" checked><span class="toggle-slider"></span></label>
-        </div>
-        <div class="notif-row">
-          <div>
-            <div style="font-size:12px;font-weight:700;color:#e2e8f0">AutoTrade Order Alerts</div>
-            <div style="font-size:10px;color:#4b5563">When orders are placed or closed</div>
-          </div>
-          <label class="toggle-wrap"><input class="toggle-input" type="checkbox" checked><span class="toggle-slider"></span></label>
-        </div>
+          {% endfor %}
+          <div style="font-size:10px;color:var(--muted,#6b7280);margin:10px 0">Critical alerts (AutoTrade stopped with positions that could not be closed) are always sent.</div>
+          <button type="submit" class="acc-btn">Save Notifications</button>
+        </form>
       </div>
     </div>
   </div>

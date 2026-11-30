@@ -32,6 +32,21 @@ class OISnapshot(models.Model):
     timestamp = models.DateTimeField(db_index=True)
     spot = models.FloatField(default=0)
 
+    # Immutable exact-contract identity (forensic audit 2026-09-17): the
+    # captured row only has meaning when its expiry/key are known. Without
+    # these, captured level crossings (T1/SL evidence) cannot be proven to be
+    # the same contract as the signal they are matched to.
+    #
+    # A single OISnapshot row carries BOTH sides of one strike, so its two
+    # contracts need two keys. `call_instrument_key`/`put_instrument_key`
+    # capture each side's exact contract; the legacy singular `instrument_key`
+    # remains for schema backward-compatibility but is not populated by
+    # capture (a dual-sided row has no single honest key).
+    expiry = models.DateField(null=True, blank=True, db_index=True)
+    instrument_key = models.CharField(max_length=64, blank=True, default="", db_index=True)
+    call_instrument_key = models.CharField(max_length=64, blank=True, default="", db_index=True)
+    put_instrument_key = models.CharField(max_length=64, blank=True, default="", db_index=True)
+
     call_oi = models.BigIntegerField(default=0)
     put_oi = models.BigIntegerField(default=0)
     call_volume = models.BigIntegerField(default=0)
@@ -260,6 +275,13 @@ class OrderFlowBar(models.Model):
     strike = models.IntegerField()
     side = models.CharField(max_length=2)  # CE / PE
     timestamp = models.DateTimeField(db_index=True)
+
+    # Immutable exact-contract identity (forensic audit 2026-09-17): captured
+    # orderflow must survive on the same contract it came from. The audit found
+    # no expiry on any captured row, so level-crossing evidence (T1/SL that the
+    # outcome resolver needs) could not be proven same-contract.
+    expiry = models.DateField(null=True, blank=True, db_index=True)
+    instrument_key = models.CharField(max_length=64, blank=True, default="", db_index=True)
 
     ltp = models.FloatField(default=0)
     bid = models.FloatField(default=0)

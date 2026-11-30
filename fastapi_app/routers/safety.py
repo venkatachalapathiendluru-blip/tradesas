@@ -11,6 +11,7 @@ from datetime import datetime
 from fastapi import APIRouter
 from fastapi_app.deps import get_cache
 from fastapi_app.schemas import SafetyResponse, SafetyScore
+from optionchain import vix as _vixmod
 
 router = APIRouter(prefix="/api/v2", tags=["safety"])
 
@@ -23,6 +24,7 @@ def _compute(index: str) -> SafetyScore | None:
         return None
 
     vix = float(data.get("vix") or 0)
+    _vix_status = _vixmod.status_of(data)      # score maths unchanged; only the TEXT depends on it
     pcr = float(data.get("pcr") or 1.0)
     sig = data.get("signal") or {}
     confidence = int(sig.get("confidence") or 0)
@@ -87,7 +89,9 @@ def _compute(index: str) -> SafetyScore | None:
         suggested = "AVOID — unfavorable conditions"
 
     positives, negatives = [], []
-    if vix_score >= 70:
+    if _vix_status != _vixmod.AVAILABLE:
+        negatives.append(f"VIX {_vix_status} — not evaluated on a current reading")
+    elif vix_score >= 70:
         positives.append(f"VIX {vix:.1f} in sweet spot (14-22)")
     else:
         negatives.append(f"VIX {vix:.1f} outside optimal range")
@@ -115,7 +119,7 @@ def _compute(index: str) -> SafetyScore | None:
         verdict=verdict,
         risk_level="LOW" if overall >= 65 else ("MEDIUM" if overall >= 50 else "HIGH"),
         suggested_side=suggested,
-        reasoning=f"VIX={vix:.1f}, PCR={pcr:.2f}, Conf={confidence}%, Dir={direction}",
+        reasoning=f"VIX={_vixmod.format_value(vix, _vix_status, 1)}, PCR={pcr:.2f}, Conf={confidence}%, Dir={direction}",
         positive_factors=positives,
         negative_factors=negatives,
     )

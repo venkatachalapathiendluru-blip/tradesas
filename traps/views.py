@@ -38,6 +38,12 @@ def dashboard(request):
     pcr = float(cached.get("pcr", 1.0)) if cached else 1.0
     max_pain = float(cached.get("max_pain", 0)) if cached else 0
     vix = float(cached.get("vix", 15)) if cached else 15
+    try:
+        from optionchain import vix as _vixmod
+
+        vix_info = _vixmod.display_fields(_vixmod.from_payload(cached))
+    except Exception:
+        vix_info = {}
     atm = (
         round(spot / INDEX_STEP.get(index, 50)) * INDEX_STEP.get(index, 50)
         if spot
@@ -167,6 +173,7 @@ def dashboard(request):
         "pcr": pcr,
         "max_pain": max_pain,
         "vix": vix,
+        "vix_info": vix_info,
         "vpie": vpie,
         "mse": mse,
         "orderflow": orderflow,

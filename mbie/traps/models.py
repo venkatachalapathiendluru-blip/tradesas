@@ -14,6 +14,7 @@ from django.db import models
 from django.utils import timezone
 from datetime import datetime
 from typing import Optional, List, Dict, Any
+import hashlib
 import json
 
 from mbie.models import HistoricalMarketState
@@ -164,10 +165,40 @@ class TrapEpisode(models.Model):
         """
         Generate deterministic episode ID from trap signal attributes.
         Same input always produces same ID - ensures idempotency.
+
+        The ID must be unique *per trap signal*, not per (index, trap_type,
+        second).  A one-second bucket is far too coarse: a single second can
+        legitimately contain several distinct signals of the same type, and the
+        old second-resolution key collided them, so later signals were silently
+        returned as the first signal's episode and never got their own row.
+        ``TrapEpisode.trap_signal`` is a OneToOne field, so collapsing signals
+        into one episode silently discarded the others.
+
+        The trap signal's own primary key is the discriminator, so the ID stays
+        deterministic for a given signal (idempotency is preserved) while being
+        distinct for every signal.
         """
-        # Use index, trap_type, and timestamp to create unique ID
         timestamp_str = trap_signal.created_at.strftime("%Y%m%d_%H%M%S")
-        return f"TRAP_{trap_signal.index}_{trap_signal.trap_type}_{timestamp_str}"
+        base = f"TRAP_{trap_signal.index}_{trap_signal.trap_type}_{timestamp_str}"
+        if trap_signal.pk is not None:
+            return f"{base}_S{trap_signal.pk}"
+        # Unsaved signal (no pk yet): fall back to a stable digest of the
+        # distinguishing payload so the value is still deterministic.
+        digest = hashlib.sha1(
+            json.dumps(
+                {
+                    "index": trap_signal.index,
+                    "trap_type": trap_signal.trap_type,
+                    "created_at": timestamp_str,
+                    "spot": trap_signal.spot,
+                    "strike": trap_signal.strike,
+                    "action": trap_signal.action,
+                },
+                sort_keys=True,
+                default=str,
+            ).encode("utf-8")
+        ).hexdigest()[:12]
+        return f"{base}_U{digest}"
 
     @property
     def is_active(self) -> bool:

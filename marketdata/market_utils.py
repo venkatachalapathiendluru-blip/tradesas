@@ -49,7 +49,13 @@ NSE_ALL_HOLIDAYS = NSE_HOLIDAYS_2025 | NSE_HOLIDAYS_2026
 
 
 def is_nse_holiday(d: datetime.date) -> bool:
-    return d in NSE_ALL_HOLIDAYS
+    """Exchange holiday? Delegates to marketdata.holidays (official Upstox
+    calendar, cached; static verified list as fallback). The hand-typed
+    NSE_HOLIDAYS_2025/2026 sets above are wrong for 2026 (10 holidays
+    missing, 9 non-holidays listed) and are kept only for old importers."""
+    from marketdata.holidays import is_market_holiday
+
+    return is_market_holiday(d)
 
 
 def is_trading_day(d: datetime.date) -> bool:
@@ -114,9 +120,12 @@ def get_market_session(now_ist: datetime.datetime = None) -> dict:
 
     if is_holiday:
         next_open_date = _next_open(today)
+        from marketdata.holidays import holiday_name
+
+        _hname = holiday_name(today)
         return {
             "status": "HOLIDAY",
-            "label": "NSE Holiday",
+            "label": f"Holiday · {_hname}" if _hname else "NSE Holiday",
             "emoji": "🎉",
             "color": "--blue",
             "reason": f"Market opens {next_open_date.strftime('%d %b %Y')}",

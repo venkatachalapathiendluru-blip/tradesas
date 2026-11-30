@@ -286,6 +286,9 @@ def log_prediction_snapshot(
 # ── Outcome tracking ──────────────────────────────────────────────────────────
 _outcome_last_run: float = 0.0
 _OUTCOME_INTERVAL = 60  # seconds between outcome check runs
+_OUTCOME_GRADE_WINDOW_MIN = 15  # grade only predictions 15–30 min old
+_SESSION_OPEN = datetime.time(9, 15)  # IST
+_SESSION_CLOSE = datetime.time(15, 30)
 
 
 def check_outcomes(spot_getter=None):
@@ -303,13 +306,21 @@ def check_outcomes(spot_getter=None):
     try:
         from django.db import transaction
         from django.utils import timezone
+        from marketdata.holidays import IST, is_trading_day
         from optionchain.models import PredictionSnapshot, SignalOutcome
 
-        # Find predictions older than 15 min with no outcome
+        # Outcomes are graded against the spot *now*, so only predictions
+        # whose 15-min horizon just elapsed can be graded honestly. Older
+        # ones (e.g. the backlog from before outcome saving worked) would be
+        # scored against an unrelated price, so they are left ungraded.
         cutoff = timezone.now() - datetime.timedelta(minutes=15)
+        stale = cutoff - datetime.timedelta(minutes=_OUTCOME_GRADE_WINDOW_MIN)
+        if not is_trading_day(cutoff.astimezone(IST).date()):
+            return
         predictions = (
             PredictionSnapshot.objects.filter(
                 timestamp__lte=cutoff,
+                timestamp__gt=stale,
                 outcome__isnull=True,
             )
             .select_related("outcome")
@@ -326,6 +337,9 @@ def check_outcomes(spot_getter=None):
                 spots[idx] = spot_getter(idx)
 
         for pred in predictions:
+            # Off-session snapshots see a frozen spot — always "FLAT"
+            if not (_SESSION_OPEN <= pred.timestamp.astimezone(IST).time() <= _SESSION_CLOSE):
+                continue
             try:
                 _evaluate_prediction(pred, spots.get(pred.index_name))
             except Exception as e:
@@ -341,6 +355,8 @@ def _evaluate_prediction(pred, current_spot: Optional[float]):
     Computes outcome, direction accuracy, entry/timing quality,
     max drawdown, and risk/reward quality.
     """
+    from django.utils import timezone
+
     if not current_spot or not pred.spot_price:
         return
 

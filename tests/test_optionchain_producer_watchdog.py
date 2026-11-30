@@ -330,6 +330,9 @@ class TestRunWithDeadline:
         (no unbounded fast_info call inside the producer path)."""
         import optionchain.services as svc
 
+        # Tier 0 (WS-fed in-memory cache) may hold a real quote left by earlier
+        # tests in the same process; empty it so the fallback path is exercised.
+        monkeypatch.setattr(dc, "get", lambda *_a, **_k: {})
         monkeypatch.setattr(svc, "requests", mock.MagicMock())  # NSE walk raises
         svc.requests.get.side_effect = RuntimeError("nse down")
         monkeypatch.setattr(
@@ -370,11 +373,14 @@ class TestProducerHealthReader:
 
 # ── 6. Observability: thread-stack dump + heartbeat publish ─────────────────────
 class TestObservability:
-    def test_stack_dump_returns_bounded_frames(self):
-        _txt = dc._dump_thread_stacks("stall-test")
-        assert "stall-test" in _txt
+    def test_stack_dump_returns_bounded_frames(self, caplog):
+        # The label goes to the log line; the returned text is the (bounded)
+        # stack dump, which may be truncated when many threads are alive.
+        with caplog.at_level("WARNING"):
+            _txt = dc._dump_thread_stacks("stall-test")
+        assert any("stall-test" in r.getMessage() for r in caplog.records)
         assert "tid=" in _txt
-        assert len(_txt) > 0
+        assert 0 < len(_txt) <= 8000 + len("\n…(dump truncated)")
 
     def test_publish_health_writes_ttl_and_payload(self, fake_cache):
         _alive_feed()

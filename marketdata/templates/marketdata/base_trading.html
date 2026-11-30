@@ -1,4 +1,5 @@
 {% load static %}
+{% load humanize %}
 <!DOCTYPE html>
 <html lang="en" data-theme="dark">
 <head>
@@ -33,6 +34,11 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<!-- Indian-language text (AI summaries, digest, alerts): Inter has no Indic glyphs and the
+     system fallback rendered Telugu small and cramped. unicode-range subsets → a browser only
+     downloads a script that is actually on screen. -->
+{# Regional-language fonts are only needed after a language switch — load without blocking first paint. #}
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Telugu:wght@400;600;700&family=Noto+Sans+Tamil:wght@400;600;700&family=Noto+Sans+Devanagari:wght@400;600;700&family=Noto+Sans+Kannada:wght@400;600;700&family=Noto+Sans+Malayalam:wght@400;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <link rel="preload" as="style" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" onload="this.onload=null;this.rel='stylesheet'">
 <noscript><link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet"></noscript>
 <link href="https://cdn.jsdelivr.net/npm/nprogress@0.2.0/nprogress.css" rel="stylesheet">
@@ -53,6 +59,26 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
   document.documentElement.setAttribute('data-theme', saved);
 })();
 </script>
+<style>
+:root{--sans:'Inter','Noto Sans Telugu','Noto Sans Tamil','Noto Sans Devanagari','Noto Sans Kannada','Noto Sans Malayalam',ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+:lang(te),:lang(ta),:lang(hi),:lang(kn),:lang(ml){line-height:1.75}
+/* Header ticker v2 (option-buyer header, 2026-10-08) */
+.tkr-tag{font-size:10px;font-weight:700;padding:1px 6px;border-radius:4px;text-transform:none;letter-spacing:0;background:rgba(148,163,184,.15);color:#cbd5e1}
+.tkr-tag.cheap{background:rgba(16,185,129,.15);color:#34d399}
+.tkr-tag.costly{background:rgba(244,63,94,.15);color:#fb7185}
+.tkr-tag.normal{background:rgba(59,130,246,.15);color:#93c5fd}
+[data-theme="light"] .tkr-tag{color:#334155}
+[data-theme="light"] .tkr-tag.cheap{color:#047857}[data-theme="light"] .tkr-tag.costly{color:#be123c}[data-theme="light"] .tkr-tag.normal{color:#1d4ed8}
+[data-theme="light"] [data-theme="light"] .tkr-news{text-decoration:none}
+.tkr-news.bear{border-color:rgba(244,63,94,.35)!important}.tkr-news.bull{border-color:rgba(16,185,129,.35)!important}
+@keyframes tkrNewsPulse{0%{box-shadow:0 0 0 0 rgba(59,130,246,.75);background-color:rgba(59,130,246,.28)}100%{box-shadow:0 0 0 10px rgba(59,130,246,0);background-color:transparent}}
+.tkr-news-new{animation:tkrNewsPulse 1.6s ease-out 2;border-radius:8px}
+@media(prefers-reduced-motion:reduce){.tkr-news-new{animation:none;outline:1px solid rgba(59,130,246,.7)}}
+.tkr-glob .glob-bias{text-transform:capitalize}
+.hdr-ticker{gap:6px!important}
+.hdr-ticker .tkr-chip{gap:5px;padding:5px 8px}
+@media(max-width:1500px){.hdr-clock{display:none!important}}
+</style>
 </head>
 <body>
 <!-- Background grid + ambient glow (NiftyPulse technique) -->
@@ -60,88 +86,104 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
 <div class="bg-glow" aria-hidden="true"></div>
 
 <!-- ════════ TOP HEADER ════════ -->
-<header class="top-header">
-  <div class="hdr-brand">
-    <button class="mob-menu-btn" onclick="toggleSidebar()" aria-label="Menu">
-      <i class="bi bi-list" id="mobMenuIcon"></i>
-    </button>
-    <div class="hdr-logo">
-      <img src="{% static 'accounts/logo.svg' %}" alt="TradeAssist Pro" width="22" height="22" style="display:block;filter:drop-shadow(0 0 4px rgba(96,165,250,0.5))">
-    </div>
-    <div class="hdr-brand-text">
-      <div class="brand-name shimmer-text">TradeAssist</div>
-      <div class="brand-sub">F&O Intelligence</div>
-    </div>
-  </div>
-
-  <div class="hdr-ticker">
-    <div class="hdr-chip">
-      <span class="idx">NIFTY</span>
-      <span class="val" id="tk-nifty-v">{% if hdr_nifty %}₹{{ hdr_nifty.spot|floatformat:2 }}{% else %}—{% endif %}</span>
-      <span class="chg {% if hdr_nifty %}{% if hdr_nifty.pct >= 0 %}up{% else %}dn{% endif %}{% endif %}" id="tk-nifty-c">{% if hdr_nifty %}{% if hdr_nifty.pct >= 0 %}▲ +{% else %}▼ {% endif %}{{ hdr_nifty.pct|floatformat:2 }}%{% else %}—{% endif %}</span>
-    </div>
-    <div class="hdr-chip">
-      <span class="idx">SENSEX</span>
-      <span class="val" id="tk-sensex-v">{% if hdr_sensex %}₹{{ hdr_sensex.spot|floatformat:2 }}{% else %}—{% endif %}</span>
-      <span class="chg {% if hdr_sensex %}{% if hdr_sensex.pct >= 0 %}up{% else %}dn{% endif %}{% endif %}" id="tk-sensex-c">{% if hdr_sensex %}{% if hdr_sensex.pct >= 0 %}▲ +{% else %}▼ {% endif %}{{ hdr_sensex.pct|floatformat:2 }}%{% else %}—{% endif %}</span>
-    </div>
-    <div class="hdr-chip" id="tk-gift-chip" style="display:none">
-      <span class="idx">GIFT</span>
-      <span class="val" id="tk-gift-v">—</span>
-      <span class="chg" id="tk-gift-c">—</span>
-    </div>
-    <div class="hdr-divider"></div>
-    <div class="hdr-chip">
-      <span class="idx">INDIA VIX</span>
-      <span class="val" id="tk-vix-v">—</span>
-      <span class="chg" id="tk-vix-c">—</span>
-    </div>
-    <div class="hdr-divider"></div>
-    <div class="hdr-chip hdr-global" id="tk-global-chip">
-      <div class="hg-head">
-        <span class="idx">GLOBAL MARKETS</span>
-        <span class="hg-bias {% if hdr_global.global_bias == 'BULLISH' %}bull{% elif hdr_global.global_bias == 'BEARISH' %}bear{% elif hdr_global.global_bias == 'MIXED' %}mixed{% endif %}" id="tk-global-bias">{% if hdr_global.global_bias %}{{ hdr_global.global_bias }}{% else %}—{% endif %}</span>
+<header class="app-hdr">
+    <div class="hdr-bar">
+      <div class="hdr-left">
+        <button class="btn-icon" id="btn-toggle-sidebar" onclick="(window.innerWidth>=1024&&window.toggleSidebarCollapse)?toggleSidebarCollapse():toggleSidebar()" aria-label="Collapse or expand the side menu" title="Collapse / expand side menu  ( [ )">
+          <i class="bi bi-list" id="mobMenuIcon"></i>
+        </button>
+        <div class="brand-logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></div>
+        <div>
+          <span class="brand-name">TradeAssist<span class="brand-live">LIVE</span></span>
+          <span class="brand-sub">F&amp;O Intelligence</span>
+        </div>
       </div>
-      <div class="hg-row"><span class="hg-name">Dow</span><span class="hg-val" id="tk-global-dow-v">{% if hdr_global.dow %}{{ hdr_global.dow.price|floatformat:0 }}{% else %}—{% endif %}</span><span class="hg-chg {% if hdr_global.dow.change_pct >= 0 %}up{% else %}dn{% endif %}" id="tk-global-dow-c">{% if hdr_global.dow and hdr_global.dow.change_pct != None %}{{ hdr_global.dow.trend }}{{ hdr_global.dow.change_pct|floatformat:2 }}%{% else %}—{% endif %}</span></div>
-      <div class="hg-row"><span class="hg-name">S&amp;P 500</span><span class="hg-val" id="tk-global-sp-v">{% if hdr_global.sp500 %}{{ hdr_global.sp500.price|floatformat:0 }}{% else %}—{% endif %}</span><span class="hg-chg {% if hdr_global.sp500.change_pct >= 0 %}up{% else %}dn{% endif %}" id="tk-global-sp-c">{% if hdr_global.sp500 and hdr_global.sp500.change_pct != None %}{{ hdr_global.sp500.trend }}{{ hdr_global.sp500.change_pct|floatformat:2 }}%{% else %}—{% endif %}</span></div>
-      <div class="hg-row"><span class="hg-name">Nasdaq</span><span class="hg-val" id="tk-global-nq-v">{% if hdr_global.nasdaq %}{{ hdr_global.nasdaq.price|floatformat:0 }}{% else %}—{% endif %}</span><span class="hg-chg {% if hdr_global.nasdaq.change_pct >= 0 %}up{% else %}dn{% endif %}" id="tk-global-nq-c">{% if hdr_global.nasdaq and hdr_global.nasdaq.change_pct != None %}{{ hdr_global.nasdaq.trend }}{{ hdr_global.nasdaq.change_pct|floatformat:2 }}%{% else %}—{% endif %}</span></div>
+
+      <!-- Desktop real-time ticker -->
+      <div class="hdr-ticker no-scrollbar">
+        <div class="tkr-chip">
+          <span class="tkr-sym">NIFTY</span>
+          {% if hdr_nifty %}<span class="tkr-val" id="tk-nifty-v" data-prev-close="{{ hdr_nifty.prev_close|default:'' }}">{{ hdr_nifty.spot|floatformat:0|intcomma }}</span>
+          <span class="tkr-chg {% if hdr_nifty.chg >= 0 %}up{% else %}dn{% endif %}" id="tk-nifty-c" title="{{ hdr_nifty.pct|floatformat:2 }}%">{% if hdr_nifty.chg >= 0 %}▲ +{% else %}▼ {% endif %}{{ hdr_nifty.chg|floatformat:0|cut:"-" }}</span>
+          {% else %}<span class="tkr-val" id="tk-nifty-v">—</span><span class="tkr-chg" id="tk-nifty-c"></span>{% endif %}
+        </div>
+        <div class="tkr-chip">
+          <span class="tkr-sym" title="BANKNIFTY">BANK</span>
+          {% if hdr_banknifty %}<span class="tkr-val" id="tk-banknifty-v" data-prev-close="{{ hdr_banknifty.prev_close|default:'' }}">{{ hdr_banknifty.spot|floatformat:0|intcomma }}</span>
+          <span class="tkr-chg {% if hdr_banknifty.chg >= 0 %}up{% else %}dn{% endif %}" id="tk-banknifty-c" title="{{ hdr_banknifty.pct|floatformat:2 }}%">{% if hdr_banknifty.chg >= 0 %}▲ +{% else %}▼ {% endif %}{{ hdr_banknifty.chg|floatformat:0|cut:"-" }}</span>
+          {% else %}<span class="tkr-val" id="tk-banknifty-v">—</span><span class="tkr-chg" id="tk-banknifty-c"></span>{% endif %}
+        </div>
+        <div class="tkr-chip">
+          <span class="tkr-sym">SENSEX</span>
+          {% if hdr_sensex %}<span class="tkr-val" id="tk-sensex-v" data-prev-close="{{ hdr_sensex.prev_close|default:'' }}">{{ hdr_sensex.spot|floatformat:0|intcomma }}</span>
+          <span class="tkr-chg {% if hdr_sensex.chg >= 0 %}up{% else %}dn{% endif %}" id="tk-sensex-c" title="{{ hdr_sensex.pct|floatformat:2 }}%">{% if hdr_sensex.chg >= 0 %}▲ +{% else %}▼ {% endif %}{{ hdr_sensex.chg|floatformat:0|cut:"-" }}</span>
+          {% else %}<span class="tkr-val" id="tk-sensex-v">—</span><span class="tkr-chg" id="tk-sensex-c"></span>{% endif %}
+        </div>
+
+        <!-- India VIX: what an option buyer pays for premium -->
+        <div class="tkr-chip tkr-vix" id="tk-vix" title="India VIX — below 13 premiums are cheap, above 18 they are costly · {{ hdr_vix_label|default:'unavailable' }}">
+          <span class="tkr-sym">VIX</span>
+          <span class="tkr-val" id="tk-vix-v">{% if hdr_vix %}{{ hdr_vix|floatformat:2 }}{% else %}N/A{% endif %}</span>
+          <span class="tkr-tag" id="tk-vix-c" data-vix="{{ hdr_vix|default:'' }}" data-vix-status="{{ hdr_vix_status|default:'unavailable' }}" data-vix-close="{{ hdr_vix_close|default:'' }}" data-vix-close-at="{{ hdr_vix_close_at|default:'' }}">{% if hdr_vix %}—{% else %}{{ hdr_vix_status|default:'unavailable' }}{% endif %}</span>
+        </div>
+
+        <!-- News lean today (cached bundle) — click for the themes view -->
+        <a class="tkr-chip tkr-news {% if news_counts.bear > news_counts.bull %}bear{% elif news_counts.bull > news_counts.bear %}bull{% endif %}" href="/marketdata/news/" id="tkNews"
+           data-bull="{{ news_counts.bull }}" data-bear="{{ news_counts.bear }}" data-total="{{ news_counts.total }}"
+           title="Market-moving news (impact ≥ 30): {{ news_counts.bull }} bullish · {{ news_counts.bear }} bearish · {{ news_counts.neutral }} neutral — open the News page">
+          <span class="tkr-sym">News</span><span class="tkr-chg up" id="tkNewsBull">▲{{ news_counts.bull }}</span><span class="tkr-chg dn" id="tkNewsBear">▼{{ news_counts.bear }}</span>
+        </a>
+
+        <!-- Global: one bias pill; Dow / S&P / Nasdaq in the tooltip -->
+        <div class="tkr-chip tkr-glob"
+             title="{% if hdr_global.since_close %}Global markets since India's close ({{ hdr_global.since_label }} IST): {{ hdr_global.since_text }}. Average risk move {{ hdr_global.global_bias_pct }}% — about half of it shows up in NIFTY's open.{% elif hdr_global %}Dow {{ hdr_global.dow.change_pct|default:'—' }}% · S&P 500 {{ hdr_global.sp500.change_pct|default:'—' }}% · Nasdaq {{ hdr_global.nasdaq.change_pct|default:'—' }}% (US futures / last session){% else %}US markets — no data yet{% endif %}">
+          <span class="tkr-sym">Global</span>
+          <span class="glob-bias {% if hdr_global.global_bias == 'BEARISH' %}bear{% elif hdr_global.global_bias == 'MIXED' %}mixed{% endif %}">{% if hdr_global.global_bias %}{{ hdr_global.global_bias|lower }}{% else %}—{% endif %}</span>
+          {% if hdr_global.global_bias_pct is not None and hdr_global %}<span class="tkr-chg {% if hdr_global.global_bias_pct >= 0 %}up{% else %}dn{% endif %}">{% if hdr_global.global_bias_pct >= 0 %}+{% endif %}{{ hdr_global.global_bias_pct|floatformat:2 }}%</span>{% endif %}
+        </div>
+
+
+
+      </div>
+
+      <div class="hdr-right">
+
+        {# Staff: platform data-feed login. Everyone else: their own broker. #}
+        <button class="btn-broker" onclick="window.location='{% if request.user.is_staff or request.user.is_superuser %}/marketdata/upstox/auth/{% else %}/autotrade/broker-setup/{% endif %}'" title="Broker Status">
+          <span class="pl"><span class="pg"></span><span class="pd"></span></span>
+          <span>{% if upstox_authenticated %}Upstox{% else %}Connect broker{% endif %}</span>
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+
+        <div class="hdr-clock">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          <span id="clock">--:--:-- IST</span>
+        </div>
+
+        <button class="btn-icon" onclick="toggleTheme()" id="btnTheme" title="Toggle theme">
+          <i class="bi bi-sun-fill" id="themeIcon"></i>
+        </button>
+
+        <a class="hdr-avatar" href="/autotrade/trader-profile/" title="{{ request.user.get_full_name|default:request.user.username }}">
+          {% if request.user.profile.avatar %}
+          <img src="{{ request.user.profile.avatar }}" alt="" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">
+          <span style="display:none;">{{ request.user.get_full_name|default:request.user.username|first|upper }}</span>
+          {% else %}<span>{{ request.user.get_full_name|default:request.user.username|first|upper }}</span>{% endif %}
+        </a>
+      </div>
     </div>
-  </div>
 
-  <div class="hdr-right">
-    {% if upstox_authenticated %}
-    <a href="/marketdata/upstox/auth/" class="upstox-badge connected" title="Upstox Live Data Connected">
-      <i class="bi bi-plug-fill"></i> ⚡ Live
-    </a>
-    {% else %}
-    <a href="/marketdata/upstox/auth/" class="upstox-badge disconnected" title="Click to Connect Upstox for live market data">
-      <i class="bi bi-plug"></i> Connect Upstox
-    </a>
-    {% endif %}
-
-    <div class="hdr-status-chip live" id="hdr-live-status">
-      <div class="live-pulse"></div>
-      <span id="hdr-live-label">LIVE</span>
+    <!-- Mobile sub-ticker strip -->
+    <div class="hdr-m-tick no-scrollbar">
+      <span class="mt-sym">NIFTY</span><span class="mt-val" id="mt-nifty-v">{% if hdr_nifty %}{{ hdr_nifty.spot|floatformat:0|intcomma }}{% else %}—{% endif %}</span><span class="mt-chg {% if hdr_nifty.chg >= 0 %}up{% else %}dn{% endif %}" id="mt-nifty-c">{% if hdr_nifty %}{% if hdr_nifty.chg >= 0 %}+{% endif %}{{ hdr_nifty.chg|floatformat:0 }}{% endif %}</span>
+      <span class="mt-sym">BANK</span><span class="mt-val" id="mt-banknifty-v">{% if hdr_banknifty %}{{ hdr_banknifty.spot|floatformat:0|intcomma }}{% else %}—{% endif %}</span><span class="mt-chg {% if hdr_banknifty.chg >= 0 %}up{% else %}dn{% endif %}" id="mt-banknifty-c">{% if hdr_banknifty %}{% if hdr_banknifty.chg >= 0 %}+{% endif %}{{ hdr_banknifty.chg|floatformat:0 }}{% endif %}</span>
+      <span class="mt-sym">SENSEX</span><span class="mt-val" id="mt-sensex-v">{% if hdr_sensex %}{{ hdr_sensex.spot|floatformat:0|intcomma }}{% else %}—{% endif %}</span><span class="mt-chg {% if hdr_sensex.chg >= 0 %}up{% else %}dn{% endif %}" id="mt-sensex-c">{% if hdr_sensex %}{% if hdr_sensex.chg >= 0 %}+{% endif %}{{ hdr_sensex.chg|floatformat:0 }}{% endif %}</span>
+      <span class="mt-sym">VIX</span><span class="mt-val" id="mt-vix-v">{% if hdr_vix %}{{ hdr_vix|floatformat:1 }}{% else %}N/A{% endif %}</span>
+      <span class="mt-news" id="mtNews">NEWS <span class="u" id="mtNewsBull">▲{{ news_counts.bull }}</span> <span class="d" id="mtNewsBear">▼{{ news_counts.bear }}</span></span>
+      <span class="mt-global"><span class="g {% if hdr_global.global_bias == 'BEARISH' %}bear{% endif %}">GLOBAL {% if hdr_global.global_bias %}{{ hdr_global.global_bias|lower }}{% else %}—{% endif %}</span></span>
     </div>
+  </header>
 
-    <span class="hdr-clock" id="clock">--:-- IST</span>
-
-    <button class="hdr-icon-btn" onclick="toggleTheme()" title="Toggle theme">
-      <i class="bi bi-sun-fill" id="themeIcon"></i>
-    </button>
-
-    <div class="hdr-avatar" title="{{ request.user.get_full_name|default:request.user.username }}" onclick="window.location='/autotrade/trader-profile/'" style="position:relative;overflow:hidden;">
-      {% if request.user.profile.avatar %}
-      <img src="{{ request.user.profile.avatar }}" alt="{{ request.user.get_full_name|default:request.user.username }}"
-           style="width:100%;height:100%;object-fit:cover;position:absolute;inset:0;border-radius:50%;"
-           onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">
-      <span style="display:none;">{{ request.user.get_full_name|default:request.user.username|first|upper }}</span>
-      {% else %}
-      <span>{{ request.user.get_full_name|default:request.user.username|first|upper }}</span>
-      {% endif %}
-    </div>
-  </div>
-</header>
 
 <!-- ════════ SIDEBAR OVERLAY (mobile) ════════ -->
 <div class="sb-overlay" id="sbOverlay" onclick="closeSidebar()"></div>
@@ -163,7 +205,7 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
     </div>
     <div class="sb-user-info">
       <div class="sb-user-name">{{ request.user.get_full_name|default:request.user.username }}</div>
-      <div style="font-size:10px;color:rgba(148,163,184,0.7);margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:120px;">
+      <div style="font-size:10px;color:light-dark(#64748B,rgba(148,163,184,0.7));margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:120px;">
         {{ request.user.email|default:"" }}
       </div>
       <div class="sb-plan-row" style="margin-top:4px;">
@@ -181,6 +223,12 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
 
   <!-- Navigation -->
   <nav class="sb-nav">
+    <div class="sb-search" role="search">
+      <i class="bi bi-search" aria-hidden="true"></i>
+      <input id="sbSearch" type="search" placeholder="Search menu" autocomplete="off" aria-label="Search menu">
+      <kbd>/</kbd>
+    </div>
+    <div class="sb-noresult" id="sbNoResult" hidden>No menu item matches.</div>
 
     <!-- COCKPIT -->
     <div class="sb-section">Cockpit</div>
@@ -212,7 +260,12 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
 
 {% else %}
     <!-- ── COCKPIT: primary views ── -->
-    <a href="/option-chain/" class="nav-item {% if active_nav == 'option_chain' %}active{% endif %}" data-tip="Live OI · PCR · Max Pain · Greeks — what the algos see">
+    <a href="/marketdata/swing-brief/" class="nav-item {% if active_nav == 'night_plan' %}active{% endif %}" data-tip="Night Plan / Swing Brief · overnight hold plan (ready after 3 PM)">
+      <div class="nav-ico"><i class="bi bi-moon-stars-fill"></i></div>
+      <span class="nav-label">Night Plan</span>
+      <span class="nav-badge">3PM</span>
+    </a>
+    <a href="/option-chain/" class="nav-item {% if active_nav == 'option_chain' or active_nav == 'chain' %}active{% endif %}" data-tip="Live OI · PCR · Max Pain · Greeks — what the algos see">
       <div class="nav-ico"><i class="bi bi-table"></i></div>
       <span class="nav-label">Option Chain</span>
       <span class="nav-badge nb-live">Live</span>
@@ -229,9 +282,13 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
       <div class="nav-ico"><i class="bi bi-crosshair"></i></div>
       <span class="nav-label">Sniper Levels</span>
     </a>
-    <a href="/option-reversals/" class="nav-item {% if active_nav == 'reversals' %}active{% endif %}" data-tip="PRI reversal signals · momentum-shift scanner">
-      <div class="nav-ico"><i class="bi bi-arrow-repeat"></i></div>
-      <span class="nav-label">Reversals</span>
+    <a href="/marketdata/meet-point/" class="nav-item {% if active_nav == 'meet_point' %}active{% endif %}" data-tip="CE–PE Meeting Point · ATM premium breakout tracker (research, not a call)">
+      <div class="nav-ico"><i class="bi bi-intersect"></i></div>
+      <span class="nav-label">Meeting Point</span>
+    </a>
+    <a href="/marketdata/stock-scanner/" class="nav-item {% if active_nav == 'screener' %}active{% endif %}" data-tip="Top 50 NSE F&amp;O stocks · CE/PE setups · grade, entry, SL, targets">
+      <div class="nav-ico"><i class="bi bi-graph-up-arrow"></i></div>
+      <span class="nav-label">Stock Scanner</span>
     </a>
 
     <!-- 0DTE War Room removed from nav (2026-07-10): manual expiry-day
@@ -243,8 +300,15 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
     <a href="/marketdata/ai-chat/" class="nav-item {% if active_nav == 'ai_chat' %}active{% endif %}" data-tip="AI Trading Analyst · ask about signals, Greeks, risk, strategies">
       <div class="nav-ico"><i class="bi bi-robot"></i></div>
       <span class="nav-label">AI Analyst</span>
-      <span class="nav-badge" style="background:rgba(139,92,246,.12);color:#c4b5fd;border:1px solid rgba(139,92,246,.2)">Beta</span>
+      <span class="nav-badge" style="background:rgba(139,92,246,.12);color:light-dark(#6D28D9,#c4b5fd);border:1px solid rgba(139,92,246,.2)">Beta</span>
     </a>
+    {% if live_ai_shadow_enabled %}
+    <a href="/marketdata/war-room/#live-ai-shadow-panel" class="nav-item" data-tip="Live AI Shadow · advisory NVIDIA→Ollama observations (never trades)">
+      <div class="nav-ico"><i class="bi bi-stars"></i></div>
+      <span class="nav-label">Live AI Shadow</span>
+      <span class="nav-badge" style="background:rgba(34,197,94,.12);color:light-dark(#047857,#86efac);border:1px solid rgba(34,197,94,.2)">Shadow</span>
+    </a>
+    {% endif %}
 
     <!-- ── TRACK: log & plan ── -->
     <div class="sb-section">Track</div>
@@ -271,7 +335,12 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
     <a href="/autotrade/open-trades/" class="nav-item {% if active_nav == 'positions' %}active{% endif %}" data-tip="Live F&O positions · SL · target status">
       <div class="nav-ico"><i class="bi bi-activity"></i></div>
       <span class="nav-label">Open Trades</span>
-      <span class="nav-badge" style="background:rgba(34,197,94,.12);color:#4ade80;border:1px solid rgba(34,197,94,.2)">Live</span>
+      <span class="nav-badge" style="background:rgba(34,197,94,.12);color:light-dark(#047857,#4ade80);border:1px solid rgba(34,197,94,.2)">Live</span>
+    </a>
+    <a href="/autotrade/orders/" class="nav-item {% if active_nav == 'orders' %}active{% endif %}" data-tip="All order legs · entries · T1 books · exits · P&L">
+      <div class="nav-ico"><i class="bi bi-receipt"></i></div>
+      <span class="nav-label">Orders</span>
+      <span class="nav-badge nb-auto">Order</span>
     </a>
     <!-- Simulator removed from nav — fully redundant (same paper AutoTrade
          rows/endpoints as Open Trades + Option Chain); URL still works -->
@@ -279,10 +348,38 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
     <!-- Multi-Leg removed from nav (2026-07-10): manual spread builder —
          algo-first platform. URL still works; the spread EXECUTOR stays
          (unique multi-leg engine, gated). -->
+    <!-- ── AUTOMATION: bots, algos, risk ── -->
+    <div class="sb-section">Automation</div>
     <a href="/autotrade/dashboard/" class="nav-item {% if active_nav == 'autotrade' %}active{% endif %}" data-tip="Configure auto-order execution engine">
       <div class="nav-ico"><i class="bi bi-robot"></i></div>
       <span class="nav-label">AutoTrade</span>
     </a>
+    {% if request.user.is_staff %}
+    <div class="nav-item {% if active_nav == 'cai' %}active{% endif %}" style="cursor:pointer" onclick="toggleSubMenu('cai-sub','cai-arrow')" data-tip="Continuous AI Improvement — NVIDIA + Ollama learning loop">
+      <div class="nav-ico"><i class="bi bi-cpu"></i></div>
+      <span class="nav-label">CAI Loop</span>
+      <span class="nav-badge" style="background:rgba(34,197,94,.1);color:light-dark(#15803D,#22C55E);border:1px solid rgba(34,197,94,.2)">AI</span>
+      <i class="bi bi-chevron-down" id="cai-arrow" style="font-size:9px;color:var(--muted-2);transition:transform .2s;margin-left:auto"></i>
+    </div>
+    <div class="sb-sub" id="cai-sub" style="display:{% if active_nav == 'cai' %}block{% else %}none{% endif %}">
+      <a href="/cai/dashboard/" class="nav-item {% if active_nav == 'cai' and request.resolver_match.url_name == 'dashboard' %}active{% endif %}" data-tip="CAI Loop overview — live shadow · today's audit · needs attention">
+        <div class="nav-ico"><i class="bi bi-speedometer2"></i></div>
+        <span class="nav-label">Dashboard</span>
+      </a>
+      <a href="/cai/findings/" class="nav-item {% if active_nav == 'cai' and request.resolver_match.url_name == 'findings' %}active{% endif %}" data-tip="Evidence-backed findings ledger — filter by type / status">
+        <div class="nav-ico"><i class="bi bi-list-ul"></i></div>
+        <span class="nav-label">Findings</span>
+      </a>
+      <a href="/cai/engine-status/" class="nav-item {% if active_nav == 'cai' and request.resolver_match.url_name == 'engine_status' %}active{% endif %}" data-tip="AI provider health + recent call log">
+        <div class="nav-ico"><i class="bi bi-activity"></i></div>
+        <span class="nav-label">AI Engine</span>
+      </a>
+      <a href="/cai/training-data/" class="nav-item {% if active_nav == 'cai' and request.resolver_match.url_name == 'training_data' %}active{% endif %}" data-tip="Signal-Context training data — derived, real, leakage-guarded (shadow only)">
+        <div class="nav-ico"><i class="bi bi-database"></i></div>
+        <span class="nav-label">Training Data</span>
+      </a>
+    </div>
+    {% endif %}
     <div class="nav-item {% if active_nav == 'prebuilt_overview' or active_nav == 'prebuilt_individual' or active_nav == 'prebuilt_bundled' %}active{% endif %}" style="cursor:pointer" onclick="toggleSubMenu('prebuilt-sub','prebuilt-arrow')" data-tip="Pre-built strategies ready to deploy">
       <div class="nav-ico"><i class="bi bi-box-seam-fill"></i></div>
       <span class="nav-label">Algo Vault</span>
@@ -316,15 +413,17 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
       <span class="nav-label">Algo Forge</span>
     </a>
     <a href="/strategy/backtest-terminal/" class="nav-item {% if active_nav == 'backtest_terminal' %}active{% endif %}" data-tip="Replay your algo conditions against historical data">
-      <div class="nav-ico"><i class="bi bi-flask"></i></div>
+      <div class="nav-ico"><i class="bi bi-rewind-circle"></i></div>
       <span class="nav-label">Backtest Terminal</span>
-      <span class="nav-badge" style="background:rgba(139,92,246,.15);color:#8B5CF6;border:1px solid rgba(139,92,246,.3);">BETA</span>
+      <span class="nav-badge" style="background:rgba(139,92,246,.15);color:light-dark(#6D28D9,#8B5CF6);border:1px solid rgba(139,92,246,.3);">BETA</span>
     </a>
+    {% if not buyer_focus %}{# option-buyer focus hides fund manager #}
     <a href="/autotrade/fund-manager/" class="nav-item {% if active_nav == 'fund_manager' %}active{% endif %}" data-tip="Manage capital allocation across algos">
       <div class="nav-ico"><i class="bi bi-briefcase-fill"></i></div>
       <span class="nav-label">Fund Manager</span>
-      <span class="nav-badge" style="background:rgba(234,179,8,.15);color:#eab308;border:1px solid rgba(234,179,8,.3);font-size:.6rem;padding:.1rem .4rem;border-radius:4px;">RA</span>
+      <span class="nav-badge" style="background:rgba(234,179,8,.15);color:light-dark(#B45309,#eab308);border:1px solid rgba(234,179,8,.3);font-size:.6rem;padding:.1rem .4rem;border-radius:4px;">RA</span>
     </a>
+    {% endif %}
     <a href="/autotrade/risk/" class="nav-item {% if active_nav == 'risk_dashboard' %}active{% endif %}" data-tip="VaR · stress tests · Greeks · conditional orders · attribution">
       <div class="nav-ico"><i class="bi bi-shield-exclamation"></i></div>
       <span class="nav-label">Risk Dashboard</span>
@@ -350,7 +449,8 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
     <!-- Sector Pulse is linked from News Flow — removed from nav (URL still works) -->
     <!-- Manual research pages removed from nav (2026-07-10, algo-first cut):
          Sector Screener, Market Intel, Candle Scanner,
-         Stock Scanner — all manual-analysis tools for discretionary trading.
+         — all manual-analysis tools for discretionary trading.
+         (Stock Scanner restored to Trading Tools 2026-10-02 by user request.)
          URLs still work; the pattern/candle engines keep feeding signals.
          (Session History restored 2026-07-12 by user request.) -->
     <a href="/marketdata/strategy-lab/" class="nav-item {% if active_nav == 'backtest' %}active{% endif %}" data-tip="Backtest strategies on NSE historical data">
@@ -360,7 +460,7 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
     <a href="/strategy/course/" class="nav-item {% if active_nav == 'course' %}active{% endif %}" data-tip="Master algo trading from basics to advanced">
       <div class="nav-ico"><i class="bi bi-book-fill"></i></div>
       <span class="nav-label">Algo Trading Course</span>
-      <span class="nav-badge nb-live" style="background:rgba(34,197,94,.12);color:#4ade80;border:1px solid rgba(34,197,94,.2)">New</span>
+      <span class="nav-badge nb-live" style="background:rgba(34,197,94,.12);color:light-dark(#047857,#4ade80);border:1px solid rgba(34,197,94,.2)">New</span>
     </a>
 
     <!-- ACCOUNT -->
@@ -420,21 +520,6 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
 
   </nav>
 
-  <!-- Expiry strip -->
-  <div class="sb-expiry">
-    <div class="sb-expiry-title">Next Expiry</div>
-    <div class="sb-exp-row">
-      <span class="sb-exp-idx">NIFTY</span>
-      <span class="sb-exp-date" id="sb-exp-nifty">—</span>
-      <span class="sb-exp-dte normal" id="sb-dte-nifty">—d</span>
-    </div>
-    <div class="sb-exp-row">
-      <span class="sb-exp-idx">SENSEX</span>
-      <span class="sb-exp-date" id="sb-exp-sensex">—</span>
-      <span class="sb-exp-dte normal" id="sb-dte-sensex">—d</span>
-    </div>
-  </div>
-
   <!-- Bottom actions -->
   <div class="sb-bottom">
     <a href="/autotrade/broker-setup/" class="sb-bot-link"><i class="bi bi-gear-fill"></i><span>Settings</span></a>
@@ -443,6 +528,63 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
   </div>
 
 </aside>
+
+<script>
+/* Sidebar: collapsible sections + menu search.
+   Sections are flat siblings in the markup (template if-blocks make template
+   wrapping fragile), so items are grouped here, synchronously, before paint. */
+(function(){
+  var sb=document.getElementById('mainSidebar'); if(!sb)return;
+  var nav=sb.querySelector('.sb-nav'); if(!nav)return;
+  var KEY='sb-groups-v1', DEFAULT_OPEN={'Cockpit':1,'Trading Tools':1,'Track':1,'Execution':1};
+  var saved={}; try{saved=JSON.parse(localStorage.getItem(KEY)||'{}');}catch(e){}
+  var heads=[].slice.call(nav.querySelectorAll(':scope > .sb-section'));
+  heads.forEach(function(h){
+    var name=h.textContent.trim(), grp=document.createElement('div');
+    grp.className='sb-group'; grp.setAttribute('data-name',name);
+    var n=h.nextSibling;
+    while(n && !(n.nodeType===1 && n.classList.contains('sb-section'))){ var nx=n.nextSibling; grp.appendChild(n); n=nx; }
+    h.parentNode.insertBefore(grp,h.nextSibling);
+    var count=grp.querySelectorAll(':scope > .nav-item, :scope > .sb-sub > .nav-item').length;
+    var hasActive=!!grp.querySelector('.nav-item.active');
+    var open = hasActive || (name in saved ? !saved[name] : !!DEFAULT_OPEN[name]);
+    h.setAttribute('role','button'); h.setAttribute('tabindex','0');
+    h.innerHTML='<span class="sb-sec-name">'+name+'</span><span class="sb-sec-count">'+count+'</span><i class="bi bi-chevron-down sb-sec-chev"></i>';
+    function set(o,persist){ grp.classList.toggle('closed',!o); h.classList.toggle('closed',!o); h.setAttribute('aria-expanded',o?'true':'false');
+      if(persist){ saved[name]=!o; try{localStorage.setItem(KEY,JSON.stringify(saved));}catch(e){} } }
+    set(open,false);
+    function toggle(){ set(grp.classList.contains('closed'),true); }
+    h.addEventListener('click',toggle);
+    h.addEventListener('keydown',function(e){ if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle();} });
+  });
+  /* menu search */
+  var inp=document.getElementById('sbSearch'), none=document.getElementById('sbNoResult');
+  if(inp){
+    inp.addEventListener('input',function(){
+      var q=inp.value.trim().toLowerCase(), hits=0;
+      nav.classList.toggle('searching',!!q);
+      nav.querySelectorAll('.nav-item').forEach(function(it){
+        var t=(it.textContent+' '+(it.getAttribute('data-tip')||'')).toLowerCase();
+        var m=!q||t.indexOf(q)>=0; it.classList.toggle('sb-miss',!m); if(q&&m&&it.tagName==='A')hits++;
+      });
+      nav.querySelectorAll('.sb-group').forEach(function(g){
+        var any=!q||g.querySelector('.nav-item:not(.sb-miss)');
+        g.classList.toggle('sb-miss',!any);
+        var h=g.previousElementSibling; if(h&&h.classList.contains('sb-section'))h.classList.toggle('sb-miss',!any);
+      });
+      if(none)none.hidden=!(q&&!hits);
+    });
+    inp.addEventListener('keydown',function(e){
+      if(e.key==='Escape'){inp.value='';inp.dispatchEvent(new Event('input'));inp.blur();}
+      if(e.key==='Enter'){var f=nav.querySelector('a.nav-item:not(.sb-miss)'); if(f&&inp.value.trim())location.href=f.href;}
+    });
+    document.addEventListener('keydown',function(e){
+      var tg=(e.target.tagName||'').toLowerCase();
+      if(e.key==='/'&&tg!=='input'&&tg!=='textarea'&&!e.target.isContentEditable&&!e.ctrlKey&&!e.metaKey){e.preventDefault();inp.focus();}
+    });
+  }
+})();
+</script>
 
 <!-- ════════ MAIN CONTENT ════════ -->
 <div class="main-content" id="mainContent">
@@ -462,12 +604,12 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
 {% with days=sub.trial_days_remaining %}
 <div id="trial-banner" class="warn-banner" style="background:linear-gradient(90deg,rgba(59,130,246,.12),rgba(139,92,246,.08));border-color:rgba(59,130,246,.3);">
   <div style="display:flex;align-items:center;gap:10px;">
-    <i class="bi bi-hourglass-split" style="color:#60A5FA;font-size:15px;"></i>
+    <i class="bi bi-hourglass-split" style="color:light-dark(#1D4ED8,#60A5FA);font-size:15px;"></i>
     <div>
-      <div style="font-weight:700;font-size:12px;color:#F1F5F9;">
+      <div style="font-weight:700;font-size:12px;color:var(--text,#F1F5F9);">
         {% if days == 0 %}Trial expires today{% elif days == 1 %}1 day left in your trial{% else %}{{ days }} days left in your free trial{% endif %}
       </div>
-      <div style="font-size:11px;color:#64748B;margin-top:1px;">Upgrade to keep unlimited signals, AutoTrade, and Telegram alerts.</div>
+      <div style="font-size:11px;color:var(--muted,#64748B);margin-top:1px;">Upgrade to keep unlimited signals, AutoTrade, and Telegram alerts.</div>
     </div>
   </div>
   <a href="/pricing/" class="btn btn-sm" style="background:#3B82F6;color:#fff;border-color:transparent;white-space:nowrap;">
@@ -485,10 +627,10 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
     <i class="bi bi-exclamation-triangle-fill"></i>
     <div>
       <div style="font-weight:700;font-size:12px">Upstox not connected — prices are estimated</div>
-      <div style="font-size:11px;color:var(--muted);margin-top:2px">Live prices, bid/ask, and OI require Upstox auth. Reconnect each morning before 9:15 AM.</div>
+      <div style="font-size:11px;color:var(--muted);margin-top:2px">{% if request.user.is_staff or request.user.is_superuser %}Live prices, bid/ask, and OI require Upstox auth. Reconnect each morning before 9:15 AM.{% else %}The platform data feed is reconnected by the administrator — nothing for you to do.{% endif %}</div>
     </div>
   </div>
-  <a href="/marketdata/upstox/auth/" class="btn btn-sm" style="background:var(--warning);color:#000;border-color:transparent">Connect Upstox</a>
+  <a href="/marketdata/upstox/auth/" class="btn btn-sm" style="background:var(--warning);color:#000;border-color:transparent">{% if request.user.is_staff or request.user.is_superuser %}Connect Upstox{% else %}What this means{% endif %}</a>
 </div>
 
 <!-- Expiry warning handled per-page (unified_setup.html etc.) -->
@@ -545,8 +687,13 @@ document.addEventListener('DOMContentLoaded', function(){
     if(!sb || !active) return;
     var sbRect = sb.getBoundingClientRect();
     var itemRect = active.getBoundingClientRect();
-    var offset = itemRect.top - sbRect.top + sb.scrollTop - 120;
-    if(offset > 60) sb.scrollTop = offset;
+    /* Only scroll when the active item is hidden below the fold (the pinned
+       footer covers the last ~70px) — otherwise keep the user card visible. */
+    if(itemRect.bottom > sbRect.bottom - 80){
+      /* centre the active link instead of pinning the panel to its end, so
+         the wheel can still scroll both ways */
+      sb.scrollTop = itemRect.top - sbRect.top + sb.scrollTop - sb.clientHeight/2 + itemRect.height/2;
+    }
     /* Glow pulse on the active item so user sees it */
     active.style.transition = 'box-shadow .4s ease';
     active.style.boxShadow = '0 0 0 2px rgba(59,130,246,.5)';
@@ -566,7 +713,70 @@ function applyTheme(t){
 function toggleTheme(){
   const cur = document.documentElement.getAttribute('data-theme');
   applyTheme(cur === 'dark' ? 'light' : 'dark');
+  if (window.taContrastGuard) window.taContrastGuard();
 }
+
+/* ══ Light-mode contrast guard ══
+   Much page markup is built by JS with dark-theme neon inline colours
+   (e.g. style="color:light-dark(#047857,#34D399)"). In light mode, any inline-coloured text that
+   is too pale for the light surface behind it is deepened in the same hue
+   until it reads (>= 4.5:1). Originals are restored in dark mode. Elements
+   on dark or coloured surfaces are left alone. */
+(function(){
+  function parse(c){ var m=/rgba?\(([^)]+)\)/.exec(c||''); if(!m) return null; var p=m[1].split(/[\s,\/]+/).filter(Boolean).map(Number); return {r:p[0],g:p[1],b:p[2],a:p.length>3?p[3]:1}; }
+  function lum(c){ function f(v){ v/=255; return v<=0.03928? v/12.92 : Math.pow((v+0.055)/1.055,2.4); } return 0.2126*f(c.r)+0.7152*f(c.g)+0.0722*f(c.b); }
+  function blend(t,b){ return {r:t.r*t.a+b.r*(1-t.a), g:t.g*t.a+b.g*(1-t.a), b:t.b*t.a+b.b*(1-t.a), a:1}; }
+  function ratio(a,b){ var x=lum(a), y=lum(b); return (Math.max(x,y)+0.05)/(Math.min(x,y)+0.05); }
+  function surface(el){
+    var stack=[], e=el;
+    while(e && e.nodeType===1){
+      var cs=getComputedStyle(e);
+      if (cs.backgroundImage && cs.backgroundImage!=='none' && cs.backgroundImage.indexOf('url(')!==0) return null;
+      var c=parse(cs.backgroundColor);
+      if (c && c.a>0){ stack.push(c); if (c.a>=0.99) break; }
+      e=e.parentElement;
+    }
+    var base={r:255,g:255,b:255,a:1};
+    for (var i=stack.length-1;i>=0;i--) base=blend(stack[i],base);
+    return base;
+  }
+  function isLight(){ return document.documentElement.getAttribute('data-theme')==='light'; }
+  function restore(){
+    document.querySelectorAll('[data-lg-orig]').forEach(function(el){
+      el.style.color = el.getAttribute('data-lg-orig'); el.removeAttribute('data-lg-orig');
+    });
+  }
+  function fix(){
+    if (!isLight()) { restore(); return; }
+    var root=document.getElementById('mainContent'); if(!root) return;
+    root.querySelectorAll('[style*="color"]').forEach(function(el){
+      var inl=el.style.color; if(!inl || !el.textContent.trim()) return;
+      if (el.hasAttribute('data-lg-orig')) {
+        if (inl.indexOf('color-mix(')===0) return;      // still our fix
+        el.removeAttribute('data-lg-orig');             // page JS re-coloured it
+      }
+      var fg=parse(getComputedStyle(el).color); if(!fg || fg.a===0) return;
+      var bg=surface(el); if(!bg || lum(bg)<0.6) return;
+      if (ratio(fg.a<1?blend(fg,bg):fg, bg) >= 3) return;
+      el.setAttribute('data-lg-orig', inl);
+      var steps=[60,45,32,20];
+      for (var i=0;i<steps.length;i++){
+        el.style.color='color-mix(in oklab, '+inl+' '+steps[i]+'%, #000)';
+        var c=parse(getComputedStyle(el).color);
+        if (c && ratio(c,bg)>=4.5) break;
+      }
+    });
+  }
+  var t=null;
+  function schedule(){ clearTimeout(t); t=setTimeout(fix, 250); }
+  window.taContrastGuard = function(){ setTimeout(fix, 320); };
+  document.addEventListener('DOMContentLoaded', function(){
+    fix();
+    var root=document.getElementById('mainContent');
+    if (root && window.MutationObserver) new MutationObserver(schedule).observe(root, {childList:true, subtree:true, attributes:true, attributeFilter:['style','class']});
+  });
+  window.addEventListener('load', schedule);
+})();
 
 /* ══ Clock ══ */
 (function(){
@@ -623,7 +833,7 @@ setHdrExp('tk-exp-sensex','tk-exp-sensex-dte',sn);
   if (!UPSTOX_AUTH){
     const ist=new Date(new Date().toLocaleString("en-US",{timeZone:"Asia/Kolkata"}));
     const h=ist.getHours(),m=ist.getMinutes(),wd=ist.getDay();
-    if(wd>=1&&wd<=5&&(h>9||(h===9&&m>=0))&&(h<15||(h===15&&m<=30))){
+    if(wd>=1&&wd<=5&&(h>9||(h===9&&m>=0))&&(h<15||(h===15&&m<=40))){  // F&O closes 15:40
       document.getElementById('upstox-warn-banner').style.display='flex';
     }
   }
@@ -662,7 +872,8 @@ window.RT = (function(){
   function emit(e,d){ (_handlers[e]||[]).forEach(fn=>fn(d)); }
   function fmt(n){ return Number(n||0).toLocaleString('en-IN',{maximumFractionDigits:2}); }
 
-  function setChg(idVal, idChg, val, pct){
+  // Header shows the change in POINTS (the % stays in the tooltip).
+  function setChg(idVal, idChg, val, pct, pts){
     const v=document.getElementById(idVal), c=document.getElementById(idChg);
     if(v){
       const prevVal = _prevPrices[idVal];
@@ -670,40 +881,71 @@ window.RT = (function(){
         flashEl(v, val - prevVal);
       }
       _prevPrices[idVal] = val;
-      v.textContent='₹'+fmt(val);
+      v.textContent=Number(val).toLocaleString('en-IN',{maximumFractionDigits:0});
     }
     if(c){
       const up=(pct||0)>=0;
-      c.textContent=(up?'▲ +':'▼ ')+Math.abs(pct||0).toFixed(2)+'%';
-      c.className='chg '+(up?'up':'dn');
+      const p0=(pts!=null)?pts:(Number(c.dataset.prev)?val-Number(c.dataset.prev):null);
+      c.textContent=(up?'▲ +':'▼ ')+(p0!=null?Math.round(Math.abs(p0)).toLocaleString('en-IN'):Math.abs(pct||0).toFixed(2)+'%');
+      c.title=(pct||0).toFixed(2)+'%';
+      c.className=(c.classList.contains('tkr-chg')?'tkr-chg':'chg')+' '+(up?'up':'dn');
+    }
+    const suffix=(idVal.match(/^tk-(nifty|banknifty|sensex)-v$/)||[])[1];
+    if(suffix){
+      const mv=document.getElementById('mt-'+suffix+'-v'), mc=document.getElementById('mt-'+suffix+'-c');
+      if(mv)mv.textContent=Number(val).toLocaleString('en-IN',{maximumFractionDigits:0});
+      if(mc){const up=(pct||0)>=0;mc.textContent=(pts!=null?(up?'+':'−')+Math.round(Math.abs(pts)).toLocaleString('en-IN'):(up?'+':'')+(pct||0).toFixed(2)+'%');mc.className='mt-chg '+(up?'up':'dn');}
     }
   }
 
   function update(d){
     const tk=d.ticker||{};
-    const NI=tk['NIFTY']||{}, SX=tk['SENSEX']||{};
-    if(NI.spot) setChg('tk-nifty-v','tk-nifty-c',NI.spot,NI.pct);
-    if(SX.spot) setChg('tk-sensex-v','tk-sensex-c',SX.spot,SX.pct);
-    if(d.index==='NIFTY'){
-      const vv=document.getElementById('tk-vix-v'), vc=document.getElementById('tk-vix-c');
-      if(vv&&d.vix) vv.textContent=d.vix.toFixed(2);
-      if(vc&&d.vix){
-        vc.textContent=d.vix>20?'HIGH':d.vix<13?'LOW':'NORMAL';
-        vc.className='chg '+(d.vix>20?'dn':d.vix<13?'up':'neu');
-      }
-      // GIFT Nifty
-      const gPct=d.gift_nifty_pct;
-      if(gPct!=null){
-        const chip=document.getElementById('tk-gift-chip');
-        const gv=document.getElementById('tk-gift-v');
-        const gc=document.getElementById('tk-gift-c');
-        if(chip) chip.style.display='';
-        if(gv) gv.textContent=(gPct>=0?'+':'')+gPct.toFixed(2)+'%';
-        if(gc){ gc.textContent=gPct>=0?'GAP UP':'GAP DN'; gc.className='chg '+(gPct>=0?'up':'dn'); }
-      }
-    }
+    [['NIFTY','nifty'],['BANKNIFTY','banknifty'],['SENSEX','sensex']].forEach(function(p){
+      const q=tk[p[0]]||{}; if(q.spot) setChg('tk-'+p[1]+'-v','tk-'+p[1]+'-c',q.spot,q.pct,q.change);
+    });
+    if(d.index==='NIFTY') setVix(d.vix, d.vix_status, d.vix_source, d.vix_observed_ist);
     emit('realtime', d);
   }
+
+  /* India VIX → premium cost label for option buyers */
+  /* Only a CURRENT reading (vix_status 'available') is shown as a number and
+     labelled cheap/normal/costly. Stale or unavailable → "N/A" + status: a 0 or
+     an old value is never presented as today's VIX (2026-10-14). */
+  function _vixSessionOpen(){
+    const p=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',weekday:'short',hour:'2-digit',minute:'2-digit',hour12:false}).formatToParts(new Date());
+    const g=k=>(p.find(x=>x.type===k)||{}).value, wd=g('weekday'), m=Number(g('hour'))*60+Number(g('minute'));
+    return wd!=='Sat' && wd!=='Sun' && m>=555 && m<=930;
+  }
+  function setVix(v, st, src, at){
+    v=Number(v);
+    const vv=document.getElementById('tk-vix-v'), vc=document.getElementById('tk-vix-c'), mv=document.getElementById('mt-vix-v'), chip=document.getElementById('tk-vix');
+    if(st===undefined && v>0) st='available';            /* legacy payload without status */
+    if(st!=='available' || !(v>0)){
+      /* Outside the session a stale reading is just the last close — show it
+         labelled "close" (never as today's live VIX). In the session: N/A. */
+      const c0=document.getElementById('tk-vix-c'), cv=c0?Number(c0.dataset.vixClose):0;
+      if(st==='stale' && cv>0 && !_vixSessionOpen()){
+        if(vv) vv.textContent=cv.toFixed(2);
+        if(mv) mv.textContent=cv.toFixed(1);
+        if(vc){ vc.textContent='close'; vc.className='tkr-tag'; }
+        if(chip) chip.title='India VIX — last close '+cv.toFixed(2)+(c0.dataset.vixCloseAt?' at '+c0.dataset.vixCloseAt:'')+' · live value from 9:15';
+        return;
+      }
+      if(vv) vv.textContent='N/A';
+      if(mv) mv.textContent='N/A';
+      if(vc){ vc.textContent=st||'unavailable'; vc.className='tkr-tag unavailable'; }
+      if(chip) chip.title='India VIX — '+(st||'unavailable')+(at?' · last '+at:'');
+      return;
+    }
+    if(vv) vv.textContent=v.toFixed(2);
+    if(mv) mv.textContent=v.toFixed(1);
+    if(vc){
+      const lbl=v<13?['cheap','cheap']:v>18?['costly','costly']:['normal','normal'];
+      vc.textContent=lbl[1]; vc.className='tkr-tag '+lbl[0];
+    }
+    if(chip && src) chip.title='India VIX — '+src+(at?' · '+at:'');
+  }
+  const _v0=document.getElementById('tk-vix-c'); if(_v0) setVix(_v0.dataset.vix, _v0.dataset.vixStatus);
 
   let _idx='NIFTY';
   function setIndex(idx){ _idx=idx; }
@@ -715,6 +957,75 @@ window.RT = (function(){
   }
   poll(); setInterval(poll, 2000);
   return { on, setIndex, fmt };
+})();
+
+/* Header NEWS chip — live counts without a reload. Polls the cached bundle
+   every 60s (paused while the tab is hidden) and briefly highlights the chip
+   when the counts change. Counts are market-moving stories only (impact >= 30,
+   context_processors.news_counts); the News page asks for a refresh via
+   taPollNewsCounts rather than pushing its unfiltered feed totals. */
+(function(){
+  var chip=document.getElementById('tkNews'); if(!chip||!window.fetch) return;
+  var last={bull:+chip.dataset.bull||0,bear:+chip.dataset.bear||0,total:+chip.dataset.total||0};
+  function set(id,txt){var el=document.getElementById(id); if(el) el.textContent=txt;}
+  window.taSetNewsCounts=function(c){
+    if(!c) return;
+    var bull=+c.bull||0, bear=+c.bear||0, total=(c.total!=null)?(+c.total||0):last.total;
+    var changed=bull!==last.bull||bear!==last.bear||total>last.total;
+    set('tkNewsBull','▲'+bull); set('tkNewsBear','▼'+bear);
+    set('mtNewsBull','▲'+bull); set('mtNewsBear','▼'+bear);
+    chip.classList.toggle('bull',bull>bear); chip.classList.toggle('bear',bear>bull);
+    chip.title='Market-moving news (impact ≥ 30): '+bull+' bullish · '+bear+' bearish'+(c.neutral!=null?' · '+c.neutral+' neutral':'')+' — open the News page';
+    if(changed){
+      [chip,document.getElementById('mtNews')].forEach(function(el){
+        if(!el) return; el.classList.remove('tkr-news-new'); void el.offsetWidth; el.classList.add('tkr-news-new');
+      });
+    }
+    last={bull:bull,bear:bear,total:total};
+  };
+  function poll(){
+    if(document.hidden) return;
+    fetch('/marketdata/api/news-counts/',{credentials:'same-origin',cache:'no-store'})
+      .then(function(r){return r.ok?r.json():null;})
+      .then(function(d){ if(d) window.taSetNewsCounts(d); })
+      .catch(function(){});
+  }
+  window.taPollNewsCounts=poll;
+  setInterval(poll,60000);
+  document.addEventListener('visibilitychange',function(){ if(!document.hidden) poll(); });
+})();
+
+/* Push index spot ticks directly into the shared header ticker. */
+(function(){
+  var proto=location.protocol==='https:'?'wss://':'ws://';
+  function onTick(index, d){
+    if(!d||d.type!=='ticks'||!d.spot)return;
+    var key=index.toLowerCase(), val=Number(d.spot), value=document.getElementById('tk-'+key+'-v');
+    if(value){
+      var prev=Number(value.getAttribute('data-prev-close'));
+      value.textContent=Number(val).toLocaleString('en-IN',{maximumFractionDigits:0});
+      if(prev>0){
+        var pct=(val-prev)/prev*100, chg=document.getElementById('tk-'+key+'-c');
+        var pts=val-prev;
+        if(chg){chg.textContent=(pts>=0?'▲ +':'▼ ')+Math.round(Math.abs(pts)).toLocaleString('en-IN');chg.title=pct.toFixed(2)+'%';chg.className='tkr-chg '+(pts>=0?'up':'dn');}
+        var mobile=document.getElementById('mt-'+key+'-c');
+        if(mobile){mobile.textContent=(pts>=0?'+':'−')+Math.round(Math.abs(pts)).toLocaleString('en-IN');mobile.className='mt-chg '+(pts>=0?'up':'dn');}
+      }
+      var mobileValue=document.getElementById('mt-'+key+'-v');
+      if(mobileValue)mobileValue.textContent=Number(val).toLocaleString('en-IN',{maximumFractionDigits:0});
+    }
+  }
+  ['NIFTY','SENSEX','BANKNIFTY'].forEach(function(index){
+    function connect(){
+      var ws;
+      try{ws=new WebSocket(proto+location.host+'/ws/trade/'+index+'/');}
+      catch(e){setTimeout(connect,3000);return;}
+      ws.onmessage=function(ev){try{onTick(index,JSON.parse(ev.data));}catch(e){}};
+      ws.onclose=function(){setTimeout(connect,3000);};
+      ws.onerror=function(){try{ws.close();}catch(e){}};
+    }
+    connect();
+  });
 })();
 
 /* ══ Sidebar ══ */
@@ -796,10 +1107,18 @@ function toggleSubMenu(id,arrowId){
 
 // Sidebar desktop collapse
 const sbCollapseBtn = document.createElement('button');
-sbCollapseBtn.style.cssText='position:absolute;bottom:60px;right:-12px;width:24px;height:24px;border-radius:50%;background:var(--bg-card);border:1px solid var(--border-2);color:var(--muted);font-size:10px;cursor:pointer;display:flex;align-items:center;justify-content:center;z-index:901';
+sbCollapseBtn.title='Collapse / expand side menu';sbCollapseBtn.setAttribute('aria-label','Collapse or expand the side menu');
+sbCollapseBtn.className='sb-edge-toggle';
+sbCollapseBtn.style.cssText='position:absolute;top:14px;right:-12px;width:24px;height:24px;border-radius:50%;background:var(--bg-card);border:1px solid var(--border-2);color:var(--muted);font-size:10px;cursor:pointer;display:flex;align-items:center;justify-content:center;z-index:901';
 sbCollapseBtn.innerHTML='<i class="bi bi-chevron-double-left" id="sbCollapseIco"></i>';
 sbCollapseBtn.onclick=toggleSidebarCollapse;
 document.getElementById('mainSidebar').appendChild(sbCollapseBtn);
+// "[" toggles the side menu on desktop (ignored while typing in a field)
+document.addEventListener('keydown',function(e){
+  if(e.key!=='['||e.ctrlKey||e.metaKey||e.altKey||window.innerWidth<1024)return;
+  var t=e.target;if(t&&(t.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)))return;
+  toggleSidebarCollapse();
+});
 function toggleSidebarCollapse(){
   const sb=document.getElementById('mainSidebar');
   const mc=document.getElementById('mainContent');
@@ -894,7 +1213,7 @@ window.showSkeleton = function(el, rows){
   padding:16px;
 ">
   <div style="
-    background:#0D1117;border:1px solid rgba(239,68,68,.35);
+    background:var(--card,#0D1117);border:1px solid rgba(239,68,68,.35);
     border-radius:18px;max-width:540px;width:100%;
     box-shadow:0 0 0 1px rgba(239,68,68,.1),0 32px 80px rgba(0,0,0,.7);
     overflow:hidden;
@@ -907,51 +1226,51 @@ window.showSkeleton = function(el, rows){
 
     <div style="padding:24px">
       <!-- SEBI notice -->
-      <div style="background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.2);border-radius:10px;padding:12px 15px;margin-bottom:20px;font-size:12px;color:#FCA5A5;line-height:1.6">
-        <strong style="color:#EF4444">⚠ Not SEBI Registered:</strong> TradeAssist Pro is <strong>not registered</strong> as a SEBI Investment Adviser. Signals are algorithmic outputs for <strong>educational &amp; informational purposes only</strong> — not investment advice.
+      <div style="background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.2);border-radius:10px;padding:12px 15px;margin-bottom:20px;font-size:12px;color:light-dark(#B91C1C,#FCA5A5);line-height:1.6">
+        <strong style="color:light-dark(#B91C1C,#EF4444)">⚠ Not SEBI Registered:</strong> TradeAssist Pro is <strong>not registered</strong> as a SEBI Investment Adviser. Signals are algorithmic outputs for <strong>educational &amp; informational purposes only</strong> — not investment advice.
       </div>
 
       <!-- Risk points with checkboxes -->
-      <p style="font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#6B7280;margin-bottom:14px">Please read and confirm each point to continue:</p>
+      <p style="font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted,#6B7280);margin-bottom:14px">Please read and confirm each point to continue:</p>
 
       <div style="display:flex;flex-direction:column;gap:12px;margin-bottom:22px" id="riskChecks">
 
-        <label style="display:flex;align-items:flex-start;gap:12px;cursor:pointer;padding:12px;border-radius:10px;border:1px solid rgba(255,255,255,.06);background:rgba(255,255,255,.02);transition:border-color .15s" onmouseover="this.style.borderColor='rgba(255,255,255,.12)'" onmouseout="this.style.borderColor='rgba(255,255,255,.06)'">
+        <label style="display:flex;align-items:flex-start;gap:12px;cursor:pointer;padding:12px;border-radius:10px;border:1px solid var(--border,rgba(255,255,255,.06));background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent);transition:border-color .15s" onmouseover="this.style.borderColor='rgba(255,255,255,.12)'" onmouseout="this.style.borderColor='rgba(255,255,255,.06)'">
           <input type="checkbox" class="risk-cb" onchange="checkAll()" style="width:17px;height:17px;accent-color:#3B82F6;flex-shrink:0;margin-top:1px">
-          <span style="font-size:12.5px;color:#CBD5E1;line-height:1.6">F&amp;O options trading involves <strong style="color:#F1F5F9">substantial risk of loss</strong>. You may lose your entire invested capital. Only trade with money you can afford to lose.</span>
+          <span style="font-size:12.5px;color:var(--text-2,#CBD5E1);line-height:1.6">F&amp;O options trading involves <strong style="color:var(--text,#F1F5F9)">substantial risk of loss</strong>. You may lose your entire invested capital. Only trade with money you can afford to lose.</span>
         </label>
 
-        <label style="display:flex;align-items:flex-start;gap:12px;cursor:pointer;padding:12px;border-radius:10px;border:1px solid rgba(255,255,255,.06);background:rgba(255,255,255,.02);transition:border-color .15s" onmouseover="this.style.borderColor='rgba(255,255,255,.12)'" onmouseout="this.style.borderColor='rgba(255,255,255,.06)'">
+        <label style="display:flex;align-items:flex-start;gap:12px;cursor:pointer;padding:12px;border-radius:10px;border:1px solid var(--border,rgba(255,255,255,.06));background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent);transition:border-color .15s" onmouseover="this.style.borderColor='rgba(255,255,255,.12)'" onmouseout="this.style.borderColor='rgba(255,255,255,.06)'">
           <input type="checkbox" class="risk-cb" onchange="checkAll()" style="width:17px;height:17px;accent-color:#3B82F6;flex-shrink:0;margin-top:1px">
-          <span style="font-size:12.5px;color:#CBD5E1;line-height:1.6">Signals are <strong style="color:#F1F5F9">algorithmically generated</strong> and not guaranteed to be profitable. Past performance does not guarantee future results.</span>
+          <span style="font-size:12.5px;color:var(--text-2,#CBD5E1);line-height:1.6">Signals are <strong style="color:var(--text,#F1F5F9)">algorithmically generated</strong> and not guaranteed to be profitable. Past performance does not guarantee future results.</span>
         </label>
 
-        <label style="display:flex;align-items:flex-start;gap:12px;cursor:pointer;padding:12px;border-radius:10px;border:1px solid rgba(255,255,255,.06);background:rgba(255,255,255,.02);transition:border-color .15s" onmouseover="this.style.borderColor='rgba(255,255,255,.12)'" onmouseout="this.style.borderColor='rgba(255,255,255,.06)'">
+        <label style="display:flex;align-items:flex-start;gap:12px;cursor:pointer;padding:12px;border-radius:10px;border:1px solid var(--border,rgba(255,255,255,.06));background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent);transition:border-color .15s" onmouseover="this.style.borderColor='rgba(255,255,255,.12)'" onmouseout="this.style.borderColor='rgba(255,255,255,.06)'">
           <input type="checkbox" class="risk-cb" onchange="checkAll()" style="width:17px;height:17px;accent-color:#3B82F6;flex-shrink:0;margin-top:1px">
-          <span style="font-size:12.5px;color:#CBD5E1;line-height:1.6">I am solely responsible for my trading decisions. TradeAssist Pro and its team bear <strong style="color:#F1F5F9">no liability</strong> for profits or losses resulting from using this platform.</span>
+          <span style="font-size:12.5px;color:var(--text-2,#CBD5E1);line-height:1.6">I am solely responsible for my trading decisions. TradeAssist Pro and its team bear <strong style="color:var(--text,#F1F5F9)">no liability</strong> for profits or losses resulting from using this platform.</span>
         </label>
 
-        <label style="display:flex;align-items:flex-start;gap:12px;cursor:pointer;padding:12px;border-radius:10px;border:1px solid rgba(255,255,255,.06);background:rgba(255,255,255,.02);transition:border-color .15s" onmouseover="this.style.borderColor='rgba(255,255,255,.12)'" onmouseout="this.style.borderColor='rgba(255,255,255,.06)'">
+        <label style="display:flex;align-items:flex-start;gap:12px;cursor:pointer;padding:12px;border-radius:10px;border:1px solid var(--border,rgba(255,255,255,.06));background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent);transition:border-color .15s" onmouseover="this.style.borderColor='rgba(255,255,255,.12)'" onmouseout="this.style.borderColor='rgba(255,255,255,.06)'">
           <input type="checkbox" class="risk-cb" onchange="checkAll()" style="width:17px;height:17px;accent-color:#3B82F6;flex-shrink:0;margin-top:1px">
-          <span style="font-size:12.5px;color:#CBD5E1;line-height:1.6">I am a <strong style="color:#F1F5F9">financially capable adult</strong> (18+ years) and I understand the risks of derivative instruments before using this service.</span>
+          <span style="font-size:12.5px;color:var(--text-2,#CBD5E1);line-height:1.6">I am a <strong style="color:var(--text,#F1F5F9)">financially capable adult</strong> (18+ years) and I understand the risks of derivative instruments before using this service.</span>
         </label>
 
       </div>
 
       <!-- Progress indicator -->
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:18px">
-        <div id="riskProgress" style="flex:1;height:4px;background:rgba(255,255,255,.08);border-radius:4px;overflow:hidden">
+        <div id="riskProgress" style="flex:1;height:4px;background:color-mix(in srgb,var(--text,#FFFFFF) 8%,transparent);border-radius:4px;overflow:hidden">
           <div id="riskBar" style="height:100%;width:0%;background:linear-gradient(90deg,#3B82F6,#22C55E);transition:width .3s ease;border-radius:4px"></div>
         </div>
-        <span id="riskCount" style="font-size:11px;color:#6B7280;font-family:'JetBrains Mono',monospace;white-space:nowrap">0 / 4</span>
+        <span id="riskCount" style="font-size:11px;color:var(--muted,#6B7280);font-family:'JetBrains Mono',monospace;white-space:nowrap">0 / 4</span>
       </div>
 
       <!-- Action buttons -->
       <div style="display:flex;gap:10px">
         <button onclick="declineRisk()" style="
           flex:0 0 auto;height:44px;padding:0 18px;border-radius:10px;
-          background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);
-          color:#6B7280;font-size:13px;font-weight:600;cursor:pointer;
+          background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);border:1px solid var(--border-2,rgba(255,255,255,.1));
+          color:var(--muted,#6B7280);font-size:13px;font-weight:600;cursor:pointer;
           font-family:inherit;transition:all .2s;
         " onmouseover="this.style.borderColor='rgba(255,255,255,.2)';this.style.color='#94A3B8'" onmouseout="this.style.borderColor='rgba(255,255,255,.1)';this.style.color='#6B7280'">Logout</button>
 
@@ -968,7 +1287,7 @@ window.showSkeleton = function(el, rows){
         </button>
       </div>
 
-      <p style="font-size:10.5px;color:#374151;text-align:center;margin-top:12px;line-height:1.5">
+      <p style="font-size:10.5px;color:light-dark(#374151,#64748B);text-align:center;margin-top:12px;line-height:1.5">
         Your agreement is recorded with timestamp for compliance. You must agree once per account.
       </p>
     </div>
@@ -1108,7 +1427,7 @@ window.showSkeleton = function(el, rows){
 }
 @keyframes wm-in{from{opacity:0;}to{opacity:1;}}
 #welcome-modal .wm-card{
-  background:linear-gradient(135deg,#0f172a,#1e293b);
+  background:linear-gradient(135deg,var(--card,#0f172a),var(--card-2,#1e293b));
   border:1px solid rgba(59,130,246,.3);
   border-radius:20px;padding:36px 32px 30px;max-width:440px;width:90%;
   text-align:center;position:relative;
@@ -1118,7 +1437,7 @@ window.showSkeleton = function(el, rows){
 @keyframes wm-up{from{transform:scale(.88) translateY(20px);opacity:0;}to{transform:scale(1) translateY(0);opacity:1;}}
 #welcome-modal .wm-close{
   position:absolute;top:14px;right:16px;background:transparent;border:none;
-  color:rgba(255,255,255,.35);font-size:20px;cursor:pointer;line-height:1;
+  color:color-mix(in srgb,var(--text,#F8FAFC) 35%,transparent);font-size:20px;cursor:pointer;line-height:1;
   transition:color .2s;
 }
 #welcome-modal .wm-close:hover{color:#fff;}
@@ -1133,15 +1452,15 @@ window.showSkeleton = function(el, rows){
   font-size:22px;font-weight:800;color:#fff;margin:0 0 8px;
   font-family:var(--display,'Outfit','Inter',sans-serif);letter-spacing:-.3px;
 }
-#welcome-modal .wm-sub{font-size:14px;color:#94a3b8;line-height:1.6;margin:0 0 24px;}
+#welcome-modal .wm-sub{font-size:14px;color:var(--text-3,#94a3b8);line-height:1.6;margin:0 0 24px;}
 #welcome-modal .wm-feats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:24px;text-align:left;}
 #welcome-modal .wm-feat{
-  background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);
+  background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);border:1px solid var(--border,rgba(255,255,255,.07));
   border-radius:10px;padding:10px 12px;
 }
 #welcome-modal .wm-feat-ico{font-size:16px;margin-bottom:4px;}
-#welcome-modal .wm-feat-t{font-size:12px;font-weight:700;color:#e2e8f0;}
-#welcome-modal .wm-feat-d{font-size:11px;color:#64748b;margin-top:2px;}
+#welcome-modal .wm-feat-t{font-size:12px;font-weight:700;color:var(--text,#e2e8f0);}
+#welcome-modal .wm-feat-d{font-size:11px;color:var(--muted,#64748b);margin-top:2px;}
 #welcome-modal .wm-btn{
   display:block;width:100%;padding:13px;border-radius:12px;border:none;cursor:pointer;
   background:linear-gradient(135deg,#3B82F6,#6366F1);
@@ -1149,7 +1468,7 @@ window.showSkeleton = function(el, rows){
   transition:transform .18s ease,box-shadow .18s ease;
 }
 #welcome-modal .wm-btn:hover{transform:translateY(-2px);box-shadow:0 8px 28px rgba(59,130,246,.4);}
-#welcome-modal .wm-note{font-size:11px;color:#334155;margin-top:12px;}
+#welcome-modal .wm-note{font-size:11px;color:var(--muted,#334155);margin-top:12px;}
 </style>
 <div id="welcome-modal" onclick="if(event.target===this)_closeWelcome()">
   <div class="wm-card">
@@ -1205,36 +1524,36 @@ setTimeout(_closeWelcome, 12000);
 <!-- ════════ DAILY TRADING BRIEFING MODAL ════════ -->
 <!-- Shown once per calendar day (IST) for every logged-in user with risk agreement done -->
 <div id="dailyModal" style="position:fixed;inset:0;z-index:9998;display:flex;align-items:center;justify-content:center;padding:12px;background:rgba(0,0,0,.78);backdrop-filter:blur(6px);">
-  <div id="dm-card" style="background:linear-gradient(160deg,#0c1523,#111827);border:1px solid rgba(59,130,246,.25);border-radius:20px;max-width:520px;width:100%;max-height:90vh;overflow-y:auto;box-shadow:0 32px 80px rgba(0,0,0,.7),0 0 0 1px rgba(59,130,246,.08);animation:dm-in .4s cubic-bezier(.34,1.2,.64,1) forwards;">
+  <div id="dm-card" style="background:linear-gradient(160deg,#0c1523,var(--card,#111827));border:1px solid rgba(59,130,246,.25);border-radius:20px;max-width:520px;width:100%;max-height:90vh;overflow-y:auto;box-shadow:0 32px 80px rgba(0,0,0,.7),0 0 0 1px rgba(59,130,246,.08);animation:dm-in .4s cubic-bezier(.34,1.2,.64,1) forwards;">
 
     <!-- Header -->
     <div style="background:linear-gradient(90deg,rgba(59,130,246,.18),rgba(99,102,241,.12));border-bottom:1px solid rgba(59,130,246,.15);padding:16px 20px 14px;display:flex;align-items:center;gap:12px;">
       <div style="width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,#3b82f6,#6366f1);display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;">📋</div>
       <div>
-        <div style="font-size:14px;font-weight:800;color:#e2e8f0;letter-spacing:-.2px;">Today's Trading Briefing</div>
-        <div style="font-size:11px;color:#64748b;margin-top:1px;">{% now "d M Y" %} · Good trading discipline starts here</div>
+        <div style="font-size:14px;font-weight:800;color:var(--text,#e2e8f0);letter-spacing:-.2px;">Today's Trading Briefing</div>
+        <div style="font-size:11px;color:var(--muted,#64748b);margin-top:1px;">{% now "d M Y" %} · Good trading discipline starts here</div>
       </div>
-      <button onclick="_closeDailyModal()" style="margin-left:auto;background:transparent;border:none;color:rgba(255,255,255,.35);font-size:22px;cursor:pointer;line-height:1;padding:4px 8px;border-radius:6px;transition:all .2s" onmouseover="this.style.color='#fff';this.style.background='rgba(255,255,255,.08)'" onmouseout="this.style.color='rgba(255,255,255,.35)';this.style.background='transparent'">×</button>
+      <button onclick="_closeDailyModal()" style="margin-left:auto;background:transparent;border:none;color:color-mix(in srgb,var(--text,#F8FAFC) 35%,transparent);font-size:22px;cursor:pointer;line-height:1;padding:4px 8px;border-radius:6px;transition:all .2s" onmouseover="this.style.color='#fff';this.style.background='rgba(255,255,255,.08)'" onmouseout="this.style.color='rgba(255,255,255,.35)';this.style.background='transparent'">×</button>
     </div>
 
     <!-- Tabs -->
-    <div style="display:flex;border-bottom:1px solid rgba(255,255,255,.06);padding:0 16px;">
-      <button class="dm-tab active" data-tab="discipline" onclick="_dmTab(this,'discipline')" style="padding:10px 14px;font-size:12px;font-weight:700;border:none;background:transparent;cursor:pointer;color:#3b82f6;border-bottom:2px solid #3b82f6;letter-spacing:.3px;text-transform:uppercase;">Discipline</button>
-      <button class="dm-tab" data-tab="risk" onclick="_dmTab(this,'risk')" style="padding:10px 14px;font-size:12px;font-weight:700;border:none;background:transparent;cursor:pointer;color:#475569;border-bottom:2px solid transparent;letter-spacing:.3px;text-transform:uppercase;">Risk Rules</button>
-      <button class="dm-tab" data-tab="checklist" onclick="_dmTab(this,'checklist')" style="padding:10px 14px;font-size:12px;font-weight:700;border:none;background:transparent;cursor:pointer;color:#475569;border-bottom:2px solid transparent;letter-spacing:.3px;text-transform:uppercase;">Pre-Trade</button>
-      <button class="dm-tab" data-tab="budget" onclick="_dmTab(this,'budget')" style="padding:10px 14px;font-size:12px;font-weight:700;border:none;background:transparent;cursor:pointer;color:#475569;border-bottom:2px solid transparent;letter-spacing:.3px;text-transform:uppercase;">Capital</button>
+    <div style="display:flex;border-bottom:1px solid var(--border,rgba(255,255,255,.06));padding:0 16px;">
+      <button class="dm-tab active" data-tab="discipline" onclick="_dmTab(this,'discipline')" style="padding:10px 14px;font-size:12px;font-weight:700;border:none;background:transparent;cursor:pointer;color:light-dark(#1D4ED8,#3b82f6);border-bottom:2px solid #3b82f6;letter-spacing:.3px;text-transform:uppercase;">Discipline</button>
+      <button class="dm-tab" data-tab="risk" onclick="_dmTab(this,'risk')" style="padding:10px 14px;font-size:12px;font-weight:700;border:none;background:transparent;cursor:pointer;color:var(--muted,#475569);border-bottom:2px solid transparent;letter-spacing:.3px;text-transform:uppercase;">Risk Rules</button>
+      <button class="dm-tab" data-tab="checklist" onclick="_dmTab(this,'checklist')" style="padding:10px 14px;font-size:12px;font-weight:700;border:none;background:transparent;cursor:pointer;color:var(--muted,#475569);border-bottom:2px solid transparent;letter-spacing:.3px;text-transform:uppercase;">Pre-Trade</button>
+      <button class="dm-tab" data-tab="budget" onclick="_dmTab(this,'budget')" style="padding:10px 14px;font-size:12px;font-weight:700;border:none;background:transparent;cursor:pointer;color:var(--muted,#475569);border-bottom:2px solid transparent;letter-spacing:.3px;text-transform:uppercase;">Capital</button>
     </div>
 
     <!-- DISCIPLINE TAB -->
     <div id="dm-tab-discipline" class="dm-tab-content" style="padding:18px 20px;display:block;">
-      <p style="font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#475569;margin-bottom:12px;">Golden Rules of F&amp;O Trading</p>
+      <p style="font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted,#475569);margin-bottom:12px;">Golden Rules of F&amp;O Trading</p>
       <div style="display:flex;flex-direction:column;gap:9px;">
         {% for rule in daily_rules %}
-        <div style="display:flex;align-items:flex-start;gap:10px;padding:11px 13px;border-radius:10px;background:rgba(255,255,255,.025);border:1px solid rgba(255,255,255,.055);">
+        <div style="display:flex;align-items:flex-start;gap:10px;padding:11px 13px;border-radius:10px;background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent);border:1px solid var(--border,rgba(255,255,255,.055));">
           <span style="font-size:16px;flex-shrink:0;margin-top:-1px;">{{ rule.icon }}</span>
           <div>
-            <div style="font-size:12.5px;font-weight:700;color:#e2e8f0;margin-bottom:2px;">{{ rule.title }}</div>
-            <div style="font-size:11.5px;color:#64748b;line-height:1.55;">{{ rule.body }}</div>
+            <div style="font-size:12.5px;font-weight:700;color:var(--text,#e2e8f0);margin-bottom:2px;">{{ rule.title }}</div>
+            <div style="font-size:11.5px;color:var(--muted,#64748b);line-height:1.55;">{{ rule.body }}</div>
           </div>
         </div>
         {% endfor %}
@@ -1243,78 +1562,78 @@ setTimeout(_closeWelcome, 12000);
 
     <!-- RISK RULES TAB -->
     <div id="dm-tab-risk" class="dm-tab-content" style="padding:18px 20px;display:none;">
-      <p style="font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#475569;margin-bottom:12px;">Capital Protection Rules</p>
+      <p style="font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted,#475569);margin-bottom:12px;">Capital Protection Rules</p>
       <div style="display:flex;flex-direction:column;gap:9px;">
         <div style="padding:12px 14px;border-radius:10px;background:rgba(239,68,68,.06);border:1px solid rgba(239,68,68,.18);">
-          <div style="font-size:12.5px;font-weight:800;color:#f87171;margin-bottom:4px;">⛔ Max daily loss: 2% of capital</div>
-          <div style="font-size:11.5px;color:#64748b;line-height:1.5;">If total P&amp;L hits -2% of your trading capital today, STOP. Log off. No revenge trades. Tomorrow is a fresh session.</div>
+          <div style="font-size:12.5px;font-weight:800;color:light-dark(#B91C1C,#f87171);margin-bottom:4px;">⛔ Max daily loss: 2% of capital</div>
+          <div style="font-size:11.5px;color:var(--muted,#64748b);line-height:1.5;">If total P&amp;L hits -2% of your trading capital today, STOP. Log off. No revenge trades. Tomorrow is a fresh session.</div>
         </div>
         <div style="padding:12px 14px;border-radius:10px;background:rgba(245,158,11,.06);border:1px solid rgba(245,158,11,.18);">
-          <div style="font-size:12.5px;font-weight:800;color:#fbbf24;margin-bottom:4px;">⚠ Stop Loss is non-negotiable</div>
-          <div style="font-size:11.5px;color:#64748b;line-height:1.5;">Your SL is set at entry. Never move it down hoping the trade recovers. A 25% SL taken early is far better than a 70% loss.</div>
+          <div style="font-size:12.5px;font-weight:800;color:light-dark(#B45309,#fbbf24);margin-bottom:4px;">⚠ Stop Loss is non-negotiable</div>
+          <div style="font-size:11.5px;color:var(--muted,#64748b);line-height:1.5;">Your SL is set at entry. Never move it down hoping the trade recovers. A 25% SL taken early is far better than a 70% loss.</div>
         </div>
         <div style="padding:12px 14px;border-radius:10px;background:rgba(59,130,246,.06);border:1px solid rgba(59,130,246,.18);">
-          <div style="font-size:12.5px;font-weight:800;color:#60a5fa;margin-bottom:4px;">📐 Max 1-2 lots per trade</div>
-          <div style="font-size:11.5px;color:#64748b;line-height:1.5;">For ₹50k capital → 1 lot NIFTY. For ₹1L → 1-2 lots. Never go all-in. Position size is your first line of defence.</div>
+          <div style="font-size:12.5px;font-weight:800;color:light-dark(#1D4ED8,#60a5fa);margin-bottom:4px;">📐 Max 1-2 lots per trade</div>
+          <div style="font-size:11.5px;color:var(--muted,#64748b);line-height:1.5;">For ₹50k capital → 1 lot NIFTY. For ₹1L → 1-2 lots. Never go all-in. Position size is your first line of defence.</div>
         </div>
         <div style="padding:12px 14px;border-radius:10px;background:rgba(34,197,94,.06);border:1px solid rgba(34,197,94,.18);">
-          <div style="font-size:12.5px;font-weight:800;color:#4ade80;margin-bottom:4px;">✅ Exit by 3:15 PM — always</div>
-          <div style="font-size:11.5px;color:#64748b;line-height:1.5;">Options lose value rapidly in the last 15 min. If target hasn't hit by 3:15 PM, exit at market. Don't carry intraday options overnight.</div>
+          <div style="font-size:12.5px;font-weight:800;color:light-dark(#047857,#4ade80);margin-bottom:4px;">✅ Exit by 3:15 PM — always</div>
+          <div style="font-size:11.5px;color:var(--muted,#64748b);line-height:1.5;">Options lose value rapidly in the last 15 min. If target hasn't hit by 3:15 PM, exit at market. Don't carry intraday options overnight.</div>
         </div>
         <div style="padding:12px 14px;border-radius:10px;background:rgba(139,92,246,.06);border:1px solid rgba(139,92,246,.18);">
-          <div style="font-size:12.5px;font-weight:800;color:#a78bfa;margin-bottom:4px;">🧘 No FOMO, no revenge</div>
-          <div style="font-size:11.5px;color:#64748b;line-height:1.5;">Missed a signal? Let it go. Lost a trade? Don't double down to recover. FOMO and revenge trading destroy more capital than bad signals.</div>
+          <div style="font-size:12.5px;font-weight:800;color:light-dark(#6D28D9,#a78bfa);margin-bottom:4px;">🧘 No FOMO, no revenge</div>
+          <div style="font-size:11.5px;color:var(--muted,#64748b);line-height:1.5;">Missed a signal? Let it go. Lost a trade? Don't double down to recover. FOMO and revenge trading destroy more capital than bad signals.</div>
         </div>
       </div>
     </div>
 
     <!-- PRE-TRADE CHECKLIST TAB -->
     <div id="dm-tab-checklist" class="dm-tab-content" style="padding:18px 20px;display:none;">
-      <p style="font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#475569;margin-bottom:12px;">Before Every Trade — Check All 6</p>
+      <p style="font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted,#475569);margin-bottom:12px;">Before Every Trade — Check All 6</p>
       <div id="dm-checks" style="display:flex;flex-direction:column;gap:8px;">
-        <label style="display:flex;align-items:center;gap:10px;padding:11px 13px;border-radius:10px;background:rgba(255,255,255,.025);border:1px solid rgba(255,255,255,.06);cursor:pointer;transition:all .15s;" onclick="this.classList.toggle('dm-checked');_updateDmProgress()">
+        <label style="display:flex;align-items:center;gap:10px;padding:11px 13px;border-radius:10px;background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent);border:1px solid var(--border,rgba(255,255,255,.06));cursor:pointer;transition:all .15s;" onclick="this.classList.toggle('dm-checked');_updateDmProgress()">
           <input type="checkbox" style="width:16px;height:16px;accent-color:#22c55e;flex-shrink:0;" onclick="event.stopPropagation();_updateDmProgress()">
-          <span style="font-size:12px;color:#cbd5e1;">VIX is below 20 (check Risk Gauge)</span>
+          <span style="font-size:12px;color:var(--text-2,#cbd5e1);">VIX is below 20 (check Risk Gauge)</span>
         </label>
-        <label style="display:flex;align-items:center;gap:10px;padding:11px 13px;border-radius:10px;background:rgba(255,255,255,.025);border:1px solid rgba(255,255,255,.06);cursor:pointer;transition:all .15s;" onclick="this.classList.toggle('dm-checked');_updateDmProgress()">
+        <label style="display:flex;align-items:center;gap:10px;padding:11px 13px;border-radius:10px;background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent);border:1px solid var(--border,rgba(255,255,255,.06));cursor:pointer;transition:all .15s;" onclick="this.classList.toggle('dm-checked');_updateDmProgress()">
           <input type="checkbox" style="width:16px;height:16px;accent-color:#22c55e;flex-shrink:0;" onclick="event.stopPropagation();_updateDmProgress()">
-          <span style="font-size:12px;color:#cbd5e1;">PCR is aligned with signal direction</span>
+          <span style="font-size:12px;color:var(--text-2,#cbd5e1);">PCR is aligned with signal direction</span>
         </label>
-        <label style="display:flex;align-items:center;gap:10px;padding:11px 13px;border-radius:10px;background:rgba(255,255,255,.025);border:1px solid rgba(255,255,255,.06);cursor:pointer;transition:all .15s;" onclick="this.classList.toggle('dm-checked');_updateDmProgress()">
+        <label style="display:flex;align-items:center;gap:10px;padding:11px 13px;border-radius:10px;background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent);border:1px solid var(--border,rgba(255,255,255,.06));cursor:pointer;transition:all .15s;" onclick="this.classList.toggle('dm-checked');_updateDmProgress()">
           <input type="checkbox" style="width:16px;height:16px;accent-color:#22c55e;flex-shrink:0;" onclick="event.stopPropagation();_updateDmProgress()">
-          <span style="font-size:12px;color:#cbd5e1;">Signal grade is B or above (A+ preferred)</span>
+          <span style="font-size:12px;color:var(--text-2,#cbd5e1);">Signal grade is B or above (A+ preferred)</span>
         </label>
-        <label style="display:flex;align-items:center;gap:10px;padding:11px 13px;border-radius:10px;background:rgba(255,255,255,.025);border:1px solid rgba(255,255,255,.06);cursor:pointer;transition:all .15s;" onclick="this.classList.toggle('dm-checked');_updateDmProgress()">
+        <label style="display:flex;align-items:center;gap:10px;padding:11px 13px;border-radius:10px;background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent);border:1px solid var(--border,rgba(255,255,255,.06));cursor:pointer;transition:all .15s;" onclick="this.classList.toggle('dm-checked');_updateDmProgress()">
           <input type="checkbox" style="width:16px;height:16px;accent-color:#22c55e;flex-shrink:0;" onclick="event.stopPropagation();_updateDmProgress()">
-          <span style="font-size:12px;color:#cbd5e1;">Entry price is within the shown entry zone</span>
+          <span style="font-size:12px;color:var(--text-2,#cbd5e1);">Entry price is within the shown entry zone</span>
         </label>
-        <label style="display:flex;align-items:center;gap:10px;padding:11px 13px;border-radius:10px;background:rgba(255,255,255,.025);border:1px solid rgba(255,255,255,.06);cursor:pointer;transition:all .15s;" onclick="this.classList.toggle('dm-checked');_updateDmProgress()">
+        <label style="display:flex;align-items:center;gap:10px;padding:11px 13px;border-radius:10px;background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent);border:1px solid var(--border,rgba(255,255,255,.06));cursor:pointer;transition:all .15s;" onclick="this.classList.toggle('dm-checked');_updateDmProgress()">
           <input type="checkbox" style="width:16px;height:16px;accent-color:#22c55e;flex-shrink:0;" onclick="event.stopPropagation();_updateDmProgress()">
-          <span style="font-size:12px;color:#cbd5e1;">SL order is placed immediately after entry</span>
+          <span style="font-size:12px;color:var(--text-2,#cbd5e1);">SL order is placed immediately after entry</span>
         </label>
-        <label style="display:flex;align-items:center;gap:10px;padding:11px 13px;border-radius:10px;background:rgba(255,255,255,.025);border:1px solid rgba(255,255,255,.06);cursor:pointer;transition:all .15s;" onclick="this.classList.toggle('dm-checked');_updateDmProgress()">
+        <label style="display:flex;align-items:center;gap:10px;padding:11px 13px;border-radius:10px;background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent);border:1px solid var(--border,rgba(255,255,255,.06));cursor:pointer;transition:all .15s;" onclick="this.classList.toggle('dm-checked');_updateDmProgress()">
           <input type="checkbox" style="width:16px;height:16px;accent-color:#22c55e;flex-shrink:0;" onclick="event.stopPropagation();_updateDmProgress()">
-          <span style="font-size:12px;color:#cbd5e1;">Capital committed is within my daily risk limit</span>
+          <span style="font-size:12px;color:var(--text-2,#cbd5e1);">Capital committed is within my daily risk limit</span>
         </label>
       </div>
-      <div style="margin-top:14px;background:rgba(255,255,255,.04);border-radius:8px;height:6px;overflow:hidden;">
+      <div style="margin-top:14px;background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);border-radius:8px;height:6px;overflow:hidden;">
         <div id="dm-progress-bar" style="height:100%;width:0%;background:linear-gradient(90deg,#3b82f6,#22c55e);transition:width .3s;border-radius:8px;"></div>
       </div>
-      <div id="dm-progress-text" style="font-size:11px;color:#475569;margin-top:6px;text-align:center;">0 of 6 checks complete</div>
+      <div id="dm-progress-text" style="font-size:11px;color:var(--muted,#475569);margin-top:6px;text-align:center;">0 of 6 checks complete</div>
     </div>
 
     <!-- CAPITAL CALCULATOR TAB -->
     <div id="dm-tab-budget" class="dm-tab-content" style="padding:18px 20px;display:none;">
-      <p style="font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#475569;margin-bottom:12px;">How Many Lots Can I Afford?</p>
+      <p style="font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted,#475569);margin-bottom:12px;">How Many Lots Can I Afford?</p>
       <div style="background:rgba(59,130,246,.06);border:1px solid rgba(59,130,246,.15);border-radius:12px;padding:16px;margin-bottom:14px;">
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;">
           <div>
-            <label style="font-size:10px;font-weight:700;color:#475569;letter-spacing:.8px;text-transform:uppercase;display:block;margin-bottom:4px;">My Capital (₹)</label>
-            <input id="dm-capital" type="number" value="10000" min="1000" step="1000" oninput="_calcLots()" style="width:100%;height:36px;padding:0 10px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:8px;color:#e2e8f0;font-size:13px;font-weight:700;font-family:inherit;outline:none;">
+            <label style="font-size:10px;font-weight:700;color:var(--muted,#475569);letter-spacing:.8px;text-transform:uppercase;display:block;margin-bottom:4px;">My Capital (₹)</label>
+            <input id="dm-capital" type="number" value="10000" min="1000" step="1000" oninput="_calcLots()" style="width:100%;height:36px;padding:0 10px;background:color-mix(in srgb,var(--text,#FFFFFF) 6%,transparent);border:1px solid var(--border-2,rgba(255,255,255,.12));border-radius:8px;color:var(--text,#e2e8f0);font-size:13px;font-weight:700;font-family:inherit;outline:none;">
           </div>
           <div>
-            <label style="font-size:10px;font-weight:700;color:#475569;letter-spacing:.8px;text-transform:uppercase;display:block;margin-bottom:4px;">Index</label>
-            <select id="dm-index" onchange="_calcLots()" style="width:100%;height:36px;padding:0 10px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:8px;color:#e2e8f0;font-size:13px;font-weight:700;font-family:inherit;outline:none;">
+            <label style="font-size:10px;font-weight:700;color:var(--muted,#475569);letter-spacing:.8px;text-transform:uppercase;display:block;margin-bottom:4px;">Index</label>
+            <select id="dm-index" onchange="_calcLots()" style="width:100%;height:36px;padding:0 10px;background:color-mix(in srgb,var(--text,#FFFFFF) 6%,transparent);border:1px solid var(--border-2,rgba(255,255,255,.12));border-radius:8px;color:var(--text,#e2e8f0);font-size:13px;font-weight:700;font-family:inherit;outline:none;">
               <option value="NIFTY">NIFTY (lot 65)</option>
               <option value="BANKNIFTY">BANKNIFTY (lot 30)</option>
               <option value="SENSEX">SENSEX (lot 20)</option>
@@ -1322,21 +1641,21 @@ setTimeout(_closeWelcome, 12000);
           </div>
         </div>
         <div>
-          <label style="font-size:10px;font-weight:700;color:#475569;letter-spacing:.8px;text-transform:uppercase;display:block;margin-bottom:4px;">ATM Premium (₹) — check option chain</label>
-          <input id="dm-premium" type="number" value="120" min="5" step="5" oninput="_calcLots()" style="width:100%;height:36px;padding:0 10px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:8px;color:#e2e8f0;font-size:13px;font-weight:700;font-family:inherit;outline:none;">
+          <label style="font-size:10px;font-weight:700;color:var(--muted,#475569);letter-spacing:.8px;text-transform:uppercase;display:block;margin-bottom:4px;">ATM Premium (₹) — check option chain</label>
+          <input id="dm-premium" type="number" value="120" min="5" step="5" oninput="_calcLots()" style="width:100%;height:36px;padding:0 10px;background:color-mix(in srgb,var(--text,#FFFFFF) 6%,transparent);border:1px solid var(--border-2,rgba(255,255,255,.12));border-radius:8px;color:var(--text,#e2e8f0);font-size:13px;font-weight:700;font-family:inherit;outline:none;">
         </div>
       </div>
       <div id="dm-calc-result" style="display:flex;flex-direction:column;gap:8px;">
         <!-- filled by JS -->
       </div>
       <div style="margin-top:14px;padding:10px 13px;border-radius:10px;background:rgba(34,197,94,.06);border:1px solid rgba(34,197,94,.15);">
-        <div style="font-size:11.5px;color:#64748b;line-height:1.55;"><span style="color:#4ade80;font-weight:700;">Tip for low capital:</span> Start with SENSEX (lot 20) or BANKNIFTY (lot 30) options — they require less capital per lot than NIFTY. Or buy 1-2 strikes OTM to reduce premium. Paper trade first!</div>
+        <div style="font-size:11.5px;color:var(--muted,#64748b);line-height:1.55;"><span style="color:light-dark(#047857,#4ade80);font-weight:700;">Tip for low capital:</span> Start with SENSEX (lot 20) or BANKNIFTY (lot 30) options — they require less capital per lot than NIFTY. Or buy 1-2 strikes OTM to reduce premium. Paper trade first!</div>
       </div>
     </div>
 
     <!-- Footer -->
-    <div style="padding:14px 20px;border-top:1px solid rgba(255,255,255,.06);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-      <div style="font-size:10.5px;color:#374151;">Shown once per day. Trade with discipline.</div>
+    <div style="padding:14px 20px;border-top:1px solid var(--border,rgba(255,255,255,.06));display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+      <div style="font-size:10.5px;color:light-dark(#374151,#64748B);">Shown once per day. Trade with discipline.</div>
       <button onclick="_closeDailyModal()" style="height:38px;padding:0 22px;background:linear-gradient(135deg,#3b82f6,#6366f1);border:none;border-radius:10px;color:#fff;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;transition:all .2s;" onmouseover="this.style.transform='translateY(-1px)'" onmouseout="this.style.transform='none'">Let's Trade →</button>
     </div>
   </div>
@@ -1345,7 +1664,7 @@ setTimeout(_closeWelcome, 12000);
 <style>
 @keyframes dm-in{from{transform:scale(.9) translateY(16px);opacity:0;}to{transform:scale(1) translateY(0);opacity:1;}}
 .dm-tab{font-family:inherit;}
-.dm-tab.active{color:#3b82f6 !important;border-bottom-color:#3b82f6 !important;}
+.dm-tab.active{color:light-dark(#1D4ED8,#3b82f6) !important;border-bottom-color:#3b82f6 !important;}
 .dm-checked{background:rgba(34,197,94,.07) !important;border-color:rgba(34,197,94,.3) !important;}
 </style>
 <script>
@@ -1405,24 +1724,24 @@ function _calcLots(){
   if(!res) return;
   var color=max_lots>=1?'#22c55e':'#ef4444';
   res.innerHTML='<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">'
-    +'<div style="padding:12px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);text-align:center;">'
-    +'<div style="font-size:10px;color:#475569;font-weight:700;text-transform:uppercase;letter-spacing:.8px;margin-bottom:4px;">Cost / lot</div>'
-    +'<div style="font-size:20px;font-weight:900;color:#e2e8f0;font-family:\'JetBrains Mono\',monospace;">₹'+cost_per_lot.toLocaleString('en-IN')+'</div>'
-    +'<div style="font-size:10px;color:#64748b;margin-top:2px;">'+prem+' × '+lot+' shares</div></div>'
-    +'<div style="padding:12px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);text-align:center;">'
-    +'<div style="font-size:10px;color:#475569;font-weight:700;text-transform:uppercase;letter-spacing:.8px;margin-bottom:4px;">Max lots</div>'
+    +'<div style="padding:12px;border-radius:10px;background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);border:1px solid var(--border-2,rgba(255,255,255,.08));text-align:center;">'
+    +'<div style="font-size:10px;color:var(--muted,#475569);font-weight:700;text-transform:uppercase;letter-spacing:.8px;margin-bottom:4px;">Cost / lot</div>'
+    +'<div style="font-size:20px;font-weight:900;color:var(--text,#e2e8f0);font-family:\'JetBrains Mono\',monospace;">₹'+cost_per_lot.toLocaleString('en-IN')+'</div>'
+    +'<div style="font-size:10px;color:var(--muted,#64748b);margin-top:2px;">'+prem+' × '+lot+' shares</div></div>'
+    +'<div style="padding:12px;border-radius:10px;background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);border:1px solid var(--border-2,rgba(255,255,255,.08));text-align:center;">'
+    +'<div style="font-size:10px;color:var(--muted,#475569);font-weight:700;text-transform:uppercase;letter-spacing:.8px;margin-bottom:4px;">Max lots</div>'
     +'<div style="font-size:28px;font-weight:900;color:'+color+';font-family:\'JetBrains Mono\',monospace;">'+max_lots+'</div>'
-    +'<div style="font-size:10px;color:#64748b;margin-top:2px;">with ₹'+capital.toLocaleString('en-IN')+'</div></div>'
+    +'<div style="font-size:10px;color:var(--muted,#64748b);margin-top:2px;">with ₹'+capital.toLocaleString('en-IN')+'</div></div>'
     +'<div style="padding:12px;border-radius:10px;background:rgba(239,68,68,.06);border:1px solid rgba(239,68,68,.15);text-align:center;">'
-    +'<div style="font-size:10px;color:#475569;font-weight:700;text-transform:uppercase;letter-spacing:.8px;margin-bottom:4px;">Max loss (25% SL)</div>'
-    +'<div style="font-size:18px;font-weight:900;color:#f87171;font-family:\'JetBrains Mono\',monospace;">-₹'+Math.round(sl_loss*safe_lots).toLocaleString('en-IN')+'</div>'
-    +'<div style="font-size:10px;color:#64748b;margin-top:2px;">at '+safe_lots+' safe lot'+( safe_lots>1?'s':'')+' (50% capital rule)</div></div>'
+    +'<div style="font-size:10px;color:var(--muted,#475569);font-weight:700;text-transform:uppercase;letter-spacing:.8px;margin-bottom:4px;">Max loss (25% SL)</div>'
+    +'<div style="font-size:18px;font-weight:900;color:light-dark(#B91C1C,#f87171);font-family:\'JetBrains Mono\',monospace;">-₹'+Math.round(sl_loss*safe_lots).toLocaleString('en-IN')+'</div>'
+    +'<div style="font-size:10px;color:var(--muted,#64748b);margin-top:2px;">at '+safe_lots+' safe lot'+( safe_lots>1?'s':'')+' (50% capital rule)</div></div>'
     +'<div style="padding:12px;border-radius:10px;background:rgba(34,197,94,.06);border:1px solid rgba(34,197,94,.15);text-align:center;">'
-    +'<div style="font-size:10px;color:#475569;font-weight:700;text-transform:uppercase;letter-spacing:.8px;margin-bottom:4px;">T1 profit (35%)</div>'
-    +'<div style="font-size:18px;font-weight:900;color:#4ade80;font-family:\'JetBrains Mono\',monospace;">+₹'+Math.round(t1_profit*safe_lots).toLocaleString('en-IN')+'</div>'
-    +'<div style="font-size:10px;color:#64748b;margin-top:2px;">at '+safe_lots+' safe lot'+( safe_lots>1?'s':'')+'</div></div>'
+    +'<div style="font-size:10px;color:var(--muted,#475569);font-weight:700;text-transform:uppercase;letter-spacing:.8px;margin-bottom:4px;">T1 profit (35%)</div>'
+    +'<div style="font-size:18px;font-weight:900;color:light-dark(#047857,#4ade80);font-family:\'JetBrains Mono\',monospace;">+₹'+Math.round(t1_profit*safe_lots).toLocaleString('en-IN')+'</div>'
+    +'<div style="font-size:10px;color:var(--muted,#64748b);margin-top:2px;">at '+safe_lots+' safe lot'+( safe_lots>1?'s':'')+'</div></div>'
     +'</div>'
-    +(max_lots===0?'<div style="margin-top:10px;padding:10px 12px;border-radius:8px;background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.2);font-size:12px;color:#f87171;">⚠ Capital of ₹'+capital.toLocaleString('en-IN')+' is below 1 lot cost of ₹'+cost_per_lot.toLocaleString('en-IN')+'. Try SENSEX (lot 20) or increase capital.</div>':'');
+    +(max_lots===0?'<div style="margin-top:10px;padding:10px 12px;border-radius:8px;background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.2);font-size:12px;color:light-dark(#B91C1C,#f87171);">⚠ Capital of ₹'+capital.toLocaleString('en-IN')+' is below 1 lot cost of ₹'+cost_per_lot.toLocaleString('en-IN')+'. Try SENSEX (lot 20) or increase capital.</div>':'');
 }
 
 // Init calculator on load
@@ -1443,5 +1762,8 @@ if('serviceWorker' in navigator){
   });
 }
 </script>
+{% include 'marketdata/_news_alert_toast.html' %}
+{% include 'marketdata/_trade_alert_toast.html' %}
+{% include 'autotrade/_eod_close_popup.html' %}
 </body>
 </html>

@@ -16,8 +16,8 @@
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <h1 style="font-size:22px;font-weight:800;color:var(--t1);margin:0;">{{ algo.name }}</h1>
           <span style="padding:3px 10px;border-radius:12px;font-size:11px;font-weight:700;
-            {% if algo.index == 'NIFTY' %}background:rgba(59,130,246,.15);color:var(--blue);{% else %}background:rgba(245,158,11,.15);color:#f59e0b;{% endif %}">{{ algo.index }}</span>
-          <span style="padding:3px 10px;border-radius:12px;font-size:11px;font-weight:700;background:rgba(255,255,255,.06);color:var(--t2);">{{ algo.get_algo_type_display|default:algo.algo_type|upper }}</span>
+            {% if algo.index == 'NIFTY' %}background:rgba(59,130,246,.15);color:var(--blue);{% else %}background:rgba(245,158,11,.15);color:light-dark(#B45309,#f59e0b);{% endif %}">{{ algo.index }}</span>
+          <span style="padding:3px 10px;border-radius:12px;font-size:11px;font-weight:700;background:color-mix(in srgb,var(--text,#FFFFFF) 6%,transparent);color:var(--t2);">{{ algo.get_algo_type_display|default:algo.algo_type|upper }}</span>
           {% if user_deployment %}
           <span style="padding:3px 10px;border-radius:12px;font-size:11px;font-weight:700;background:rgba(34,197,94,.15);color:var(--green);">✓ Deployed ({{ user_deployment.mode|upper }})</span>
           {% endif %}
@@ -116,25 +116,25 @@
     <div style="background:var(--s1);border:1px solid var(--b);border-radius:14px;padding:20px;">
       <div style="font-size:13px;font-weight:700;color:var(--t2);margin-bottom:14px;">Strategy Details</div>
       <div style="display:grid;gap:8px;">
-        <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.04);">
+        <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border,rgba(255,255,255,.04));">
           <span style="font-size:11px;color:var(--t3);">Index</span><span style="font-size:11px;font-weight:700;color:var(--t1);">{{ algo.index }}</span>
         </div>
-        <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.04);">
+        <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border,rgba(255,255,255,.04));">
           <span style="font-size:11px;color:var(--t3);">Algo Type</span><span style="font-size:11px;font-weight:700;color:var(--t1);">{{ algo.algo_type|upper }}</span>
         </div>
-        <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.04);">
+        <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border,rgba(255,255,255,.04));">
           <span style="font-size:11px;color:var(--t3);">Lot Size</span><span style="font-size:11px;font-weight:700;color:var(--t1);">{{ algo.lot_size }}</span>
         </div>
-        <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.04);">
+        <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border,rgba(255,255,255,.04));">
           <span style="font-size:11px;color:var(--t3);">Min Capital</span><span style="font-size:11px;font-weight:700;color:var(--t1);">₹{{ algo.min_capital|floatformat:0 }}</span>
         </div>
-        <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.04);">
+        <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border,rgba(255,255,255,.04));">
           <span style="font-size:11px;color:var(--t3);">Best Conditions</span><span style="font-size:11px;font-weight:700;color:var(--t1);">{{ algo.best_conditions }}</span>
         </div>
-        <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.04);">
+        <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border,rgba(255,255,255,.04));">
           <span style="font-size:11px;color:var(--t3);">Rationale</span><span style="font-size:11px;font-weight:700;color:var(--t1);">{{ algo.rationale }}</span>
         </div>
-        <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.04);">
+        <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border,rgba(255,255,255,.04));">
           <span style="font-size:11px;color:var(--t3);">Trade Frequency</span><span style="font-size:11px;font-weight:700;color:var(--t1);">{{ algo.trade_frequency }}</span>
         </div>
         <div style="display:flex;justify-content:space-between;padding:8px 0;">
@@ -153,7 +153,7 @@
       </div>
       <div style="font-size:12px;font-weight:600;color:var(--t3);margin-bottom:8px;text-transform:uppercase;letter-spacing:.5px;font-size:9px;">Strategy Config</div>
       {% if algo.config %}
-      <div style="background:rgba(255,255,255,.03);border-radius:8px;padding:12px;font-family:var(--mono);">
+      <div style="background:color-mix(in srgb,var(--text,#FFFFFF) 3%,transparent);border-radius:8px;padding:12px;font-family:var(--mono);">
         {% for key, val in algo.config.items %}
         <div style="display:flex;justify-content:space-between;font-size:11px;padding:3px 0;">
           <span style="color:var(--t3);">{{ key }}</span>

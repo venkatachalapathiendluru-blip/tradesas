@@ -1,0 +1,124 @@
+{% comment %} One answer for an option buyer + jump bar. Built in views._news_bottom_line
+from values the page already shows — it adds no new signal and hides nothing below. {% endcomment %}
+{% if bottom_line %}{% with b=bottom_line %}
+<section class="nw-card nbl nbl-{{ b.tone }}" id="nwBottomLine" aria-label="Bottom line for option buyers">
+  <div class="nbl-main">
+    <span class="nbl-k">{{ b.k }}</span>
+    <b class="nbl-word">{{ b.word }}</b>
+    <p class="nbl-text">{{ b.text }}</p>
+    {% if b.trade %}<p class="nbl-trade nbl-t-{{ b.trade_tone }}"><span>Trade call</span> {{ b.trade }}</p>{% endif %}
+  </div>
+  {% if b.chips %}<div class="nbl-chips">
+    {% for c in b.chips %}<a class="nbl-chip {{ c.tone }}" href="{{ c.href }}"><span>{{ c.k }}</span><b>{{ c.v }}</b>{% if c.sub %}<small>{{ c.sub }}</small>{% endif %}</a>{% endfor %}
+  </div>{% endif %}
+  <p class="nbl-foot">News is context, not an entry. Only an engine call comes with an entry, stop and target. Each box links to its section below.</p>
+</section>
+{% endwith %}{% endif %}
+<nav class="nbl-jump" id="nwJump" aria-label="Jump to section">
+  <a href="#nwBottomLine">Bottom line</a>
+  <a href="#nwCockpit">Now</a>
+  {% if since_close %}<a href="#nwSinceClose">Close → open</a><a href="#nwTrack">Track record</a>{% endif %}
+  {% if news_day %}<a href="#nwDayCard">Yesterday → today</a>{% endif %}
+  <a href="#nwPosition">My position</a>
+  <a href="#nwDecision">Headlines &amp; chain</a>
+  <a href="#nwDigest">AI summary</a>
+  <a href="#nwFeed">All stories</a>
+  <span class="nbl-jump-sp"></span>
+  <button type="button" class="nbl-fold-all" data-open="1" title="Open every section">Expand all</button>
+  <button type="button" class="nbl-fold-all" data-open="0" title="Close every section except the stories">Collapse all</button>
+</nav>
+<style>
+.nbl{display:grid;grid-template-columns:minmax(260px,1fr) 2fr;gap:14px 22px;align-items:center;border-left:4px solid var(--nx-wn)!important}
+.nbl-up{border-left-color:var(--nx-up)!important}.nbl-dn{border-left-color:var(--nx-dn)!important}
+.nbl-k{display:block;font:800 11px var(--sans,inherit);letter-spacing:.08em;text-transform:uppercase;color:var(--nx-t3)}
+.nbl-word{display:block;margin:2px 0 4px;font:800 26px var(--mono,monospace);color:var(--nx-wn)}
+.nbl-up .nbl-word{color:var(--nx-up)}.nbl-dn .nbl-word{color:var(--nx-dn)}
+.nbl-text{margin:0;font-size:13.5px;line-height:1.5;color:var(--nx-t1)}
+.nbl-chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
+.nbl-chip{display:flex;flex-direction:column;gap:2px;padding:9px 11px;border-radius:10px;background:var(--nx-sub);border:1px solid var(--nx-card-bd);text-decoration:none;transition:border-color .15s}
+.nbl-chip:hover{border-color:var(--nx-ac)}
+.nbl-chip span{font:700 10px var(--sans,inherit);letter-spacing:.07em;text-transform:uppercase;color:var(--nx-t3)}
+.nbl-chip b{font:800 14px var(--mono,monospace);color:var(--nx-t1)}
+.nbl-chip small{font-size:11px;color:var(--nx-t3)}
+.nbl-chip.up b{color:var(--nx-up)}.nbl-chip.dn b{color:var(--nx-dn)}.nbl-chip.wn b{color:var(--nx-wn)}
+.nbl-trade{margin:10px 0 0;padding:8px 10px;border-radius:8px;background:var(--nx-sub);font-size:13px;line-height:1.45;color:var(--nx-t1)}
+.nbl-trade span{display:inline-block;margin-right:6px;font:800 10px var(--sans,inherit);letter-spacing:.07em;text-transform:uppercase;color:var(--nx-t3)}
+.nbl-t-up{border-left:3px solid var(--nx-up)}.nbl-t-dn{border-left:3px solid var(--nx-dn)}.nbl-t-wn{border-left:3px solid var(--nx-wn)}
+.nbl-foot{grid-column:1/-1;margin:0;font-size:11.5px;color:var(--nx-t3)}
+.nbl-jump{position:sticky;top:var(--hdr-h,56px);height:46px;box-sizing:border-box;align-items:center;z-index:20;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 0 14px;padding:8px 10px;border-radius:12px;
+  background:color-mix(in srgb,var(--nx-card,#101624) 92%,transparent);border:1px solid var(--nx-card-bd);backdrop-filter:blur(8px)}
+.nbl-jump::-webkit-scrollbar{display:none}
+.nbl-jump a{flex-shrink:0;padding:5px 11px;border-radius:999px;font:700 12px var(--sans,inherit);color:var(--nx-t2);text-decoration:none;background:var(--nx-sub)}
+.nbl-jump a:hover,.nbl-jump a.on{background:var(--nx-ac);color:#fff}
+#nwBottomLine,#nwCockpit,#nwSinceClose,#nwTrack,#nwDayCard,#nwPosition,#nwDecision,#astVerdict,#nwDigest,#nwFeed,#nwChain,#vdWarRoom{scroll-margin-top:120px}
+/* The feed filter bar and right rail are sticky too — sit them under the jump bar */
+.nw .nw-filterbar{top:calc(var(--hdr-h,56px) + 50px)}
+.nw .nw-side{top:calc(var(--hdr-h,56px) + 62px)}
+@media (max-width:900px){.nbl{grid-template-columns:1fr}}
+/* ── Collapsible sections (data-fold="open|closed"; choice kept per browser) ── */
+.nbl-jump-sp{flex:1}
+.nbl-fold-all{flex-shrink:0;padding:5px 10px;border-radius:999px;border:1px solid var(--nx-card-bd);background:transparent;color:var(--nx-t2);font:700 11.5px var(--sans,inherit);cursor:pointer}
+.nbl-fold-all:hover{border-color:var(--nx-ac);color:var(--nx-t1)}
+.nw-fold-bar{cursor:pointer;user-select:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.nw-fold-h{grid-column:1/-1;display:flex;align-items:center;gap:10px;padding:2px 2px 0}
+.nw-fold-btn{margin-left:auto;flex-shrink:0;display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:999px;border:1px solid var(--nx-card-bd);background:var(--nx-sub);color:var(--nx-t2);font:700 11px var(--sans,inherit);cursor:pointer}
+.nw-fold-btn::after{content:"▾";font-size:11px;transition:transform .15s}
+[data-fold].nw-folded .nw-fold-btn::after{transform:rotate(-90deg)}
+.nw-fold-btn:hover{border-color:var(--nx-ac);color:var(--nx-t1)}
+.nw-fold-sum{display:none;flex-basis:100%;font-size:12.5px;color:var(--nx-t2);line-height:1.4}
+[data-fold].nw-folded .nw-fold-sum{display:block}
+[data-fold].nw-folded > :not(.nw-fold-bar){display:none!important}
+[data-fold].nw-folded{padding-top:12px;padding-bottom:12px}
+.nw-cockpit[data-fold].nw-folded{display:block}
+.nw-cockpit[data-fold].nw-folded > .nw-fold-bar{padding:12px 16px;border-radius:12px;background:var(--nx-card,#101624);border:1px solid var(--nx-card-bd)}
+</style>
+<script>
+/* Collapsible sections: the section's own header row is the toggle; a folded
+   section shows only that row plus a one-line summary (data-fold-sum). */
+document.addEventListener('DOMContentLoaded',function(){
+  var KEY='nw-fold:';
+  function bar(sec){
+    for(var i=0;i<sec.children.length;i++){var c=sec.children[i];
+      if(c.matches('.nw-card-h,.nck-head,.np-head,.nw-fold-h')) return c;}
+    return null;
+  }
+  function set(sec,open,save){
+    sec.classList.toggle('nw-folded',!open);
+    var b=sec.querySelector('.nw-fold-btn');
+    if(b){b.setAttribute('aria-expanded',open?'true':'false');b.firstChild.nodeValue=open?'Collapse ':'Expand ';}
+    if(save){try{localStorage.setItem(KEY+sec.id,open?'1':'0');}catch(e){}}
+  }
+  var secs=[].slice.call(document.querySelectorAll('[data-fold][id]'));
+  secs.forEach(function(sec){
+    var h=bar(sec); if(!h) return;
+    h.classList.add('nw-fold-bar');
+    var b=document.createElement('button'); b.type='button'; b.className='nw-fold-btn'; b.appendChild(document.createTextNode(''));
+    h.appendChild(b);
+    if(sec.dataset.foldSum){var sm=document.createElement('span'); sm.className='nw-fold-sum'; sm.textContent=sec.dataset.foldSum; h.appendChild(sm);}
+    h.addEventListener('click',function(e){
+      if(e.target!==b && e.target.closest('a,input,select,textarea,label,form,.nw-dg-tabs')) return;
+      set(sec,sec.classList.contains('nw-folded'),true);
+    });
+    var saved=null; try{saved=localStorage.getItem(KEY+sec.id);}catch(e){}
+    set(sec, saved===null ? sec.dataset.fold!=='closed' : saved==='1', false);
+  });
+  window.nwOpenSection=function(el){var s=el&&el.closest('[data-fold][id]'); if(s&&s.classList.contains('nw-folded')) set(s,true,true);};
+  document.querySelectorAll('.nbl-fold-all').forEach(function(btn){
+    btn.addEventListener('click',function(){var o=btn.dataset.open==='1'; secs.forEach(function(s){ if(bar(s)) set(s,o,true); });});
+  });
+  var nav0=document.getElementById('nwJump');
+  if(nav0) nav0.querySelectorAll('a').forEach(function(a){a.addEventListener('click',function(){
+    window.nwOpenSection(document.querySelector(a.getAttribute('href')));});});
+});
+document.addEventListener('DOMContentLoaded',function(){
+  var nav=document.getElementById('nwJump'); if(!nav) return;
+  /* Hide links whose section is not on the page in this phase. */
+  nav.querySelectorAll('a').forEach(function(a){ if(!document.querySelector(a.getAttribute('href'))) a.style.display='none'; });
+  if(!('IntersectionObserver' in window)) return;
+  var links={}; nav.querySelectorAll('a').forEach(function(a){ links[a.getAttribute('href').slice(1)]=a; });
+  var io=new IntersectionObserver(function(es){ es.forEach(function(e){ if(e.isIntersecting && links[e.target.id]){
+    nav.querySelectorAll('a.on').forEach(function(x){x.classList.remove('on');}); links[e.target.id].classList.add('on'); } }); },
+    {rootMargin:'-130px 0px -60% 0px'});
+  Object.keys(links).forEach(function(id){ var el=document.getElementById(id); if(el) io.observe(el); });
+});
+</script>

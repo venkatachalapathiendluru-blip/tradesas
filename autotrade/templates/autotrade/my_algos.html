@@ -5,8 +5,8 @@
 /* ── layout ── */
 .ma-wrap{padding:0 0 40px;}
 .ma-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:12px;}
-.ma-title{font-size:20px;font-weight:800;color:#e2e8f0;}
-.ma-sub{font-size:11px;color:#4b5563;margin-top:3px;}
+.ma-title{font-size:20px;font-weight:800;color:var(--text,#e2e8f0);}
+.ma-sub{font-size:11px;color:var(--muted,#4b5563);margin-top:3px;}
 .ma-btn{padding:8px 18px;border-radius:8px;font-size:12px;font-weight:700;text-decoration:none;background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;border:none;cursor:pointer;font-family:inherit;display:inline-flex;align-items:center;gap:6px;}
 .ma-btn:hover{opacity:.9;}
 
@@ -22,84 +22,84 @@
 .mkt-dot.pre{background:#f59e0b;animation:pulse-dot 1.4s ease-in-out infinite;}
 @keyframes pulse-dot{0%,100%{opacity:1}50%{opacity:.3}}
 .mkt-status-label{font-size:12px;font-weight:800;letter-spacing:.04em;}
-.mkt-status-label.open{color:#4ade80;}
-.mkt-status-label.closed{color:#64748b;}
-.mkt-status-label.pre{color:#fbbf24;}
-.mkt-status-sub{font-size:10px;color:#6b7280;margin-top:1px;}
-.mkt-right{font-size:11px;color:#6b7280;display:flex;align-items:center;gap:8px;}
-.mkt-counter{font-family:'JetBrains Mono',monospace;font-weight:700;font-variant-numeric:tabular-nums;color:#94a3b8;}
-.mkt-signal-eta{background:rgba(59,130,246,.08);border:1px solid rgba(59,130,246,.15);border-radius:7px;padding:4px 10px;font-size:10px;font-weight:700;color:#60a5fa;}
+.mkt-status-label.open{color:light-dark(#047857,#4ade80);}
+.mkt-status-label.closed{color:var(--muted,#64748b);}
+.mkt-status-label.pre{color:light-dark(#B45309,#fbbf24);}
+.mkt-status-sub{font-size:10px;color:var(--muted,#6b7280);margin-top:1px;}
+.mkt-right{font-size:11px;color:var(--muted,#6b7280);display:flex;align-items:center;gap:8px;}
+.mkt-counter{font-family:'JetBrains Mono',monospace;font-weight:700;font-variant-numeric:tabular-nums;color:var(--text-3,#94a3b8);}
+.mkt-signal-eta{background:rgba(59,130,246,.08);border:1px solid rgba(59,130,246,.15);border-radius:7px;padding:4px 10px;font-size:10px;font-weight:700;color:light-dark(#1D4ED8,#60a5fa);}
 
 /* ── KPIs ── */
 .ma-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:20px;}
-.ma-kpi{background:#111827;border:1px solid rgba(255,255,255,.06);border-radius:10px;padding:14px 16px;position:relative;overflow:hidden;}
-.ma-kpi::before{content:'';position:absolute;inset:0;background:linear-gradient(135deg,rgba(255,255,255,.01),transparent);}
+.ma-kpi{background:var(--card,#111827);border:1px solid var(--border,rgba(255,255,255,.06));border-radius:10px;padding:14px 16px;position:relative;overflow:hidden;}
+.ma-kpi::before{content:'';position:absolute;inset:0;background:linear-gradient(135deg,color-mix(in srgb,var(--text,#FFFFFF) 1%,transparent),transparent);}
 .ma-kpi-v{font-size:22px;font-weight:900;font-family:monospace;margin-bottom:3px;}
-.ma-kpi-l{font-size:9px;color:#4b5563;text-transform:uppercase;letter-spacing:.5px;}
+.ma-kpi-l{font-size:9px;color:var(--muted,#4b5563);text-transform:uppercase;letter-spacing:.5px;}
 .ma-kpi-trend{font-size:9px;margin-top:3px;}
 
 /* ── mode toggle ── */
-.mode-toggle{display:flex;gap:2px;background:#0f172a;border:1px solid rgba(255,255,255,.06);border-radius:8px;padding:3px;width:fit-content;margin-bottom:18px;}
-.mode-btn{padding:5px 14px;border-radius:5px;font-size:10px;font-weight:700;cursor:pointer;color:#6b7280;transition:all .12s;border:none;background:transparent;font-family:inherit;}
-.mode-btn.active{background:#1e3a8a;color:#60a5fa;}
+.mode-toggle{display:flex;gap:2px;background:var(--card,#0f172a);border:1px solid var(--border,rgba(255,255,255,.06));border-radius:8px;padding:3px;width:fit-content;margin-bottom:18px;}
+.mode-btn{padding:5px 14px;border-radius:5px;font-size:10px;font-weight:700;cursor:pointer;color:var(--muted,#6b7280);transition:all .12s;border:none;background:transparent;font-family:inherit;}
+.mode-btn.active{background:#1e3a8a;color:light-dark(#1D4ED8,#60a5fa);}
 
 /* ── dep cards ── */
-.dep-card{background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:14px;padding:20px;margin-bottom:14px;transition:.15s;}
+.dep-card{background:var(--card,#111827);border:1px solid var(--border,rgba(255,255,255,.07));border-radius:14px;padding:20px;margin-bottom:14px;transition:.15s;}
 .dep-card:hover{border-color:rgba(59,130,246,.2);box-shadow:0 4px 24px rgba(0,0,0,.2);}
 .dep-card.running-card{border-color:rgba(34,197,94,.15);}
 .dep-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px;}
-.dep-icon{width:44px;height:44px;border-radius:11px;background:linear-gradient(135deg,#1e3a8a,#1e40af);display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:900;color:#60a5fa;font-family:monospace;flex-shrink:0;}
-.dep-name{font-size:15px;font-weight:800;color:#e2e8f0;margin-bottom:4px;}
-.dep-meta{font-size:10px;color:#4b5563;}
+.dep-icon{width:44px;height:44px;border-radius:11px;background:linear-gradient(135deg,#1e3a8a,#1e40af);display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:900;color:light-dark(#1D4ED8,#60a5fa);font-family:monospace;flex-shrink:0;}
+.dep-name{font-size:15px;font-weight:800;color:var(--text,#e2e8f0);margin-bottom:4px;}
+.dep-meta{font-size:10px;color:var(--muted,#4b5563);}
 .dep-badges{display:flex;flex-direction:column;align-items:flex-end;gap:5px;}
 .dep-state{display:inline-flex;align-items:center;gap:4px;font-size:9px;font-weight:700;padding:3px 9px;border-radius:6px;white-space:nowrap;}
-.dep-state.RUNNING{background:rgba(34,197,94,.1);color:#4ade80;border:1px solid rgba(34,197,94,.2);}
-.dep-state.WAITING{background:rgba(245,158,11,.1);color:#fbbf24;border:1px solid rgba(245,158,11,.2);}
-.dep-state.PAUSED{background:rgba(100,116,139,.1);color:#94a3b8;border:1px solid rgba(100,116,139,.2);}
-.dep-state.STOPPED{background:rgba(239,68,68,.08);color:#f87171;border:1px solid rgba(239,68,68,.15);}
+.dep-state.RUNNING{background:rgba(34,197,94,.1);color:light-dark(#047857,#4ade80);border:1px solid rgba(34,197,94,.2);}
+.dep-state.WAITING{background:rgba(245,158,11,.1);color:light-dark(#B45309,#fbbf24);border:1px solid rgba(245,158,11,.2);}
+.dep-state.PAUSED{background:rgba(100,116,139,.1);color:var(--text-3,#94a3b8);border:1px solid rgba(100,116,139,.2);}
+.dep-state.STOPPED{background:rgba(239,68,68,.08);color:light-dark(#B91C1C,#f87171);border:1px solid rgba(239,68,68,.15);}
 .risk-chip{font-size:8px;font-weight:800;padding:2px 7px;border-radius:4px;white-space:nowrap;}
-.risk-chip.HIGH{background:rgba(239,68,68,.1);color:#f87171;border:1px solid rgba(239,68,68,.2);}
-.risk-chip.MEDIUM{background:rgba(245,158,11,.1);color:#fbbf24;border:1px solid rgba(245,158,11,.2);}
-.risk-chip.LOW{background:rgba(34,197,94,.1);color:#4ade80;border:1px solid rgba(34,197,94,.2);}
+.risk-chip.HIGH{background:rgba(239,68,68,.1);color:light-dark(#B91C1C,#f87171);border:1px solid rgba(239,68,68,.2);}
+.risk-chip.MEDIUM{background:rgba(245,158,11,.1);color:light-dark(#B45309,#fbbf24);border:1px solid rgba(245,158,11,.2);}
+.risk-chip.LOW{background:rgba(34,197,94,.1);color:light-dark(#047857,#4ade80);border:1px solid rgba(34,197,94,.2);}
 
 /* ── algo stats grid ── */
 .dep-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(85px,1fr));gap:8px;margin-bottom:14px;}
-.dep-stat{background:#0f172a;border:1px solid rgba(255,255,255,.04);border-radius:8px;padding:10px;text-align:center;}
+.dep-stat{background:var(--card,#0f172a);border:1px solid var(--border,rgba(255,255,255,.04));border-radius:8px;padding:10px;text-align:center;}
 .dep-stat-v{font-size:14px;font-weight:800;font-family:monospace;margin-bottom:2px;}
-.dep-stat-l{font-size:8px;color:#4b5563;text-transform:uppercase;letter-spacing:.3px;}
+.dep-stat-l{font-size:8px;color:var(--muted,#4b5563);text-transform:uppercase;letter-spacing:.3px;}
 
 /* ── algo activity bar ── */
-.dep-activity{background:#0f172a;border:1px solid rgba(255,255,255,.04);border-radius:8px;padding:10px 14px;margin-bottom:12px;display:flex;align-items:center;gap:10px;font-size:10px;color:#6b7280;}
+.dep-activity{background:var(--card,#0f172a);border:1px solid var(--border,rgba(255,255,255,.04));border-radius:8px;padding:10px 14px;margin-bottom:12px;display:flex;align-items:center;gap:10px;font-size:10px;color:var(--muted,#6b7280);}
 .dep-activity-dot{width:5px;height:5px;border-radius:50%;background:#64748b;flex-shrink:0;}
 .dep-activity-dot.active{background:#22c55e;animation:pulse-dot 2s ease-in-out infinite;}
-.dep-activity-msg{flex:1;color:#64748b;}
-.dep-activity-time{color:#4b5563;white-space:nowrap;font-family:monospace;}
+.dep-activity-msg{flex:1;color:var(--muted,#64748b);}
+.dep-activity-time{color:var(--muted,#4b5563);white-space:nowrap;font-family:monospace;}
 
 /* ── actions ── */
 .dep-actions{display:flex;gap:7px;flex-wrap:wrap;align-items:center;}
 .depbtn{padding:7px 14px;border-radius:7px;font-size:11px;font-weight:700;border:1px solid;cursor:pointer;font-family:inherit;transition:.15s;text-decoration:none;display:inline-flex;align-items:center;gap:5px;}
-.depbtn.primary{background:rgba(59,130,246,.1);border-color:rgba(59,130,246,.25);color:#60a5fa;}
+.depbtn.primary{background:rgba(59,130,246,.1);border-color:rgba(59,130,246,.25);color:light-dark(#1D4ED8,#60a5fa);}
 .depbtn.primary:hover{background:rgba(59,130,246,.18);}
-.depbtn.danger{background:transparent;border-color:rgba(239,68,68,.2);color:#f87171;}
+.depbtn.danger{background:transparent;border-color:rgba(239,68,68,.2);color:light-dark(#B91C1C,#f87171);}
 .depbtn.danger:hover{background:rgba(239,68,68,.06);}
-.depbtn.ghost{background:transparent;border-color:rgba(255,255,255,.08);color:#6b7280;}
-.depbtn.ghost:hover{border-color:rgba(255,255,255,.15);color:#9ca3af;}
+.depbtn.ghost{background:transparent;border-color:var(--border-2,rgba(255,255,255,.08));color:var(--muted,#6b7280);}
+.depbtn.ghost:hover{border-color:var(--border-3,rgba(255,255,255,.15));color:var(--text-3,#9ca3af);}
 .depbtn:disabled{opacity:.5;pointer-events:none;}
 
 /* ── refresh strip ── */
-.refresh-strip{display:flex;align-items:center;gap:8px;margin-bottom:14px;font-size:10px;color:#4b5563;}
+.refresh-strip{display:flex;align-items:center;gap:8px;margin-bottom:14px;font-size:10px;color:var(--muted,#4b5563);}
 .refresh-dot{width:5px;height:5px;border-radius:50%;background:#3b82f6;animation:pulse-dot 2s ease-in-out infinite;}
-#last-refresh-time{font-family:monospace;color:#6b7280;}
+#last-refresh-time{font-family:monospace;color:var(--muted,#6b7280);}
 
 /* ── empty state ── */
 .empty-state{text-align:center;padding:60px 20px;}
 .empty-icon{font-size:48px;margin-bottom:16px;}
-.empty-title{font-size:16px;font-weight:700;color:#6b7280;margin-bottom:8px;}
-.empty-sub{font-size:12px;color:#374151;margin-bottom:20px;}
+.empty-title{font-size:16px;font-weight:700;color:var(--muted,#6b7280);margin-bottom:8px;}
+.empty-sub{font-size:12px;color:light-dark(#374151,#64748B);margin-bottom:20px;}
 
 /* ── confirm modal ── */
 .conf-overlay{position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:9000;display:flex;align-items:center;justify-content:center;padding:20px;}
-.conf-box{background:#111827;border:1px solid rgba(239,68,68,.25);border-radius:14px;padding:26px;max-width:360px;width:100%;}
+.conf-box{background:var(--card,#111827);border:1px solid rgba(239,68,68,.25);border-radius:14px;padding:26px;max-width:360px;width:100%;}
 #toast{position:fixed;bottom:24px;right:24px;padding:10px 18px;border-radius:8px;font-size:13px;font-weight:600;z-index:9999;display:none;}
 </style>
 
@@ -111,7 +111,7 @@
       <div class="ma-sub">Your deployed strategies · auto-observing market since 9:15 AM</div>
     </div>
     <div style="display:flex;gap:8px;align-items:center;">
-      <button class="ma-btn" style="background:rgba(59,130,246,.1);border:1px solid rgba(59,130,246,.2);color:#60a5fa;" onclick="refreshPnL()">↻ Refresh P&amp;L</button>
+      <button class="ma-btn" style="background:rgba(59,130,246,.1);border:1px solid rgba(59,130,246,.2);color:light-dark(#1D4ED8,#60a5fa);" onclick="refreshPnL()">↻ Refresh P&amp;L</button>
       <a href="{% url 'autotrade:prebuilt_overview' %}" class="ma-btn">+ Deploy Algo</a>
     </div>
   </div>
@@ -142,11 +142,11 @@
   <!-- KPI strip -->
   <div class="ma-kpis">
     <div class="ma-kpi">
-      <div class="ma-kpi-v" style="color:#60a5fa;">{{ deployments|length }}</div>
+      <div class="ma-kpi-v" style="color:light-dark(#1D4ED8,#60a5fa);">{{ deployments|length }}</div>
       <div class="ma-kpi-l">Total Deployed</div>
     </div>
     <div class="ma-kpi">
-      <div class="ma-kpi-v" style="color:#4ade80;">{{ running_count }}</div>
+      <div class="ma-kpi-v" style="color:light-dark(#047857,#4ade80);">{{ running_count }}</div>
       <div class="ma-kpi-l">Currently Running</div>
     </div>
     <div class="ma-kpi" id="kpi-total-pnl">
@@ -154,14 +154,14 @@
         {% if total_pnl >= 0 %}+{% endif %}₹{{ total_pnl|floatformat:0 }}
       </div>
       <div class="ma-kpi-l">Total P&amp;L</div>
-      <div class="ma-kpi-trend" style="color:#64748b;">across all algos</div>
+      <div class="ma-kpi-trend" style="color:var(--muted,#64748b);">across all algos</div>
     </div>
     <div class="ma-kpi">
-      <div class="ma-kpi-v" style="color:#e2e8f0;">{{ total_trades }}</div>
+      <div class="ma-kpi-v" style="color:var(--text,#e2e8f0);">{{ total_trades }}</div>
       <div class="ma-kpi-l">Total Trades</div>
     </div>
     <div class="ma-kpi">
-      <div class="ma-kpi-v" style="color:#a78bfa;">{{ paper_mode|yesno:"VIRTUAL,LIVE" }}</div>
+      <div class="ma-kpi-v" style="color:light-dark(#6D28D9,#a78bfa);">{{ paper_mode|yesno:"VIRTUAL,LIVE" }}</div>
       <div class="ma-kpi-l">Mode</div>
       <div class="ma-kpi-trend" style="color:{% if paper_mode %}#f59e0b{% else %}#22c55e{% endif %};">{% if paper_mode %}No real orders{% else %}Real orders{% endif %}</div>
     </div>
@@ -205,7 +205,7 @@
           Monitoring live positions · SL and targets being tracked every minute
         {% elif dep.status == 'WAITING' %}
           {% if dep.last_eval %}
-            <span style="color:#a5b4fc;font-weight:700">Last check {{ dep.last_eval.ts }} IST ({{ dep.last_eval.plugin }})</span> —
+            <span style="color:light-dark(#4338CA,#a5b4fc);font-weight:700">Last check {{ dep.last_eval.ts }} IST ({{ dep.last_eval.plugin }})</span> —
             {{ dep.last_eval.rationale }}
           {% else %}
             Scanning signals every 5 min during market hours · Will auto-enter on high-confidence signal
@@ -229,18 +229,18 @@
       </div>
       <div class="dep-stat">
         <div class="dep-stat-v" style="color:{% if dep.running_pnl >= 0 %}#4ade80{% else %}#f87171{% endif %};">{% if dep.running_pnl >= 0 %}+{% endif %}₹{{ dep.running_pnl|floatformat:0 }}</div>
-        <div class="dep-stat-l">Running P&amp;L</div>
+        <div class="dep-stat-l" title="Marked at the last quote — not an executable price">Running P&amp;L · indicative</div>
       </div>
       <div class="dep-stat">
         <div class="dep-stat-v" style="color:{% if dep.net_pct >= 0 %}#4ade80{% else %}#f87171{% endif %};">{% if dep.net_pct >= 0 %}+{% endif %}{{ dep.net_pct|floatformat:1 }}%</div>
         <div class="dep-stat-l">Net Return</div>
       </div>
       <div class="dep-stat">
-        <div class="dep-stat-v" style="color:#e2e8f0;">{{ dep.trade_count }}</div>
+        <div class="dep-stat-v" style="color:var(--text,#e2e8f0);">{{ dep.trade_count }}</div>
         <div class="dep-stat-l">Trades</div>
       </div>
       <div class="dep-stat">
-        <div class="dep-stat-v" style="color:#f59e0b;">{{ dep.multiplier }}x</div>
+        <div class="dep-stat-v" style="color:light-dark(#B45309,#f59e0b);">{{ dep.multiplier }}x</div>
         <div class="dep-stat-l">Multiplier</div>
       </div>
     </div>
@@ -264,29 +264,40 @@
   {% else %}
   <div class="empty-state">
     <div class="empty-icon">🤖</div>
+    {% if other_mode_count %}
+    <div class="empty-title">No {{ paper_mode|yesno:"Virtual,Live" }} Bots</div>
+    <div class="empty-sub">
+      You have {{ other_mode_count }} bot{{ other_mode_count|pluralize }} running in
+      <b>{{ other_mode_label }}</b> mode. Switch modes to see {{ other_mode_count|pluralize:"it,them" }}.
+    </div>
+    <button class="ma-btn" onclick="setMode('{% if paper_mode %}live{% else %}virtual{% endif %}')">
+      Switch to {{ other_mode_label }} mode →
+    </button>
+    {% else %}
     <div class="empty-title">No Algos Deployed Yet</div>
     <div class="empty-sub">Deploy an algo from the marketplace to start automated trading.<br>Algos observe market signals every 5 minutes and trade automatically.</div>
     <a href="{% url 'autotrade:prebuilt_overview' %}" class="ma-btn">Browse Algo Marketplace</a>
+    {% endif %}
   </div>
   {% endif %}
 
   <!-- Quick links -->
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:24px;">
-    <a href="{% url 'autotrade:prebuilt_overview' %}" style="display:flex;align-items:center;gap:10px;background:#111827;border:1px solid rgba(255,255,255,.06);border-radius:10px;padding:14px 16px;text-decoration:none;transition:.15s;" onmouseover="this.style.borderColor='rgba(59,130,246,.2)'" onmouseout="this.style.borderColor='rgba(255,255,255,.06)'">
+    <a href="{% url 'autotrade:prebuilt_overview' %}" style="display:flex;align-items:center;gap:10px;background:var(--card,#111827);border:1px solid var(--border,rgba(255,255,255,.06));border-radius:10px;padding:14px 16px;text-decoration:none;transition:.15s;" onmouseover="this.style.borderColor='rgba(59,130,246,.2)'" onmouseout="this.style.borderColor='rgba(255,255,255,.06)'">
       <span style="font-size:20px;">🏪</span>
-      <div><div style="font-size:12px;font-weight:700;color:#e2e8f0;">Algo Marketplace</div><div style="font-size:10px;color:#4b5563;margin-top:1px;">46 pre-built strategies</div></div>
+      <div><div style="font-size:12px;font-weight:700;color:var(--text,#e2e8f0);">Algo Marketplace</div><div style="font-size:10px;color:var(--muted,#4b5563);margin-top:1px;">46 pre-built strategies</div></div>
     </a>
-    <a href="{% url 'autotrade:portfolio' %}" style="display:flex;align-items:center;gap:10px;background:#111827;border:1px solid rgba(255,255,255,.06);border-radius:10px;padding:14px 16px;text-decoration:none;transition:.15s;" onmouseover="this.style.borderColor='rgba(59,130,246,.2)'" onmouseout="this.style.borderColor='rgba(255,255,255,.06)'">
+    <a href="{% url 'autotrade:portfolio' %}" style="display:flex;align-items:center;gap:10px;background:var(--card,#111827);border:1px solid var(--border,rgba(255,255,255,.06));border-radius:10px;padding:14px 16px;text-decoration:none;transition:.15s;" onmouseover="this.style.borderColor='rgba(59,130,246,.2)'" onmouseout="this.style.borderColor='rgba(255,255,255,.06)'">
       <span style="font-size:20px;">📈</span>
-      <div><div style="font-size:12px;font-weight:700;color:#e2e8f0;">Portfolio &amp; P&amp;L</div><div style="font-size:10px;color:#4b5563;margin-top:1px;">Full trade history</div></div>
+      <div><div style="font-size:12px;font-weight:700;color:var(--text,#e2e8f0);">Portfolio &amp; P&amp;L</div><div style="font-size:10px;color:var(--muted,#4b5563);margin-top:1px;">Full trade history</div></div>
     </a>
-    <a href="/marketdata/war-room/" style="display:flex;align-items:center;gap:10px;background:#111827;border:1px solid rgba(255,255,255,.06);border-radius:10px;padding:14px 16px;text-decoration:none;transition:.15s;" onmouseover="this.style.borderColor='rgba(59,130,246,.2)'" onmouseout="this.style.borderColor='rgba(255,255,255,.06)'">
+    <a href="/marketdata/war-room/" style="display:flex;align-items:center;gap:10px;background:var(--card,#111827);border:1px solid var(--border,rgba(255,255,255,.06));border-radius:10px;padding:14px 16px;text-decoration:none;transition:.15s;" onmouseover="this.style.borderColor='rgba(59,130,246,.2)'" onmouseout="this.style.borderColor='rgba(255,255,255,.06)'">
       <span style="font-size:20px;">🎯</span>
-      <div><div style="font-size:12px;font-weight:700;color:#e2e8f0;">Daily Signal</div><div style="font-size:10px;color:#4b5563;margin-top:1px;">Today's trade setup</div></div>
+      <div><div style="font-size:12px;font-weight:700;color:var(--text,#e2e8f0);">Daily Signal</div><div style="font-size:10px;color:var(--muted,#4b5563);margin-top:1px;">Today's trade setup</div></div>
     </a>
-    <a href="/autotrade/broker-setup/" style="display:flex;align-items:center;gap:10px;background:#111827;border:1px solid rgba(255,255,255,.06);border-radius:10px;padding:14px 16px;text-decoration:none;transition:.15s;" onmouseover="this.style.borderColor='rgba(59,130,246,.2)'" onmouseout="this.style.borderColor='rgba(255,255,255,.06)'">
+    <a href="/autotrade/broker-setup/" style="display:flex;align-items:center;gap:10px;background:var(--card,#111827);border:1px solid var(--border,rgba(255,255,255,.06));border-radius:10px;padding:14px 16px;text-decoration:none;transition:.15s;" onmouseover="this.style.borderColor='rgba(59,130,246,.2)'" onmouseout="this.style.borderColor='rgba(255,255,255,.06)'">
       <span style="font-size:20px;">⚙️</span>
-      <div><div style="font-size:12px;font-weight:700;color:#e2e8f0;">Settings</div><div style="font-size:10px;color:#4b5563;margin-top:1px;">Risk, limits, broker</div></div>
+      <div><div style="font-size:12px;font-weight:700;color:var(--text,#e2e8f0);">Settings</div><div style="font-size:10px;color:var(--muted,#4b5563);margin-top:1px;">Risk, limits, broker</div></div>
     </a>
   </div>
 </div><!-- /ma-wrap -->
@@ -294,11 +305,11 @@
 <!-- Stop modal -->
 <div id="stop-overlay" class="conf-overlay" style="display:none;" onclick="if(event.target===this)closeStop()">
   <div class="conf-box">
-    <div style="font-size:16px;font-weight:800;color:#e2e8f0;margin-bottom:6px;">Stop Strategy?</div>
-    <div style="font-size:12px;color:#6b7280;margin-bottom:20px;">Stop <b id="stop-name" style="color:#e2e8f0;"></b>? Open positions stay open — no new orders will be placed.</div>
+    <div style="font-size:16px;font-weight:800;color:var(--text,#e2e8f0);margin-bottom:6px;">Stop Strategy?</div>
+    <div style="font-size:12px;color:var(--muted,#6b7280);margin-bottom:20px;">Stop <b id="stop-name" style="color:var(--text,#e2e8f0);"></b>? Open positions stay open — no new orders will be placed.</div>
     <div style="display:flex;gap:8px;">
       <button onclick="doStop()" style="flex:1;padding:10px;border-radius:8px;font-size:13px;font-weight:700;border:none;cursor:pointer;background:#dc2626;color:#fff;font-family:inherit;">Yes, Stop</button>
-      <button onclick="closeStop()" style="padding:10px 16px;border-radius:8px;font-size:13px;font-weight:700;border:1px solid rgba(255,255,255,.1);background:transparent;color:#6b7280;cursor:pointer;font-family:inherit;">Cancel</button>
+      <button onclick="closeStop()" style="padding:10px 16px;border-radius:8px;font-size:13px;font-weight:700;border:1px solid var(--border-2,rgba(255,255,255,.1));background:transparent;color:var(--muted,#6b7280);cursor:pointer;font-family:inherit;">Cancel</button>
     </div>
   </div>
 </div>
@@ -393,13 +404,43 @@ function showCountdown(target, el) {
 updateMarketStatus();
 setInterval(updateMarketStatus, 1000);
 
-// ── Mode toggle ────────────────────────────────────────
+// ── Mode toggle ────────────────────────────────────────────────────────
+// Goes through go_live / switch_to_virtual — the endpoints that actually flip
+// AutoTradeProfile.paper_mode + every deployment. set-mode is display-only and
+// used to leave this list empty ("no algos") while paper bots still existed.
 function setMode(m) {
-  document.getElementById('btn-virtual').classList.toggle('active', m==='virtual');
-  document.getElementById('btn-live').classList.toggle('active', m==='live');
-  // reload page with mode set in session via API
-  fetch('/autotrade/api/set-mode/', {method:'POST', headers:{'X-CSRFToken':CSRF,'Content-Type':'application/json'}, body: JSON.stringify({mode: m==='live'?'LIVE':'VIRTUAL'})})
-    .then(()=> location.reload()).catch(()=>{});
+  var live = m === 'live';
+  var btnLive = document.getElementById('btn-live');
+  var btnVirt = document.getElementById('btn-virtual');
+  var prev = btnLive.classList.contains('active') ? 'live' : 'virtual';
+  if (live === (prev === 'live')) return;
+
+  if (live && !confirm('⚠️ Switch to LIVE trading?\n\nReal money will be used for orders placed on high-confidence signals.\n\nMake sure your broker account has sufficient funds.')) return;
+  if (!live && !confirm('Switch to Virtual/Paper mode? No real orders will be placed.')) return;
+
+  btnLive.disabled = btnVirt.disabled = true;
+  var url = live ? '/autotrade/api/go-live/' : '/autotrade/api/switch-virtual/';
+  fetch(url, {method:'POST', headers:{'X-CSRFToken':CSRF,'Content-Type':'application/json'}, body: JSON.stringify({confirm:true})})
+    .then(r=>r.json().then(d=>({httpOk:r.ok, d:d})))
+    .then(function(res){
+      btnLive.disabled = btnVirt.disabled = false;
+      if(res.httpOk && res.d.ok){ toast(res.d.message || 'Mode switched'); setTimeout(()=>location.reload(), 1200); }
+      else {
+        // revert the toggle so it always reflects the real persisted mode
+        btnLive.classList.toggle('active', prev==='live');
+        btnVirt.classList.toggle('active', prev==='virtual');
+        toast('⛔ ' + (res.d.error || 'Mode switch failed'), false);
+        if(res.d.step === 'broker' || res.d.step === 'connect') {
+          setTimeout(()=>{ location.href = '/autotrade/broker-setup/'; }, 1800);
+        }
+      }
+    })
+    .catch(()=>{
+      btnLive.disabled = btnVirt.disabled = false;
+      btnLive.classList.toggle('active', prev==='live');
+      btnVirt.classList.toggle('active', prev==='virtual');
+      toast('Network error', false);
+    });
 }
 
 // ── P&L auto-refresh ──────────────────────────────────
@@ -433,7 +474,10 @@ function doStop() {
   if(!stopDepId) return;
   fetch(`/autotrade/api/deployment/${stopDepId}/restart/`, {method:'POST', headers:{'X-CSRFToken':CSRF,'Content-Type':'application/json'}, body: JSON.stringify({action:'stop'})})
     .then(r=>r.json()).then(d=>{
-      if(d.ok||d.status) { toast('Strategy stopped'); closeStop(); setTimeout(()=>location.reload(), 1000); }
+      if(d.ok){
+        toast(d.open_positions ? 'Stopped — ' + d.open_positions + ' open position(s) still monitored' : 'Strategy stopped');
+        closeStop(); setTimeout(()=>location.reload(), 1000);
+      }
       else { toast(d.error||'Error', false); closeStop(); }
     }).catch(()=>{ toast('Network error', false); closeStop(); });
 }

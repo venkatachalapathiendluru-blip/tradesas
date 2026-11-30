@@ -14,6 +14,7 @@ from fastapi_app.signal_helpers import (
     stability_score01,
 )
 from starlette.concurrency import run_in_threadpool
+from optionchain import vix as _vixmod
 
 router = APIRouter(prefix="/api/v2", tags=["realtime"])
 
@@ -197,7 +198,7 @@ def realtime(index: str = "NIFTY"):
             status="warming",
             index=index,
             spot=0,
-            vix=17.0,
+            **_vixmod.api_fields(None),
             pcr=1.0,
             atm=0,
             signal=_empty_signal(),
@@ -220,7 +221,7 @@ def realtime(index: str = "NIFTY"):
         spot=float(data.get("spot") or 0),
         change=float(data.get("change") or 0),
         change_pct=float(data.get("change_pct") or 0),
-        vix=float(data.get("vix") or 0),
+        **_vixmod.api_fields(data),
         pcr=float(data.get("pcr") or 0),
         atm=atm,
         expiry=data.get("expiry", ""),

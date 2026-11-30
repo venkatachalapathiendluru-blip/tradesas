@@ -34,7 +34,7 @@ EXPECTED_MINUTES = 375
 def _ist(tsp: datetime.datetime) -> datetime.datetime:
     """Normalize an aware datetime to IST, or attach IST to a naive one."""
     if tsp.tzinfo is None:
-        return tsp.replace(tzinfo=IST)
+        return IST.localize(tsp)
     return tsp.astimezone(IST)
 
 
@@ -44,9 +44,9 @@ def _minute_key(tsp: datetime.datetime) -> str:
 
 
 def _session_window_utc(session_date: datetime.date) -> tuple[datetime.datetime, datetime.datetime]:
-    """Return (start_utc, end_utc) for the 9:15–15:31 IST session window."""
-    start_ist = datetime.datetime.combine(session_date, SESSION_OPEN, tzinfo=IST)
-    end_ist = datetime.datetime.combine(session_date, datetime.time(15, 31), tzinfo=IST)
+    """Return the half-open 09:15–15:30 IST window (375 minutes)."""
+    start_ist = IST.localize(datetime.datetime.combine(session_date, SESSION_OPEN))
+    end_ist = IST.localize(datetime.datetime.combine(session_date, SESSION_CLOSE))
     return start_ist.astimezone(datetime.timezone.utc), end_ist.astimezone(datetime.timezone.utc)
 
 
@@ -111,7 +111,7 @@ def compute_coverage(index: str, session_date: datetime.date) -> Dict:
         f"{h:02d}:{m:02d}"
         for h in range(9, 16)
         for m in (range(15, 60) if h == 9 else
-                  range(0, 60) if h < 15 else range(0, 31))
+                  range(0, 60) if h < 15 else range(0, 30))
     ]
     missing_set = set(all_minutes) - keys
     gaps: List[Dict] = []
@@ -250,7 +250,7 @@ def coverage_report(
                         "missing_minutes": exp,
                         "completeness_pct": 0.0,
                         "status": "MISSING",
-                        "gaps": [{"start": "09:15", "end": "15:30"}],
+                        "gaps": [{"start": "09:15", "end": "15:29"}],
                         "is_trading_day": True,
                     }
                 )

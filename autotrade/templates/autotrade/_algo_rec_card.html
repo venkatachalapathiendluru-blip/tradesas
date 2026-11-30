@@ -11,19 +11,19 @@
     <span class="dir-tag blue">{{ algo.get_category_display }}</span>
     {% if algo.algo_components.count %}<span class="dir-tag yellow">{{ algo.algo_components.count }} Algo Strategies</span>{% endif %}
   </div>
-  <div style="font-size:11px;color:#4b5563;line-height:1.5;margin-bottom:10px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">{{ algo.description }}</div>
-  <div style="background:rgba(255,255,255,.03);border-radius:7px;padding:7px 10px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between">
+  <div style="font-size:11px;color:var(--muted,#4b5563);line-height:1.5;margin-bottom:10px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">{{ algo.description }}</div>
+  <div style="background:color-mix(in srgb,var(--text,#FFFFFF) 3%,transparent);border-radius:7px;padding:7px 10px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between">
     <div>
-      <div style="font-size:8px;color:#4b5563;text-transform:uppercase;margin-bottom:1px">{% if algo.return_1y %}1Y Return{% else %}Track Record{% endif %}</div>
+      <div style="font-size:8px;color:var(--muted,#4b5563);text-transform:uppercase;margin-bottom:1px">{% if algo.return_1y %}1Y Return{% else %}Track Record{% endif %}</div>
       {% if algo.return_1y %}
       <div style="font-size:16px;font-weight:900;font-family:monospace;color:{% if algo.return_1y >= 0 %}#22c55e{% else %}#ef4444{% endif %}">{% if algo.return_1y >= 0 %}+{% endif %}{{ algo.return_1y }}%</div>
       {% else %}
-      <div style="font-size:10px;font-weight:800;color:#9ca3af">Live stats building</div>
+      <div style="font-size:10px;font-weight:800;color:var(--text-3,#9ca3af)">Live stats building</div>
       {% endif %}
     </div>
     <div style="text-align:right">
-      <div style="font-size:8px;color:#4b5563;text-transform:uppercase;margin-bottom:1px">Min Investment</div>
-      <div style="font-size:12px;font-weight:800;color:#e2e8f0">₹{{ algo.min_investment|floatformat:0 }}</div>
+      <div style="font-size:8px;color:var(--muted,#4b5563);text-transform:uppercase;margin-bottom:1px">Min Investment</div>
+      <div style="font-size:12px;font-weight:800;color:var(--text,#e2e8f0)">₹{{ algo.min_investment|floatformat:0 }}</div>
     </div>
   </div>
   {% if algo.win_rate %}
@@ -33,8 +33,8 @@
     {% if algo.max_drawdown %}<div class="rec-stat"><div class="rec-stat-v r">-{{ algo.max_drawdown }}%</div><div class="rec-stat-l">Max DD</div></div>{% endif %}
   </div>
   {% else %}
-  <div style="margin-bottom:10px;padding:7px 10px;border-radius:6px;background:rgba(255,255,255,.03);border:1px dashed rgba(255,255,255,.1);font-size:9px;color:#6b7280;line-height:1.5">
-    📊 <strong style="color:#9ca3af">No verified track record yet.</strong> Stats appear from real live trades only.
+  <div style="margin-bottom:10px;padding:7px 10px;border-radius:6px;background:color-mix(in srgb,var(--text,#FFFFFF) 3%,transparent);border:1px dashed var(--border-2,rgba(255,255,255,.1));font-size:9px;color:var(--muted,#6b7280);line-height:1.5">
+    📊 <strong style="color:var(--text-3,#9ca3af)">No verified track record yet.</strong> Stats appear from real live trades only.
   </div>
   {% endif %}
   <div class="rec-actions">

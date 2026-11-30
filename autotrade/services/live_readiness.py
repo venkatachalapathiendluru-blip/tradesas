@@ -45,7 +45,9 @@ def live_readiness(user, profile) -> tuple[bool, list[dict]]:
         from accounts.models import Subscription
 
         sub = Subscription.objects.filter(user=user).first()
-        if not (sub and sub.is_active):
+        # Admins have full access even without a Subscription row.
+        _admin = bool(getattr(user, "is_superuser", False) or getattr(user, "is_staff", False))
+        if not _admin and not (sub and sub.is_active):
             issues.append({
                 "code": "subscription",
                 "step": "subscribe",
@@ -66,18 +68,19 @@ def live_readiness(user, profile) -> tuple[bool, list[dict]]:
     except Exception:
         pass
 
-    # 3. Broker token for the user's ACTIVE broker (not just Upstox)
-    token_map = {
-        "upstox": profile.upstox_access_token,
-        "kite": getattr(profile, "kite_access_token", ""),
-        "dhan": getattr(profile, "dhan_access_token", ""),
-    }
+    # 3. Broker token for the user's ACTIVE broker (any of the six — the
+    # token field per broker lives in broker_accounts.BROKERS). This is the
+    # CONNECTION state only; whether that broker can take live orders is a
+    # separate check (live_switch_readiness / live_policy.broker_live_block).
+    from .broker_accounts import BROKERS, label
+
     broker = (profile.broker or "upstox").lower()
-    if not token_map.get(broker):
+    cfg = BROKERS.get(broker)
+    if not (cfg and getattr(profile, cfg["token"], "")):
         issues.append({
             "code": "broker_token",
             "step": "broker",
-            "msg": f"{broker.title()} not connected (tokens expire nightly) — reconnect in Broker Setup.",
+            "msg": f"{label(broker)} not connected (tokens expire nightly) — reconnect in Broker Setup.",
         })
 
     # 4. Kill switch
@@ -88,6 +91,27 @@ def live_readiness(user, profile) -> tuple[bool, list[dict]]:
             "msg": "Kill switch is active — clear it in Settings to resume trading.",
         })
 
+    return (len(issues) == 0), issues
+
+
+def live_switch_readiness(user, profile) -> tuple[bool, list[dict]]:
+    """live_readiness + live-order capability of the connected broker, for
+    every Paper → Live switch. A connected Dhan / Angel One / Kite / Fyers /
+    ICICI account is NOT live-capable: live orders refuse every broker except
+    Upstox (live_policy.LIVE_BROKERS), so switching would leave the account
+    trading nothing — neither paper nor live."""
+    from .broker_accounts import label
+    from .live_policy import LIVE_BROKERS, broker_live_block
+
+    ready, issues = live_readiness(user, profile)
+    if broker_live_block(profile):
+        broker = (profile.broker or "upstox").lower()
+        issues.append({
+            "code": "broker_live_unsupported",
+            "step": "broker",
+            "msg": f"Live orders currently support {', '.join(label(b) for b in LIVE_BROKERS)} only — "
+                   f"your {label(broker)} connection stays, but the account must stay in Paper mode.",
+        })
     return (len(issues) == 0), issues
 
 

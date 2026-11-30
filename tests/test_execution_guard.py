@@ -527,14 +527,25 @@ class TestOrderFillVerifier:
 
 
 class TestSLProtector:
+    @pytest.fixture(autouse=True)
+    def _no_other_trades(self, monkeypatch):
+        # The stand-in trade has no DB row; the stop guard's lookup of the
+        # user's other open trades fails closed without this.
+        monkeypatch.setattr(
+            "autotrade.services.live_protection._other_open_trades", lambda trade: (set(), set())
+        )
+
     def _make_svc(self, order_status_resp=None, place_sl_resp=None, cancel_resp=None):
         svc = MagicMock()
+        svc.get_positions_checked.return_value = (True, [{"instrument_token": "NSE_FO|46341", "quantity": 65}])
+        svc.get_order_book_checked.return_value = (True, [])
         if order_status_resp is not None:
             svc.get_order_status.return_value = order_status_resp
         if place_sl_resp is not None:
             svc.place_sl_sell.return_value = place_sl_resp
-        if cancel_resp is not None:
-            svc.cancel_order.return_value = cancel_resp
+        # A stop is replaced only after the broker confirms the old one's
+        # cancel (live_protection.replace_stop): default to a success reply.
+        svc.cancel_order.return_value = cancel_resp if cancel_resp is not None else {"status": "success"}
         return svc
 
     def _active_sl_resp(self):
@@ -636,7 +647,7 @@ class TestSLProtector:
         assert ok is True
         assert trade.sl_order_id == "NEW_SL_777"
         assert trade.sl_recreated_count == 1
-        assert trade.sl_verified is True
+        assert trade.sl_verified is False      # rev6: verified only when the book lists it working
 
     def test_check_sl_order_status_active(self):
         from autotrade.services.sl_protector import check_sl_order_status
@@ -677,9 +688,9 @@ class TestPositionReconciler:
 
         rows = self._broker_rows(qty=65)
         result = _parse_broker_positions(rows)
-        # Keys are normalized to the bare numeric token (P1): "NSE_FO|46341" → "46341"
-        assert "46341" in result
-        assert result["46341"].quantity == 65
+        # Keys keep the exchange (NSE_FO|46341 must never equal BSE_FO|46341)
+        assert "NSE_FO|46341" in result
+        assert result["NSE_FO|46341"].quantity == 65
 
     def test_parse_filters_out_non_mis(self):
         from autotrade.services.position_reconciler import _parse_broker_positions
@@ -716,6 +727,6 @@ class TestPositionReconciler:
 
         rows = self._broker_rows(qty=0)
         result = _parse_broker_positions(rows)
-        # Keys normalized to bare numeric token (P1): "NSE_FO|46341" → "46341"
-        assert "46341" in result
-        assert result["46341"].quantity == 0
+        # Keys keep the exchange (NSE_FO|46341 must never equal BSE_FO|46341)
+        assert "NSE_FO|46341" in result
+        assert result["NSE_FO|46341"].quantity == 0

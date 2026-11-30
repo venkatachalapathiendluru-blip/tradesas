@@ -3,291 +3,828 @@
 {% block title %}AI Trading Analyst{% endblock %}
 
 {% block extra_head %}
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Telugu:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-/* ── AI Chat Shell ── */
-.chat-wrap{display:flex;flex-direction:column;height:calc(100vh - 130px);max-width:820px;margin:0 auto;padding:0 16px 16px;}
-.chat-header{padding:16px 0 12px;border-bottom:1px solid rgba(255,255,255,.07);margin-bottom:0;}
-.chat-title{font-size:18px;font-weight:800;color:var(--t1);}
-.chat-subtitle{font-size:11px;color:var(--t3);margin-top:2px;}
-.chat-provider-badge{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:5px;font-size:9px;font-weight:700;background:rgba(59,130,246,.1);color:#60a5fa;border:1px solid rgba(59,130,246,.2);margin-left:8px;vertical-align:middle;}
+/* ═══════════════════════════════════════════════════════════
+   AI TRADING ANALYST — chat-first UI (overhaul)
+   ═══════════════════════════════════════════════════════════ */
+.chat-shell{max-width:860px;margin:0 auto;padding:0 16px 16px;height:calc(100vh - 130px);display:flex;flex-direction:column;}
+@supports(height:100dvh){.chat-shell{height:calc(100dvh - 130px);}}
 
-/* ── Messages area ── */
-.chat-messages{flex:1;overflow-y:auto;padding:16px 0;display:flex;flex-direction:column;gap:12px;scroll-behavior:smooth;}
+/* ── Mini live-context bar ── */
+.chat-topbar{display:flex;align-items:center;gap:8px;padding:12px 0 10px;border-bottom:1px solid var(--border);}
+.chat-title{font-size:16px;font-weight:800;color:var(--t1);letter-spacing:-.2px;white-space:nowrap;}
+.chat-badge{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:5px;font-size:9px;font-weight:700;background:var(--blue-bg);color:var(--blue);border:1px solid var(--blue-border);white-space:nowrap;}
+.topbar-pill{display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:700;color:var(--t2);background:var(--card);border:1px solid var(--border-2);border-radius:6px;padding:3px 8px;font-family:var(--mono);white-space:nowrap;}
+.topbar-pill .dot{width:6px;height:6px;border-radius:50%;}
+.topbar-pill.live .dot{background:var(--green);box-shadow:0 0 6px var(--green);animation:ctxPulse 1.6s infinite;}
+.topbar-pill.closed .dot{background:var(--amber);}
+.topbar-pill.weekend .dot{background:var(--t3);}
+.pill-pos{color:var(--green);}.pill-neg{color:var(--red);}
+.ctx-toggle-btn{margin-left:auto;display:inline-flex;align-items:center;gap:5px;background:var(--card);border:1px solid var(--border-2);color:var(--t2);border-radius:6px;padding:3px 9px;font-size:10px;font-weight:700;cursor:pointer;transition:.12s;}
+.ctx-toggle-btn:hover{color:var(--t1);border-color:var(--border-3);}
+
+/* ── Collapsible Market Context ── */
+.ctx-collapse{border-bottom:1px solid var(--border);}
+.ctx-panel{display:none;padding:10px 0;gap:8px;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));}
+.ctx-panel.open{display:grid;animation:msgIn .18s ease-out;}
+.ctx-card{border:1px solid var(--border-2);border-radius:8px;padding:7px 9px;background:var(--card);}
+.ctx-card-label{font-size:8px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:var(--t3);}
+.ctx-card-val{font-family:var(--mono);font-size:13px;font-weight:700;color:var(--t1);margin-top:2px;}
+.ctx-card-val.good{color:var(--green);}.ctx-card-val.warn{color:var(--amber);}.ctx-card-val.bad{color:var(--red);}
+.ctx-hint{font-size:9px;color:var(--t3);padding:0 0 8px;line-height:1.6;}
+
+/* ── Messages ── */
+.chat-messages{flex:1;overflow-y:auto;padding:14px 0;display:flex;flex-direction:column;gap:12px;scroll-behavior:smooth;}
 .chat-messages::-webkit-scrollbar{width:4px;}
 .chat-messages::-webkit-scrollbar-track{background:transparent;}
-.chat-messages::-webkit-scrollbar-thumb{background:rgba(255,255,255,.1);border-radius:4px;}
-
-/* ── Message bubbles ── */
+.chat-messages::-webkit-scrollbar-thumb{background:var(--border-3);border-radius:4px;}
 .msg{display:flex;gap:10px;align-items:flex-start;animation:msgIn .18s ease-out;}
 @keyframes msgIn{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:none;}}
-.msg-avatar{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;flex-shrink:0;margin-top:2px;}
-.msg.user .msg-avatar{background:rgba(59,130,246,.2);color:#60a5fa;}
-.msg.assistant .msg-avatar{background:rgba(34,197,94,.15);color:#4ade80;}
-.msg-body{flex:1;max-width:88%;}
-.msg-role{font-size:9px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;margin-bottom:4px;}
-.msg.user .msg-role{color:#60a5fa;}
-.msg.assistant .msg-role{color:#4ade80;}
-.msg-text{font-size:13px;line-height:1.6;color:var(--t1);background:rgba(255,255,255,.04);border-radius:0 10px 10px 10px;padding:10px 14px;border:1px solid rgba(255,255,255,.06);}
-.msg.user .msg-text{background:rgba(59,130,246,.08);border-color:rgba(59,130,246,.15);border-radius:10px 0 10px 10px;}
+@keyframes ctxPulse{0%,100%{opacity:1}50%{opacity:.35}}
+.msg-avatar{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;flex-shrink:0;margin-top:2px;}
+.msg.user .msg-avatar{background:var(--blue-bg);color:var(--blue);}
+.msg.assistant .msg-avatar{background:var(--green-bg);color:var(--green);}
+.msg-body{flex:1;min-width:0;}
+.msg-role{font-size:9px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;margin-bottom:4px;color:var(--t3);}
+.msg.user .msg-role{color:var(--blue);}
+.msg.assistant .msg-role{color:var(--green);}
+.msg-text{font-size:13px;line-height:1.65;color:var(--t1);font-family:'Inter','Noto Sans Telugu',var(--sans),sans-serif;background:var(--card);border-radius:0 10px 10px 10px;padding:11px 14px;border:1px solid var(--border);overflow-wrap:break-word;word-break:break-word;}
+.msg.user .msg-text{background:var(--blue-bg);border-color:var(--blue-border);border-radius:10px 0 10px 10px;}
+.stream-status{display:flex;align-items:center;gap:7px;font-size:10px;color:var(--t3);margin-bottom:6px;font-family:var(--mono);}
+.spinner{width:10px;height:10px;border-radius:50%;border:2px solid var(--border-3);border-top-color:var(--blue);animation:spin .7s linear infinite;}
+@keyframes spin{to{transform:rotate(360deg);}}
 
-/* ── Typing indicator ── */
-.typing-indicator{display:flex;gap:4px;align-items:center;padding:10px 14px;}
-.typing-dot{width:6px;height:6px;border-radius:50%;background:#4ade80;animation:bounce .9s infinite both;}
+/* markdown inside assistant replies */
+.md{margin:0;}
+.md p{margin:0 0 7px;} .md p:last-child{margin:0;}
+.md h1,.md h2,.md h3{margin:10px 0 5px;font-weight:800;letter-spacing:-.2px;line-height:1.3;}
+.md h3{font-size:14px;} .md h2{font-size:15px;} .md h1{font-size:17px;}
+.md table{border-collapse:collapse;margin:8px 0;width:100%;font-size:11.5px;}
+.md th{ text-align:left; }
+.md td,.md th{ border:1px solid var(--border-2);padding:5px 8px;vertical-align:top;}
+.md th{background:var(--bg-sub);color:var(--t2);font-weight:700;font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:.4px;}
+.md td{color:var(--t1);font-family:var(--mono);}
+.md ul,.md ol{margin:5px 0 7px 18px;padding:0;}
+.md li{margin:2px 0;}
+.md code{font-family:var(--mono);font-size:11px;background:var(--bg-sub);border:1px solid var(--border);padding:1px 5px;border-radius:4px;}
+.md pre.codeblock{background:var(--bg-sub);border:1px solid var(--border);border-radius:8px;padding:9px 11px;overflow-x:auto;margin:7px 0;}
+.md pre.codeblock code{background:none;border:none;padding:0;font-size:11px;line-height:1.5;}
+.md a{color:var(--blue);text-decoration:underline;}
+.md b.fin{color:var(--t1);font-weight:800;background:var(--green-bg);border:1px solid var(--green-border);border-radius:4px;padding:0 3px;}
+.md .pct{color:var(--amber);font-style:normal;font-weight:700;}
+
+/* typing dots */
+.typing-indicator{display:flex;gap:4px;align-items:center;padding:8px 2px;}
+.typing-dot{width:6px;height:6px;border-radius:50%;background:var(--green);animation:bounce .9s infinite both;}
 .typing-dot:nth-child(2){animation-delay:.18s;}
 .typing-dot:nth-child(3){animation-delay:.36s;}
 @keyframes bounce{0%,80%,100%{transform:translateY(0);}40%{transform:translateY(-8px);}}
 
-/* ── Input area ── */
-.chat-input-wrap{padding:12px 0 0;border-top:1px solid rgba(255,255,255,.07);}
+/* quick actions */
+.quick-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:14px 0 4px;}
+.qp-card{background:var(--card);border:1px solid var(--border-2);border-radius:10px;padding:10px 11px;cursor:pointer;text-align:left;transition:.12s;display:flex;flex-direction:column;gap:3px;}
+.qp-card:hover{border-color:var(--blue-border);background:var(--blue-bg);}
+.qp-card .qp-ic{font-size:13px;color:var(--blue);}
+.qp-card .qp-t{font-size:11px;font-weight:700;color:var(--t1);}
+.qp-card .qp-d{font-size:9.5px;color:var(--t3);line-height:1.45;}
+.quick-grid.hidden{display:none;}
+
+/* input */
+.chat-input-wrap{padding:12px 0 0;border-top:1px solid var(--border);}
 .chat-input-row{display:flex;gap:8px;align-items:flex-end;}
-.chat-textarea{flex:1;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:10px 14px;color:var(--t1);font-size:13px;font-family:inherit;resize:none;min-height:44px;max-height:140px;overflow-y:auto;outline:none;transition:border-color .15s;line-height:1.5;}
-.chat-textarea:focus{border-color:rgba(59,130,246,.4);}
+.chat-textarea{flex:1;background:var(--card);border:1px solid var(--border-2);border-radius:10px;padding:11px 14px;color:var(--t1);font-size:13.5px;font-family:'Inter','Noto Sans Telugu',var(--sans),sans-serif;resize:none;min-height:44px;max-height:140px;overflow-y:auto;outline:none;transition:border-color .15s;line-height:1.5;}
+.chat-textarea:focus{border-color:var(--blue-border);}
 .chat-textarea::placeholder{color:var(--t3);}
-.chat-send-btn{background:#3b82f6;color:#fff;border:none;border-radius:10px;width:44px;height:44px;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:.15s;flex-shrink:0;}
-.chat-send-btn:hover:not(:disabled){background:#2563eb;}
-.chat-send-btn:disabled{background:rgba(59,130,246,.3);cursor:not-allowed;}
-.chat-send-btn svg{width:16px;height:16px;}
+.chat-send-btn{background:var(--blue);color:#fff;border:none;border-radius:10px;width:44px;height:44px;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:.15s;flex-shrink:0;}
+.chat-send-btn:hover:not(:disabled){background:var(--blue-2);}
+.chat-send-btn:disabled{background:var(--blue-bg);color:var(--blue);cursor:not-allowed;}
+.chat-stop-btn{background:var(--red);color:#fff;border:none;border-radius:10px;width:44px;height:44px;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;display:none;}
+.chat-meta-line{display:flex;align-items:center;gap:6px;font-size:9.5px;color:var(--t3);margin-top:8px;font-family:var(--mono);flex-wrap:wrap;}
+.chat-meta-line .streaming-dot{width:6px;height:6px;border-radius:50%;background:var(--green);display:inline-block;}
+.chat-error{background:var(--red-bg);border:1px solid var(--red-border);border-radius:8px;padding:8px 12px;font-size:11px;color:var(--red);margin-top:8px;display:none;}
+.disclaimer{font-size:9px;color:var(--t3);margin-top:6px;text-align:center;}
 
-/* ── Quick prompts ── */
-.quick-prompts{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;}
-.qp-btn{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09);border-radius:20px;padding:4px 11px;font-size:10px;color:var(--t2);cursor:pointer;transition:.12s;white-space:nowrap;}
-.qp-btn:hover{background:rgba(59,130,246,.1);border-color:rgba(59,130,246,.3);color:#93c5fd;}
-
-/* ── Error toast ── */
-.chat-error{background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.2);border-radius:8px;padding:8px 12px;font-size:11px;color:#fca5a5;margin-top:8px;display:none;}
-
-/* ── Markdown in assistant replies ── */
-.msg-text code{font-family:var(--mono);font-size:11px;background:rgba(0,0,0,.3);padding:1px 5px;border-radius:3px;}
-.msg-text strong{color:var(--t1);font-weight:700;}
-.msg-text em{color:#fcd34d;}
-.msg-text p{margin:0 0 6px;}
-.msg-text p:last-child{margin:0;}
-.msg-text ul,.msg-text ol{margin:4px 0 4px 18px;padding:0;}
-.msg-text li{margin:2px 0;}
-
-/* ── Mobile ── */
-@supports(height:100dvh){
-  /* dvh tracks the real visible height as mobile URL bars show/hide */
-  .chat-wrap{height:calc(100dvh - 130px);}
-}
 @media(max-width:600px){
-  .chat-wrap{height:calc(100vh - 108px);padding:0 10px 10px;}
-  @supports(height:100dvh){.chat-wrap{height:calc(100dvh - 108px);}}
-  .chat-header{padding:10px 0 8px;}
-  .chat-title{font-size:16px;}
-  .chat-subtitle{font-size:10px;}
-  /* chips: one swipeable row instead of a 3-row block */
-  .quick-prompts{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:4px;scrollbar-width:none;}
-  .quick-prompts::-webkit-scrollbar{display:none;}
-  .msg-body{max-width:100%;}
-  /* 16px stops iOS from auto-zooming the page when the input gets focus */
+  .chat-shell{height:calc(100vh - 96px);padding:0 10px 10px;}
+  @supports(height:100dvh){.chat-shell{height:calc(100dvh - 96px);}}
+  .chat-title{font-size:14px;}
+  .topbar-pill{display:none;}
   .chat-textarea{font-size:16px;}
 }
 </style>
 {% endblock %}
 
 {% block content %}
-<div class="chat-wrap">
+<div class="chat-shell" id="chat-shell">
 
-  <div class="chat-header">
-    <div class="chat-title">
-      AI Trading Analyst
-      <span class="chat-provider-badge" id="provider-badge">Claude</span>
-    </div>
-    <div class="chat-subtitle">Ask about signals, Greeks, risk, strategies — gets live market context automatically</div>
+  <!-- ══ Mini live-context bar ══ -->
+  <div class="chat-topbar">
+    <span class="chat-title">AI Trading Analyst</span>
+    <span class="chat-badge" id="meta-badge">…</span>
+    <span class="topbar-pill" id="phase-pill" hidden><span class="dot"></span><span id="phase-text">……</span></span>
+    <span class="topbar-pill" id="spot-pill" hidden><span id="spot-text">——</span></span>
+    <span class="topbar-pill" id="vix-pill" hidden>VIX <span id="vix-text">–</span></span>
+    <span class="topbar-pill" id="pcr-pill" hidden>PCR <span id="pcr-text">–</span></span>
+    <button class="ctx-toggle-btn" id="ctx-toggle" type="button">Market Context ▾</button>
   </div>
 
-  <!-- Quick prompt chips -->
-  <div style="padding:10px 0 4px;">
-    <div class="quick-prompts" id="quick-prompts">
-      <button class="qp-btn" onclick="sendQuick('What is the current NIFTY signal and grade?')">Current NIFTY signal</button>
-      <button class="qp-btn" onclick="sendQuick('Explain the live conditions checklist for today\'s setup')">Live conditions</button>
-      <button class="qp-btn" onclick="sendQuick('What is CE Delta and why does it matter for option buyers?')">Delta explained</button>
-      <button class="qp-btn" onclick="sendQuick('How should I size my position using Kelly Criterion?')">Position sizing</button>
-      <button class="qp-btn" onclick="sendQuick('What VIX level is safe for buying options today?')">VIX guidance</button>
-      <button class="qp-btn" onclick="sendQuick('Explain how to read PCR for option buyer bias')">PCR reading</button>
-    </div>
+  <!-- ══ Collapsible Market Context ══ -->
+  <div class="ctx-collapse">
+    <div class="ctx-hint" id="ctx-hint" hidden>Live snapshot shown below is cached and refreshes every 30 s — it is fetched on demand, not dumped into every response.</div>
+    <div class="ctx-panel" id="ctx-panel"></div>
   </div>
 
-  <!-- Messages -->
+  <!-- ══ Conversation ══ -->
   <div class="chat-messages" id="chat-messages">
-    <!-- Welcome message from AI -->
     <div class="msg assistant">
       <div class="msg-avatar">AI</div>
       <div class="msg-body">
         <div class="msg-role">TradeAssist AI</div>
-        <div class="msg-text">
-          <strong>Namaste!</strong> I'm your AI Trading Analyst for Indian F&O markets.<br><br>
-          I can help with:<br>
-          • <strong>Signal interpretation</strong> — understanding grades, entry zones, SL/T1/T2<br>
-          • <strong>Option Greeks</strong> — Delta, Theta, Vega, Gamma in plain language<br>
-          • <strong>Risk management</strong> — position sizing, Kelly Criterion, trailing SL<br>
-          • <strong>Market analysis</strong> — VIX, PCR, Max Pain, OI walls<br>
-          • <strong>Strategies</strong> — Wyckoff, SMC, Order Blocks, FVG<br><br>
-          I automatically get your latest signals and market data. What would you like to know?
+        <div class="msg-text" style="background:none;border:none;padding:0;">
+          <div class="quick-grid" id="quick-grid">
+            <button class="qp-card" type="button" data-q="What is this project?">
+              <span class="qp-ic">ⓘ</span><span class="qp-t">About this platform</span>
+              <span class="qp-d">What TradeAssist Pro does and how it works.</span>
+            </button>
+            <button class="qp-card" type="button" data-q="Help">
+              <span class="qp-ic">?</span><span class="qp-t">Help</span>
+              <span class="qp-d">Everything I can help you with.</span>
+            </button>
+            <button class="qp-card" type="button" data-q="Give me today's briefing">
+              <span class="qp-ic">☀</span><span class="qp-t">Today's briefing</span>
+              <span class="qp-d">Market + signals + your P&L in one look.</span>
+            </button>
+            <button class="qp-card" type="button" data-q="What was my P&L yesterday?">
+              <span class="qp-ic">₹</span><span class="qp-t">My P&amp;L</span>
+              <span class="qp-d">Yesterday's trades, wins/losses, report.</span>
+            </button>
+            <button class="qp-card" type="button" data-q="Risk check: open positions, remaining limit and paper mode.">
+              <span class="qp-ic">⚠</span><span class="qp-t">Risk check</span>
+              <span class="qp-d">Open positions, limits, paper mode.</span>
+            </button>
+            <button class="qp-card" type="button" data-q="Review my recent trades">
+              <span class="qp-ic">▤</span><span class="qp-t">Review trades</span>
+              <span class="qp-d">Recent closed trades and why they won/lost.</span>
+            </button>
+            <button class="qp-card" type="button" data-q="Why did my last trade lose?">
+              <span class="qp-ic">◎</span><span class="qp-t">Why did it lose?</span>
+              <span class="qp-d">Episode evidence: divergence, MFE/MAE, decision quality.</span>
+            </button>
+            <button class="qp-card" type="button" data-q="Show recurring failure patterns">
+              <span class="qp-ic">↻</span><span class="qp-t">Failure patterns</span>
+              <span class="qp-d">Recurring patterns, lessons and learning candidates.</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Input -->
+  <!-- ══ Composer ══ -->
   <div class="chat-input-wrap">
     <div class="chat-input-row">
       <textarea
         id="chat-input"
         class="chat-textarea"
-        placeholder="Ask about signals, Greeks, risk management..."
+        placeholder="Ask about your signals, P&L, trades, risk, Greeks… (Enter to send)"
         rows="1"
-        onkeydown="handleKey(event)"
-        oninput="autoResize(this)"
+        aria-label="Message the AI analyst"
       ></textarea>
-      <button class="chat-send-btn" id="send-btn" onclick="sendMessage()" title="Send (Enter)">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+      <button class="chat-send-btn" id="send-btn" type="button" title="Send (Enter)" aria-label="Send">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;">
           <line x1="22" y1="2" x2="11" y2="13"></line>
           <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
         </svg>
       </button>
+      <button class="chat-stop-btn" id="stop-btn" type="button" title="Stop generating (Esc)" aria-label="Stop">
+        <svg viewBox="0 0 24 24" fill="currentColor" style="width:14px;height:14px;">
+          <rect x="6" y="6" width="12" height="12" rx="2"></rect>
+        </svg>
+      </button>
     </div>
+    <div class="chat-meta-line" id="meta-line"></div>
     <div class="chat-error" id="chat-error"></div>
-    <div style="font-size:9px;color:var(--t3);margin-top:6px;text-align:center;">
-      AI responses may be incorrect. Always verify signals on the daily-setup page before trading.
-    </div>
+    <div class="disclaimer">Answers are data-first and may quote approximations. Always confirm live values on the Daily Setup page before trading.</div>
   </div>
+</div>
 
+<!-- ══ Floating action bar ══ -->
+<div id="chat-fab" style="position:fixed;bottom:20px;right:20px;display:flex;gap:8px;z-index:1000;">
+  <button id="clear-chat-btn" title="Clear conversation" style="background:var(--card);border:1px solid var(--border-2);color:var(--t2);border-radius:10px;padding:8px 12px;font-size:11px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:5px;transition:.15s;">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px;"><path d="M3 6h18M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2m3 0v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6"/></svg>
+    Clear
+  </button>
 </div>
 
 <script>
-// ── State ─────────────────────────────────────────────────────────────────
-var _history = [];  // [{role, content}]
-var _busy = false;
-var _csrfToken = '{{ csrf_token }}';
+(function () {
+  'use strict';
+  var _history = [];
+  var _busy = false;
+  var _abort = null;
+  var _streamEl = null;      // current assistant bubble root
+  var _streamMd = '';        // raw accumulated markdown
+  var _pinned = true;
+  var _csrf = '{{ csrf_token }}';
+  var _streamOn = {{ ai_stream_enabled|yesno:"true,false" }};
+  var _fastModel = '{{ ai_fast_model }}';
+  var _mainModel = '{{ ai_model }}';
+  var _lastIntent = '';
 
-// ── DOM helpers ───────────────────────────────────────────────────────────
-function scrollBottom() {
-  var el = document.getElementById('chat-messages');
-  if (el) el.scrollTop = el.scrollHeight;
-}
-
-function autoResize(ta) {
-  ta.style.height = 'auto';
-  ta.style.height = Math.min(ta.scrollHeight, 140) + 'px';
-}
-
-function handleKey(e) {
-  if (e.key === 'Enter' && !e.shiftKey) {
-    e.preventDefault();
-    sendMessage();
+  // ── localStorage persistence ──
+  var _storageKey = 'tradeassist_chat_history';
+  function saveHistory() {
+    try { localStorage.setItem(_storageKey, JSON.stringify(_history.slice(-20))); } catch (e) {}
   }
-}
-
-// ── Append a message bubble ───────────────────────────────────────────────
-function appendMsg(role, content) {
-  var wrap = document.getElementById('chat-messages');
-  var div = document.createElement('div');
-  div.className = 'msg ' + role;
-  var avatar = role === 'user' ? 'You' : 'AI';
-  var label = role === 'user' ? 'You' : 'TradeAssist AI';
-  // Simple markdown: **bold**, *italic*, `code`, newlines → <br>
-  var html = content
-    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
-    .replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>')
-    .replace(/\*(.+?)\*/g,'<em>$1</em>')
-    .replace(/`([^`]+)`/g,'<code>$1</code>')
-    .replace(/\n/g,'<br>');
-  div.innerHTML = '<div class="msg-avatar">' + avatar + '</div><div class="msg-body"><div class="msg-role">' + label + '</div><div class="msg-text">' + html + '</div></div>';
-  wrap.appendChild(div);
-  scrollBottom();
-  return div;
-}
-
-// ── Typing indicator ──────────────────────────────────────────────────────
-function showTyping() {
-  var wrap = document.getElementById('chat-messages');
-  var div = document.createElement('div');
-  div.className = 'msg assistant';
-  div.id = 'typing-indicator';
-  div.innerHTML = '<div class="msg-avatar">AI</div><div class="msg-body"><div class="msg-role">TradeAssist AI</div><div class="msg-text"><div class="typing-indicator"><div class="typing-dot"></div><div class="typing-dot"></div><div class="typing-dot"></div></div></div></div>';
-  wrap.appendChild(div);
-  scrollBottom();
-}
-
-function hideTyping() {
-  var el = document.getElementById('typing-indicator');
-  if (el) el.remove();
-}
-
-// ── Send message ──────────────────────────────────────────────────────────
-function sendMessage() {
-  if (_busy) return;
-  var input = document.getElementById('chat-input');
-  var text = (input.value || '').trim();
-  if (!text) return;
-
-  input.value = '';
-  input.style.height = 'auto';
-  document.getElementById('chat-error').style.display = 'none';
-
-  // Add user message to history and UI
-  _history.push({ role: 'user', content: text });
-  appendMsg('user', text);
-
-  // Disable input and show typing
-  _busy = true;
-  document.getElementById('send-btn').disabled = true;
-  showTyping();
-
-  // API call
-  fetch('/marketdata/ai-chat/api/', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-CSRFToken': _csrfToken,
-    },
-    body: JSON.stringify({ messages: _history }),
-  })
-  .then(function(r) { return r.json(); })
-  .then(function(data) {
-    hideTyping();
-    if (data.error) {
-      showError(data.error);
-    } else {
-      var reply = data.reply || '(no response)';
-      _history.push({ role: 'assistant', content: reply });
-      appendMsg('assistant', reply);
-      // Update provider badge
-      if (data.provider) {
-        var badge = document.getElementById('provider-badge');
-        if (badge) badge.textContent = (data.model || data.provider).replace('claude-','').replace('-latest','');
+  function loadHistory() {
+    try {
+      var raw = localStorage.getItem(_storageKey);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          _history = parsed;
+          _history.forEach(function (m) {
+            appendMsg(m.role, esc(m.content).replace(/\n/g, '<br>'));
+          });
+        }
       }
+    } catch (e) {}
+  }
+  function clearHistory() {
+    _history = [];
+    try { localStorage.removeItem(_storageKey); } catch (e) {}
+    wrap.innerHTML = '';
+    var welcome = document.createElement('div');
+    welcome.className = 'msg assistant';
+    welcome.innerHTML = '<div class="msg-avatar">AI</div><div class="msg-body">' +
+      '<div class="msg-role">TradeAssist AI</div>' +
+      '<div class="msg-text" style="background:none;border:none;padding:0;">' +
+      '<div class="quick-grid" id="quick-grid">' +
+      '<button class="qp-card" type="button" data-q="What is this project?"><span class="qp-ic">ⓘ</span><span class="qp-t">About this platform</span><span class="qp-d">What TradeAssist Pro does and how it works.</span></button>' +
+      '<button class="qp-card" type="button" data-q="Help"><span class="qp-ic">?</span><span class="qp-t">Help</span><span class="qp-d">Everything I can help you with.</span></button>' +
+      '<button class="qp-card" type="button" data-q="Give me today\'s briefing"><span class="qp-ic">☀</span><span class="qp-t">Today\'s briefing</span><span class="qp-d">Market + signals + your P&L in one look.</span></button>' +
+      '<button class="qp-card" type="button" data-q="What was my P&L yesterday?"><span class="qp-ic">₹</span><span class="qp-t">My P&amp;L</span><span class="qp-d">Yesterday\'s trades, wins/losses, report.</span></button>' +
+      '<button class="qp-card" type="button" data-q="Risk check"><span class="qp-ic">⚠</span><span class="qp-t">Risk check</span><span class="qp-d">Open positions, limits, paper mode.</span></button>' +
+      '<button class="qp-card" type="button" data-q="Review my recent trades"><span class="qp-ic">▤</span><span class="qp-t">Review trades</span><span class="qp-d">Recent closed trades and why they won/lost.</span></button>' +
+      '<button class="qp-card" type="button" data-q="Why did my last trade lose?"><span class="qp-ic">◎</span><span class="qp-t">Why did it lose?</span><span class="qp-d">Episode evidence: divergence, MFE/MAE, decision quality.</span></button>' +
+      '<button class="qp-card" type="button" data-q="Show recurring failure patterns"><span class="qp-ic">↻</span><span class="qp-t">Failure patterns</span><span class="qp-d">Recurring patterns, lessons and learning candidates.</span></button>' +
+      '</div></div></div>';
+    wrap.appendChild(welcome);
+    var qg = $('quick-grid');
+    if (qg) {
+      qg.addEventListener('click', function (e) {
+        var btn = e.target.closest('.qp-card');
+        if (!btn) return;
+        input.value = btn.getAttribute('data-q');
+        sendMessage();
+      });
     }
-  })
-  .catch(function(err) {
-    hideTyping();
-    showError('Network error — please try again.');
-  })
-  .finally(function() {
+  }
+
+  var $ = function (id) { return document.getElementById(id); };
+  var wrap = $('chat-messages');
+  var input = $('chat-input');
+
+  // ── Scroll pinning ──
+  function trackScroll() {
+    _pinned = wrap.scrollHeight - wrap.scrollTop - wrap.clientHeight < 48;
+  }
+  wrap.addEventListener('scroll', trackScroll, { passive: true });
+  function scrollBottom() {
+    if (_pinned) wrap.scrollTop = wrap.scrollHeight;
+  }
+
+  // ── Escaping + inline markdown ──
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+  function inlineMd(s) {
+    s = esc(s);
+    var codes = [];
+    s = s.replace(/`([^`]+)`/g, function (m, c) { codes.push(c); return '\u0001C' + (codes.length - 1) + '\u0001'; });
+    s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    s = s.replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s.,!?;:)])/g, '$1<em>$2</em>');
+    s = s.replace(/([+-]?)(₹)(\d[\d,]*\.?\d*)/g, '<b class="fin">$1$2$3</b>');
+    s = s.replace(/(\d+(?:\.\d+)?)%/g, '<em class="pct">$1%</em>');
+    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+    s = s.replace(/\u0001C(\d+)\u0001/g, function (m, i) { return '<code>' + codes[+i] + '</code>'; });
+    return s;
+  }
+  function splitRow(r) {
+    var s = r.trim();
+    if (s.charAt(0) === '|') s = s.slice(1);
+    if (s.slice(-1) === '|') s = s.slice(0, -1);
+    return s.split('|').map(function (c) { return c.trim(); });
+  }
+  function buildTable(rows) {
+    var head = splitRow(rows[0]);
+    var body = rows;
+    if (body.length > 1 && /[:\-\s|]+/.test(body[1].trim()) && body[1].indexOf('-') !== -1) body = body.slice(2);
+    else body = body.slice(1);
+    var html = '<table><thead><tr>' + head.map(function (c) { return '<th>' + inlineMd(c) + '</th>'; }).join('') + '</tr></thead><tbody>';
+    body.forEach(function (r) {
+      html += '<tr>' + splitRow(r).map(function (c) { return '<td>' + inlineMd(c) + '</td>'; }).join('') + '</tr>';
+    });
+    return html + '</tbody></table>';
+  }
+  function renderMD(md) {
+    md = String(md || '');
+    var out = [];
+    var i = 0, n = md.split('\n').length;
+    var lines = md.split('\n');
+    var para = [];
+    function flushPara() {
+      if (!para.length) return;
+      out.push('<p>' + inlineMd(para.join('\n')).replace(/\n/g, '<br>') + '</p>');
+      para = [];
+    }
+    function isFence(l) { return /^```/.test(l.trimStart()); }
+    while (i < n) {
+      var line = lines[i];
+      var t = line.trim();
+      if (isFence(line)) {
+        flushPara();
+        var buf = [];
+        i++;
+        while (i < n && !isFence(lines[i])) { buf.push(esc(lines[i])); i++; }
+        i++;
+        out.push('<pre class="codeblock"><code>' + buf.join('\n') + '</code></pre>');
+        continue;
+      }
+      if (t === '') { flushPara(); i++; continue; }
+      if (t.charAt(0) === '|') {
+        flushPara();
+        var rows = [];
+        while (i < n && lines[i].trim().charAt(0) === '|') { rows.push(lines[i]); i++; }
+        out.push(buildTable(rows));
+        continue;
+      }
+      var h = /^(#{1,3})\s+(.*)$/.exec(t);
+      if (h) {
+        flushPara();
+        out.push('<h' + h[1].length + '>' + inlineMd(h[2]) + '</h' + h[1].length + '>');
+        i++;
+        continue;
+      }
+      var isUl = /^[-*•]\s+/.test(t);
+      var isOl = /^\d+[.)]\s+/.test(t);
+      if (isUl || isOl) {
+        flushPara();
+        var tag = isUl ? 'ul' : 'ol';
+        var items = [];
+        while (i < n) {
+          var lt = lines[i].trim();
+          if (/^[-*•]\s+/.test(lt) || /^\d+[.)]\s+/.test(lt)) {
+            items.push(lt.replace(/^[-*•]\s+|^\d+[.)]\s+/, ''));
+            i++;
+          } else if (lt === '') { i++; break; }
+          else if (/^\S/.test(lt)) { items[items.length - 1] += '<br>' + lt; i++; }
+          else break;
+        }
+        out.push('<' + tag + '>' + items.map(function (it) { return '<li>' + inlineMd(it) + '</li>'; }).join('') + '</' + tag + '>');
+        continue;
+      }
+      para.push(line);
+      i++;
+    }
+    flushPara();
+    return out.join('\n');
+  }
+
+  // ── Message bubbles ──
+  function appendMsg(role, html) {
+    var div = document.createElement('div');
+    div.className = 'msg ' + role;
+    var avatar = role === 'user' ? 'You' : 'AI';
+    var label = role === 'user' ? 'You' : 'TradeAssist AI';
+    div.innerHTML = '<div class="msg-avatar">' + avatar + '</div>' +
+      '<div class="msg-body"><div class="msg-role">' + label + '</div>' +
+      '<div class="msg-text' + (role === 'assistant' ? ' md-holder' : '') + '">' + html + '</div></div>';
+    wrap.appendChild(div);
+    scrollBottom();
+    return div;
+  }
+
+  // ── Feedback buttons ──
+  function appendFeedback(el) {
+    var holder = el.querySelector('.msg-text');
+    if (!holder) return;
+    var fb = document.createElement('div');
+    fb.style.cssText = 'display:flex;gap:6px;margin-top:8px;';
+    fb.innerHTML = '<button class="fb-btn" data-fb="up" title="Helpful" style="background:var(--card);border:1px solid var(--border-2);color:var(--t3);border-radius:6px;padding:3px 8px;font-size:10px;cursor:pointer;">👍</button>' +
+      '<button class="fb-btn" data-fb="down" title="Not helpful" style="background:var(--card);border:1px solid var(--border-2);color:var(--t3);border-radius:6px;padding:3px 8px;font-size:10px;cursor:pointer;">👎</button>';
+    holder.appendChild(fb);
+    fb.addEventListener('click', function (e) {
+      var btn = e.target.closest('.fb-btn');
+      if (!btn) return;
+      fb.innerHTML = '<span style="font-size:10px;color:var(--t3);">Thanks for feedback!</span>';
+    });
+  }
+
+  // ── Suggested follow-ups ──
+  function appendSuggestions(el, intent) {
+    var suggestions = {
+      "PROJECT_INFO": ["Give me today's briefing", "What is VIX?", "Help"],
+      "HELP": ["What was my P&L yesterday?", "Risk check", "Explain the latest NIFTY signal"],
+      "GREETING": ["Give me today's briefing", "What is this platform?"],
+      "GLOSSARY": ["What is PCR?", "Explain Delta", "What is Max Pain?"],
+      "USER_PNL": ["Risk check", "Review my trades", "Give me today's briefing"],
+      "USER_TRADES": ["Why did my last trade lose?", "Risk check", "Show failure patterns"],
+      "USER_POSITIONS": ["Risk check", "What is my P&L today?"],
+      "USER_RISK": ["What was my P&L yesterday?", "Review my trades"],
+      "POSITION_SIZING": ["What was my P&L yesterday?", "Risk check"],
+      "MARKET_CONTEXT": ["Give me today's briefing", "Explain the latest signal"],
+      "SIGNAL_ANALYSIS": ["Why did it lose?", "What is my P&L?", "Risk check"],
+      "BRIEFING": ["Risk check", "Review my trades", "What is VIX?"],
+    };
+    var items = suggestions[intent] || ["Give me today's briefing", "Help", "Risk check"];
+    var holder = el.querySelector('.msg-text');
+    if (!holder) return;
+    var sug = document.createElement('div');
+    sug.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;';
+    items.forEach(function (q) {
+      var btn = document.createElement('button');
+      btn.textContent = q;
+      btn.style.cssText = 'background:var(--card);border:1px solid var(--border-2);color:var(--blue);border-radius:6px;padding:4px 10px;font-size:10px;font-weight:600;cursor:pointer;transition:.12s;';
+      btn.addEventListener('click', function () {
+        input.value = q;
+        sendMessage();
+      });
+      sug.appendChild(btn);
+    });
+    holder.appendChild(sug);
+  }
+
+  // ── Streaming bubble ──
+  function showStreamBubble() {
+    var div = document.createElement('div');
+    div.className = 'msg assistant';
+    div.innerHTML = '<div class="msg-avatar">AI</div><div class="msg-body">' +
+      '<div class="msg-role">TradeAssist AI</div>' +
+      '<div class="stream-status" id="stream-status"><span class="spinner"></span><span id="stream-status-txt">Thinking…</span></div>' +
+      '<div class="msg-text"><div class="md" id="stream-md"></div></div></div>';
+    wrap.appendChild(div);
+    scrollBottom();
+    _streamEl = div;
+    _streamMd = '';
+  }
+  function setStatus(msg) {
+    var el = $('stream-status-txt');
+    if (el && msg) el.textContent = msg;
+  }
+  function renderStream() {
+    var md = $('stream-md');
+    if (!md) return;
+    md.innerHTML = renderMD(_streamMd);
+    scrollBottom();
+  }
+  function finishStreamBubble(provider, model) {
+    setBadge(provider, model);
+    var status = $('stream-status');
+    if (status) status.remove();
+    var text = $('stream-md');
+    if (text && !text.textContent.trim()) {
+      var holder = _streamEl.querySelector('.msg-text');
+      if (holder) holder.innerHTML = renderMD(_streamMd);
+    }
+    if (_pendingFacts && _streamEl) appendFacts(_streamEl, _pendingFacts);
+    _pendingFacts = null;
+    var txt = _streamMd.trim();
+    _history.push({ role: 'assistant', content: txt || '(no response)' });
+    if (_streamEl) {
+      appendFeedback(_streamEl);
+      appendSuggestions(_streamEl, _lastIntent);
+    }
+    saveHistory();
+    _streamEl = null;
+    _streamMd = '';
+  }
+
+  // Deterministic facts behind a JARVIS answer (authoritative; the text only explains them).
+  var _pendingFacts = null;
+  function appendFacts(el, ev) {
+    if (!ev || !ev.facts) return;
+    var holder = el.querySelector('.msg-text') || el;
+    var det = document.createElement('details');
+    det.style.marginTop = '8px';
+    var sum = document.createElement('summary');
+    sum.style.cssText = 'cursor:pointer;font-size:10px;color:var(--t3);';
+    sum.textContent = 'Deterministic facts' + (ev.tool ? ' · ' + ev.tool : '') + (ev.status ? ' · ' + ev.status : '');
+    var pre = document.createElement('pre');
+    pre.style.cssText = 'max-height:260px;overflow:auto;font-size:10.5px;white-space:pre-wrap;';
+    pre.textContent = JSON.stringify(ev.facts, null, 1);
+    det.appendChild(sum); det.appendChild(pre); holder.appendChild(det);
+  }
+
+  function setBadge(provider, model) {
+    var b = $('meta-badge');
+    if (!b) return;
+    var m = (model || '').split('/').pop() || '';
+    b.textContent = (provider ? (provider + ' · ') : '') + m;
+  }
+  function metaLine(html) {
+    var el = $('meta-line');
+    if (el) el.innerHTML = html;
+  }
+
+  // ── Error / feedback ──
+  function showError(msg) {
+    var el = $('chat-error');
+    el.textContent = msg;
+    el.style.display = 'block';
+  }
+  function clearError() { $('chat-error').style.display = 'none'; }
+
+  // ── SSE parsing ──
+  function handleEvent(ev) {
+    switch (ev.type) {
+      case 'meta':
+        setBadge(ev.provider, ev.model);
+        _lastIntent = ev.intent || '';
+        metaLine('<span class="streaming-dot"></span> ' + (ev.provider || '') + (ev.model ? ' · ' + ev.model.split('/').pop() : '') +
+          ' · ' + (ev.route === 'instant' ? 'instant data answer' : ev.route) +
+          (ev.intent ? ' · ' + ev.intent : ''));
+        break;
+      case 'status':
+        if (ev.msg) setStatus(ev.msg);
+        break;
+      case 'token':
+        if (!_streamMd && !_streamEl) showStreamBubble();
+        _streamMd += ev.delta || '';
+        renderStream();
+        break;
+      case 'facts':
+        _pendingFacts = ev;
+        break;
+      case 'done':
+        finishStreamBubble(ev.provider, ev.model);
+        break;
+      case 'error':
+        if (_streamEl) {
+          errorStreamBubble(ev.message || 'Request failed.');
+        } else {
+          showError(ev.message || 'Request failed.');
+        }
+        break;
+    }
+  }
+  function errorStreamBubble(msg) {
+    if (!_streamEl) return;
+    var st = $('stream-status');
+    if (st) st.remove();
+    var mdEl = $('stream-md');
+    if (mdEl) {
+      mdEl.innerHTML = '<p style="color:var(--red);">' + esc(msg) + '</p>';
+      _streamMd += '\n\n' + msg;
+    }
+  }
+
+  function runSSE(reader) {
+    var decoder = new TextDecoder();
+    var buf = '';
+    function pump() {
+      return reader.read().then(function (res) {
+        if (res.done) return finish();
+        buf += decoder.decode(res.value, { stream: true });
+        var idx;
+        while ((idx = buf.indexOf('\n\n')) !== -1) {
+          var block = buf.slice(0, idx);
+          buf = buf.slice(idx + 2);
+          block.split('\n').forEach(function (line) {
+            if (line.indexOf('data:') === 0) {
+              var raw = line.slice(5).trim();
+              if (!raw) return;
+              try { handleEvent(JSON.parse(raw)); } catch (e) {}
+            }
+          });
+        }
+        return pump();
+      });
+    }
+    function finish() {
+      // If a done event never arrived and something streamed, finalise anyway.
+      if (_streamEl) finishStreamBubble();
+    }
+    return pump().catch(function (err) {
+      if (err && err.name === 'AbortError') {
+        if (_streamEl) {
+          if (_streamMd) {
+            _streamMd += '\n\n_[generation stopped]_';
+            renderStream();
+            finishStreamBubble();
+          } else {
+            _streamEl.remove();
+            _streamEl = null;
+          }
+        }
+      } else {
+        if (_streamEl) errorStreamBubble('Network error while streaming.');
+        else showError('Network error — please try again.');
+      }
+    }).finally(function () {
+      endBusy();
+    });
+  }
+
+  // ── Send ──
+  function sendMessage() {
+    if (_busy) return;
+    var text = (input.value || '').trim();
+    if (!text) return;
+
+    input.value = '';
+    input.style.height = 'auto';
+    clearError();
+    hideQuickActions();
+    appendMsg('user', esc(text).replace(/\n/g, '<br>'));
+    _history.push({ role: 'user', content: text });
+
+    _busy = true;
+    $('send-btn').disabled = true;
+    $('stop-btn').style.display = 'flex';
+    metaLine('<span class="streaming-dot"></span> connecting…');
+
+    _abort = new AbortController();
+    var headers = { 'Content-Type': 'application/json', 'X-CSRFToken': _csrf };
+    if (_streamOn) headers['Accept'] = 'text/event-stream';
+
+    fetch('/marketdata/ai-chat/api/', {
+      method: 'POST',
+      headers: headers,
+      body: JSON.stringify({ messages: _history }),
+      signal: _abort.signal,
+    })
+    .then(function (r) {
+      if (!r.ok) {
+        return r.json().catch(function () { return {}; }).then(function (d) {
+          throw new Error(d.error || ('HTTP ' + r.status));
+        });
+      }
+      return r;
+    })
+    .then(function (r) {
+      var ct = (r.headers.get('content-type') || '');
+      if (ct.indexOf('text/event-stream') !== -1) {
+        if (!r.body) throw new Error('Streaming unsupported');
+        return runSSE(r.body.getReader());
+      }
+      return r.json().then(function (d) {
+        if (d.error) throw new Error(d.error);
+        if (!_streamEl) showStreamBubble();
+        _pendingFacts = d.facts ? { tool: d.tool, status: d.status, facts: d.facts } : null;
+        _streamMd = d.reply || '';
+        renderStream();
+        finishStreamBubble(d.provider, d.model);
+      }).catch(function (err) {
+        // Already rendered bubble path.
+        throw err;
+      }).finally(function () { endBusy(); });
+    })
+    .catch(function (err) {
+      if (err && err.name === 'AbortError') return;
+      if (!_streamEl) {
+        showError(err.message || 'Network error — please try again.');
+        endBusy();
+      }
+    });
+  }
+
+  function endBusy() {
     _busy = false;
-    document.getElementById('send-btn').disabled = false;
-    document.getElementById('chat-input').focus();
+    _abort = null;
+    var sb = $('send-btn'), stop = $('stop-btn');
+    sb.disabled = false;
+    stop.style.display = 'none';
+    if (!_streamEl) metaLine('');
+    input.focus();
+  }
+  function stopGenerating() {
+    if (_abort) _abort.abort();
+  }
+
+  function autoResize(ta) {
+    ta.style.height = 'auto';
+    ta.style.height = Math.min(ta.scrollHeight, 140) + 'px';
+  }
+  function hideQuickActions() {
+    var q = $('quick-grid');
+    if (q) q.classList.add('hidden');
+  }
+
+  // ── Mini context bar ──
+  function phaseClass(p) {
+    p = (p || 'unknown').toUpperCase();
+    return p === 'LIVE' ? 'live' : (p === 'CLOSED' ? 'closed' : 'weekend');
+  }
+  function renderContext(d) {
+    if (!d || !d.ok) return;
+    var phase = (d.phase || 'UNKNOWN').toUpperCase();
+    var pill = $('phase-pill');
+    pill.hidden = false;
+    pill.className = 'topbar-pill ' + phaseClass(phase);
+    $('phase-text').textContent = phase;
+    var idx = (d.indices || []).find(function (i) { return i && i.index === 'NIFTY'; });
+    var spot = $('spot-pill'); spot.hidden = false;
+    if (idx && idx.spot) {
+      var chg = idx.change_pct;
+      $('spot-text').textContent = 'NIFTY ' + Math.round(idx.spot).toLocaleString('en-IN') +
+        (chg != null ? ' (' + (chg >= 0 ? '+' : '') + chg.toFixed(2) + '%)' : '');
+      $('spot-text').className = (chg != null ? (chg >= 0 ? 'pill-pos' : 'pill-neg') : '');
+    } else {
+      $('spot-text').textContent = 'NIFTY —';
+    }
+    var vix = $('vix-pill'); vix.hidden = false;
+    $('vix-text').textContent = d.vix != null ? d.vix.toFixed(1) : '—';
+    $('vix-text').className = 'ctx-card-val ' + (d.vix != null && d.vix >= 18 ? 'warn' : '');
+    var pcr = $('pcr-pill'); pcr.hidden = false;
+    $('pcr-text').textContent = d.pcr != null ? d.pcr.toFixed(2) : '—';
+
+    // collapsible panel cards
+    var panel = $('ctx-panel');
+    panel.innerHTML = '';
+    function card(label, value, cls) {
+      var c = document.createElement('div');
+      c.className = 'ctx-card';
+      c.innerHTML = '<div class="ctx-card-label">' + label + '</div><div class="ctx-card-val' + (cls ? ' ' + cls : '') + '">' + value + '</div>';
+      panel.appendChild(c);
+    }
+    (d.indices || []).forEach(function (i) {
+      if (!i || !i.spot) return;
+      card(i.index, Math.round(i.spot).toLocaleString('en-IN') +
+        (i.change_pct != null ? ' (' + (i.change_pct >= 0 ? '+' : '') + i.change_pct.toFixed(2) + '%)' : ''),
+        i.change_pct != null && i.change_pct >= 0 ? 'good' : 'bad');
+    });
+    card('Phase', phase);
+    if (d.vix != null) card('India VIX', d.vix.toFixed(1), d.vix >= 18 ? 'warn' : 'good');
+    if (d.pcr != null) card('NIFTY PCR', d.pcr.toFixed(2));
+    if (d.max_pain) card('Max Pain', d.max_pain.toLocaleString('en-IN'));
+    if (d.atm) card('ATM', d.atm.toLocaleString('en-IN'));
+  }
+  function loadContext(showHint) {
+    fetch('/marketdata/ai-chat/context/', { cache: 'no-store', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+      .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
+      .then(function (d) {
+        renderContext(d);
+        if (showHint) {
+          var h = $('ctx-hint');
+          if (h) h.hidden = false;
+        }
+      })
+      .catch(function () {});
+  }
+
+  // ── Events ──
+  $('send-btn').addEventListener('click', sendMessage);
+  $('stop-btn').addEventListener('click', stopGenerating);
+  input.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage();
+    } else if (e.key === 'Escape') {
+      if (_busy) { e.preventDefault(); stopGenerating(); }
+    }
   });
-}
+  input.addEventListener('input', function () { autoResize(input); });
+  var qg = $('quick-grid');
+  if (qg) {
+    qg.addEventListener('click', function (e) {
+      var btn = e.target.closest('.qp-card');
+      if (!btn) return;
+      input.value = btn.getAttribute('data-q');
+      sendMessage();
+    });
+  }
+  var ctBtn = $('ctx-toggle');
+  ctBtn.addEventListener('click', function () {
+    var panel = $('ctx-panel');
+    var open = panel.classList.toggle('open');
+    ctBtn.textContent = open ? 'Market Context ▴' : 'Market Context ▾';
+    if (open && !panel.hasChildNodes()) loadContext(true);
+  });
 
-function sendQuick(text) {
-  document.getElementById('chat-input').value = text;
-  sendMessage();
-}
+  // ── Clear chat ──
+  var clearBtn = $('clear-chat-btn');
+  if (clearBtn) {
+    clearBtn.addEventListener('click', function () {
+      if (confirm('Clear the entire conversation?')) {
+        clearHistory();
+      }
+    });
+  }
 
-function showError(msg) {
-  var el = document.getElementById('chat-error');
-  el.textContent = msg;
-  el.style.display = 'block';
-}
-
-// Auto-focus on load — desktop only; on touch devices this pops the
-// keyboard over half the screen before the user has read anything
-document.addEventListener('DOMContentLoaded', function() {
-  var touch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
-  if (!touch) document.getElementById('chat-input').focus();
-});
+  // ── Init ──
+  document.addEventListener('DOMContentLoaded', function () {
+    setBadge('{{ ai_provider }}', '{{ ai_model }}');
+    var fast = '{{ ai_fast_model }}';
+    metaLine((fast ? 'fast model: ' + fast + ' · ' : '') + 'streaming: ' + (_streamOn ? 'on' : 'off'));
+    loadHistory();
+    loadContext(false);
+    setInterval(function () { loadContext(false); }, 30000);
+    var touch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+    if (!touch) input.focus();
+  });
+})();
 </script>
 {% endblock %}

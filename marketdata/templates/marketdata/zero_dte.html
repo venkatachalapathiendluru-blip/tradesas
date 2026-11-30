@@ -8,21 +8,21 @@
 .z-wrap{max-width:1100px;margin:0 auto;padding:0 16px 32px;}
 
 /* ── Header ── */
-.z-header{display:flex;align-items:center;gap:16px;padding:16px 0 12px;border-bottom:1px solid rgba(255,255,255,.07);flex-wrap:wrap;}
+.z-header{display:flex;align-items:center;gap:16px;padding:16px 0 12px;border-bottom:1px solid var(--border,rgba(255,255,255,.07));flex-wrap:wrap;}
 .z-title{font-size:20px;font-weight:900;color:var(--t1);}
 .z-badge-expiry{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:20px;font-size:10px;font-weight:800;letter-spacing:.5px;}
-.z-badge-expiry.yes{background:rgba(239,68,68,.12);color:#f87171;border:1px solid rgba(239,68,68,.25);}
-.z-badge-expiry.no{background:rgba(255,255,255,.06);color:var(--t3);border:1px solid rgba(255,255,255,.1);}
+.z-badge-expiry.yes{background:rgba(239,68,68,.12);color:light-dark(#B91C1C,#f87171);border:1px solid rgba(239,68,68,.25);}
+.z-badge-expiry.no{background:color-mix(in srgb,var(--text,#FFFFFF) 6%,transparent);color:var(--t3);border:1px solid var(--border-2,rgba(255,255,255,.1));}
 .z-index-tabs{display:flex;gap:6px;margin-left:auto;}
-.z-tab{padding:4px 12px;border-radius:6px;border:1px solid rgba(255,255,255,.1);font-size:11px;font-weight:700;cursor:pointer;text-decoration:none;color:var(--t2);transition:.12s;}
-.z-tab.active,.z-tab:hover{background:rgba(59,130,246,.15);border-color:rgba(59,130,246,.4);color:#93c5fd;}
+.z-tab{padding:4px 12px;border-radius:6px;border:1px solid var(--border-2,rgba(255,255,255,.1));font-size:11px;font-weight:700;cursor:pointer;text-decoration:none;color:var(--t2);transition:.12s;}
+.z-tab.active,.z-tab:hover{background:rgba(59,130,246,.15);border-color:rgba(59,130,246,.4);color:light-dark(#1D4ED8,#93c5fd);}
 .z-time-left{font-family:var(--mono);font-size:13px;color:var(--t2);}
-.z-time-left.danger{color:#f87171;}
-.z-time-left.caution{color:#fbbf24;}
+.z-time-left.danger{color:light-dark(#B91C1C,#f87171);}
+.z-time-left.caution{color:light-dark(#B45309,#fbbf24);}
 
 /* ── KPI strip ── */
 .z-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:14px 0;}
-.z-kpi{background:var(--s1);border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:10px 14px;}
+.z-kpi{background:var(--s1);border:1px solid var(--border,rgba(255,255,255,.07));border-radius:10px;padding:10px 14px;}
 .z-kpi-label{font-size:9px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--t3);margin-bottom:4px;}
 .z-kpi-val{font-family:var(--mono);font-size:18px;font-weight:800;color:var(--t1);}
 .z-kpi-sub{font-size:9px;color:var(--t3);margin-top:2px;}
@@ -32,7 +32,7 @@
 @media(max-width:860px){.z-grid{grid-template-columns:1fr;}}
 
 /* ── Trade plan card ── */
-.z-card{background:var(--s1);border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:16px 18px;margin-bottom:14px;}
+.z-card{background:var(--s1);border:1px solid var(--border,rgba(255,255,255,.07));border-radius:12px;padding:16px 18px;margin-bottom:14px;}
 .z-card-title{font-size:11px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--t3);margin-bottom:12px;display:flex;align-items:center;gap:6px;}
 .z-pnl-strip{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:12px;}
 .z-pnl-item{text-align:center;padding:8px 6px;border-radius:8px;}
@@ -40,9 +40,9 @@
 .z-pnl-t1{background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.15);}
 .z-pnl-t2{background:rgba(59,130,246,.08);border:1px solid rgba(59,130,246,.15);}
 .z-pnl-label{font-size:8px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;margin-bottom:3px;}
-.z-pnl-loss .z-pnl-label{color:#f87171;}
-.z-pnl-t1 .z-pnl-label{color:#4ade80;}
-.z-pnl-t2 .z-pnl-label{color:#60a5fa;}
+.z-pnl-loss .z-pnl-label{color:light-dark(#B91C1C,#f87171);}
+.z-pnl-t1 .z-pnl-label{color:light-dark(#047857,#4ade80);}
+.z-pnl-t2 .z-pnl-label{color:light-dark(#1D4ED8,#60a5fa);}
 .z-pnl-val{font-family:var(--mono);font-size:15px;font-weight:900;}
 
 /* ── Entry boxes ── */
@@ -53,46 +53,46 @@
 .z-entry-box.t1{background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.2);}
 .z-entry-box.t2{background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.2);}
 .z-entry-box-label{font-size:8px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;margin-bottom:2px;}
-.z-entry-box.atm .z-entry-box-label{color:#60a5fa;}
-.z-entry-box.sl .z-entry-box-label{color:#f87171;}
-.z-entry-box.t1 .z-entry-box-label{color:#4ade80;}
-.z-entry-box.t2 .z-entry-box-label{color:#fbbf24;}
+.z-entry-box.atm .z-entry-box-label{color:light-dark(#1D4ED8,#60a5fa);}
+.z-entry-box.sl .z-entry-box-label{color:light-dark(#B91C1C,#f87171);}
+.z-entry-box.t1 .z-entry-box-label{color:light-dark(#047857,#4ade80);}
+.z-entry-box.t2 .z-entry-box-label{color:light-dark(#B45309,#fbbf24);}
 .z-entry-box-val{font-family:var(--mono);font-size:16px;font-weight:800;color:var(--t1);}
 .z-entry-box-pct{font-size:9px;color:var(--t3);}
 
 /* ── Conditions list ── */
 .z-cond-list{display:flex;flex-direction:column;gap:6px;}
-.z-cond{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.03);}
+.z-cond{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;background:color-mix(in srgb,var(--text,#FFFFFF) 3%,transparent);}
 .z-cond.met{border-left:3px solid #22c55e;}
 .z-cond.fail{border-left:3px solid #ef4444;}
 .z-cond-icon{font-size:12px;flex-shrink:0;}
-.z-cond-met .z-cond-icon{color:#4ade80;}
+.z-cond-met .z-cond-icon{color:light-dark(#047857,#4ade80);}
 .z-cond-body{flex:1;}
 .z-cond-label{font-size:11px;font-weight:700;color:var(--t1);}
 .z-cond-val{font-family:var(--mono);font-size:10px;font-weight:700;margin-left:6px;}
-.z-cond.met .z-cond-val{color:#4ade80;}
-.z-cond.fail .z-cond-val{color:#f87171;}
+.z-cond.met .z-cond-val{color:light-dark(#047857,#4ade80);}
+.z-cond.fail .z-cond-val{color:light-dark(#B91C1C,#f87171);}
 .z-cond-detail{font-size:9px;color:var(--t3);margin-top:1px;}
 .z-cond-gate{text-align:center;padding:8px 12px;border-radius:8px;font-size:11px;font-weight:800;margin-top:8px;}
-.z-cond-gate.go{background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.25);color:#4ade80;}
-.z-cond-gate.wait{background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.25);color:#f87171;}
+.z-cond-gate.go{background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.25);color:light-dark(#047857,#4ade80);}
+.z-cond-gate.wait{background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.25);color:light-dark(#B91C1C,#f87171);}
 
 /* ── Theta decay chart ── */
 .z-decay-table{width:100%;border-collapse:collapse;font-size:11px;}
-.z-decay-table th{font-size:8px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--t3);padding:4px 8px;text-align:left;border-bottom:1px solid rgba(255,255,255,.05);}
-.z-decay-table td{padding:5px 8px;border-bottom:1px solid rgba(255,255,255,.03);}
+.z-decay-table th{font-size:8px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--t3);padding:4px 8px;text-align:left;border-bottom:1px solid var(--border,rgba(255,255,255,.05));}
+.z-decay-table td{padding:5px 8px;border-bottom:1px solid var(--border,rgba(255,255,255,.03));}
 .z-decay-table tr.current td{background:rgba(59,130,246,.08);font-weight:700;color:var(--t1);}
 .z-decay-bar{height:5px;border-radius:3px;background:rgba(239,68,68,.5);display:inline-block;min-width:3px;}
 
 /* ── Rules list ── */
-.z-rule{display:flex;gap:10px;padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.02);border:1px solid rgba(255,255,255,.04);margin-bottom:6px;}
+.z-rule{display:flex;gap:10px;padding:8px 10px;border-radius:8px;background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent);border:1px solid var(--border,rgba(255,255,255,.04));margin-bottom:6px;}
 .z-rule-icon{font-size:16px;flex-shrink:0;}
 .z-rule-title{font-size:11px;font-weight:700;color:var(--t1);}
 .z-rule-desc{font-size:10px;color:var(--t3);margin-top:1px;}
 
 /* ── Warning banner ── */
 .z-window-closed{background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.2);border-radius:10px;padding:14px 16px;text-align:center;margin-bottom:14px;}
-.z-window-open{background:rgba(34,197,94,.07);border:1px solid rgba(34,197,94,.2);border-radius:10px;padding:8px 16px;margin-bottom:14px;display:flex;align-items:center;gap:8px;font-size:11px;color:#4ade80;font-weight:700;}
+.z-window-open{background:rgba(34,197,94,.07);border:1px solid rgba(34,197,94,.2);border-radius:10px;padding:8px 16px;margin-bottom:14px;display:flex;align-items:center;gap:8px;font-size:11px;color:light-dark(#047857,#4ade80);font-weight:700;}
 </style>
 {% endblock %}
 
@@ -125,7 +125,7 @@
 
   <!-- Expiring today notice -->
   {% if expiring_today %}
-  <div style="margin-top:10px;padding:8px 14px;background:rgba(251,191,36,.07);border:1px solid rgba(251,191,36,.2);border-radius:8px;font-size:11px;color:#fcd34d;font-weight:700;">
+  <div style="margin-top:10px;padding:8px 14px;background:rgba(251,191,36,.07);border:1px solid rgba(251,191,36,.2);border-radius:8px;font-size:11px;color:light-dark(#B45309,#fcd34d);font-weight:700;">
     ⚠ Expiring today: {% for e in expiring_today %}{{ e }}{% if not forloop.last %} · {% endif %}{% endfor %}
     — IV crush risk at end of day. No new positions after 2:15 PM.
   </div>
@@ -138,7 +138,7 @@
   </div>
   {% else %}
   <div class="z-window-closed" style="margin-top:10px;">
-    <div style="font-size:14px;font-weight:800;color:#f87171;">🚫 Trade Window Closed</div>
+    <div style="font-size:14px;font-weight:800;color:light-dark(#B91C1C,#f87171);">🚫 Trade Window Closed</div>
     <div style="font-size:11px;color:var(--t3);margin-top:4px;">
       {% if minutes_left <= 60 %}No new entries after 2:15 PM on expiry day — theta accelerates sharply.{% else %}Market not open. Window opens at 9:20 AM IST.{% endif %}
     </div>
@@ -154,12 +154,12 @@
     </div>
     <div class="z-kpi">
       <div class="z-kpi-label">ATM Strike</div>
-      <div class="z-kpi-val" style="color:#60a5fa;">{{ atm_strike }}</div>
+      <div class="z-kpi-val" style="color:light-dark(#1D4ED8,#60a5fa);">{{ atm_strike }}</div>
       <div class="z-kpi-sub">Today's ATM</div>
     </div>
     <div class="z-kpi">
       <div class="z-kpi-label">ATM Premium (est.)</div>
-      <div class="z-kpi-val" style="color:#fbbf24;">₹{{ atm_premium|floatformat:1 }}</div>
+      <div class="z-kpi-val" style="color:light-dark(#B45309,#fbbf24);">₹{{ atm_premium|floatformat:1 }}</div>
       <div class="z-kpi-sub">CE / PE both ≈ this</div>
     </div>
     <div class="z-kpi">
@@ -215,45 +215,46 @@
         <div class="z-pnl-strip">
           <div class="z-pnl-item z-pnl-loss">
             <div class="z-pnl-label">Max Loss / lot</div>
-            <div class="z-pnl-val" style="color:#f87171;">-₹{{ trade_plan.max_loss_per_lot }}</div>
+            <div class="z-pnl-val" style="color:light-dark(#B91C1C,#f87171);">-₹{{ trade_plan.max_loss_per_lot }}</div>
           </div>
           <div class="z-pnl-item z-pnl-t1">
             <div class="z-pnl-label">T1 Profit / lot</div>
-            <div class="z-pnl-val" style="color:#4ade80;">+₹{{ trade_plan.t1_profit_per_lot }}</div>
+            <div class="z-pnl-val" style="color:light-dark(#047857,#4ade80);">+₹{{ trade_plan.t1_profit_per_lot }}</div>
           </div>
           <div class="z-pnl-item z-pnl-t2">
             <div class="z-pnl-label">R:R</div>
-            <div class="z-pnl-val" style="color:#60a5fa;">{{ trade_plan.rr }}x</div>
+            <div class="z-pnl-val" style="color:light-dark(#1D4ED8,#60a5fa);">{{ trade_plan.rr }}x</div>
           </div>
         </div>
 
-        <div style="margin-top:10px;padding:8px 12px;background:rgba(245,158,11,.07);border-radius:8px;font-size:10px;color:#fcd34d;border:1px solid rgba(245,158,11,.15);">
+        <div style="margin-top:10px;padding:8px 12px;background:rgba(245,158,11,.07);border-radius:8px;font-size:10px;color:light-dark(#B45309,#fcd34d);border:1px solid rgba(245,158,11,.15);">
           📌 {{ trade_plan.exit_rule }} · Capital/lot: ₹{{ trade_plan.capital_per_lot }}
         </div>
 
         <!-- Execute (wired to quick-execute; inherits 0DTE tight SL/T1) -->
         {% csrf_token %}
-        <div style="margin-top:12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:10px;border-top:1px solid rgba(255,255,255,.07)">
+        <div style="margin-top:12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:10px;border-top:1px solid var(--border,rgba(255,255,255,.07))">
           <button id="z-buy-ce" onclick="zdteExecute('CE')"
-            style="flex:1;min-width:120px;padding:9px;border-radius:8px;border:1px solid rgba(34,197,94,.35);background:rgba(34,197,94,.12);color:#4ade80;font-size:12px;font-weight:800;cursor:pointer"
+            style="flex:1;min-width:120px;padding:9px;border-radius:8px;border:1px solid rgba(34,197,94,.35);background:rgba(34,197,94,.12);color:light-dark(#047857,#4ade80);font-size:12px;font-weight:800;cursor:pointer"
             {% if not trade_window_open %}disabled title="Trade window closed (9:20 AM – 2:15 PM only)"{% endif %}>
             Buy {{ atm_strike }} CE →
           </button>
           <button id="z-buy-pe" onclick="zdteExecute('PE')"
-            style="flex:1;min-width:120px;padding:9px;border-radius:8px;border:1px solid rgba(239,68,68,.35);background:rgba(239,68,68,.12);color:#f87171;font-size:12px;font-weight:800;cursor:pointer"
+            style="flex:1;min-width:120px;padding:9px;border-radius:8px;border:1px solid rgba(239,68,68,.35);background:rgba(239,68,68,.12);color:light-dark(#B91C1C,#f87171);font-size:12px;font-weight:800;cursor:pointer"
             {% if not trade_window_open %}disabled title="Trade window closed (9:20 AM – 2:15 PM only)"{% endif %}>
             Buy {{ atm_strike }} PE →
           </button>
-          <label style="display:flex;align-items:center;gap:5px;font-size:10px;color:#9ca3af;font-weight:700">
+          <label style="display:flex;align-items:center;gap:5px;font-size:10px;color:var(--text-3,#9ca3af);font-weight:700">
             Lots <input id="z-lots" type="number" value="1" min="1" max="10"
-              style="width:44px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:5px;color:#e2e8f0;font-size:12px;font-weight:700;padding:4px 6px">
+              style="width:44px;background:color-mix(in srgb,var(--text,#FFFFFF) 5%,transparent);border:1px solid var(--border-2,rgba(255,255,255,.12));border-radius:5px;color:var(--text,#e2e8f0);font-size:12px;font-weight:700;padding:4px 6px">
           </label>
-          <label style="display:flex;align-items:center;gap:5px;font-size:10px;color:#fbbf24;font-weight:800;cursor:pointer">
-            <input id="z-paper" type="checkbox" checked> PAPER
+          <label style="display:flex;align-items:center;gap:5px;font-size:10px;color:light-dark(#B45309,#fbbf24);font-weight:800;cursor:pointer">
+            <input id="z-paper" type="checkbox" checked{% if account_is_paper %} disabled aria-describedby="z-paper-note"{% endif %}> PAPER
           </label>
+          {% if account_is_paper %}<a id="z-paper-note" href="/autotrade/broker-setup/" style="font-size:10px;color:var(--muted,#6b7280)" title="Account is in Paper mode — switch it to Live in Broker Setup (after every live requirement is met) to place live orders.">Live needs Live account mode →</a>{% endif %}
         </div>
         <div id="z-exec-result" style="display:none;margin-top:8px;padding:8px 12px;border-radius:8px;font-size:11px;font-weight:700"></div>
-        <div style="margin-top:6px;font-size:9px;color:#6b7280">
+        <div style="margin-top:6px;font-size:9px;color:var(--muted,#6b7280)">
           Fills at live LTP · SL −{{ trade_plan.sl_pct }}% · T1 +{{ trade_plan.t1_pct }}% (0DTE tight risk) ·
           uncheck PAPER for a real broker order
         </div>
@@ -372,12 +373,12 @@ function zdteShowResult(msg, ok) {
   el.style.background = ok ? 'rgba(34,197,94,.1)' : 'rgba(239,68,68,.1)';
   el.style.border = '1px solid ' + (ok ? 'rgba(34,197,94,.3)' : 'rgba(239,68,68,.3)');
   el.style.color = ok ? '#4ade80' : '#f87171';
-  el.innerHTML = msg + (ok ? ' · <a href="/autotrade/open-trades/" style="color:#60a5fa">View Open Trades →</a>' : '');
+  el.innerHTML = msg + (ok ? ' · <a href="/autotrade/open-trades/" style="color:light-dark(#1D4ED8,#60a5fa)">View Open Trades →</a>' : '');
 }
 
 function zdteExecute(side) {
   if (!ZDTE.strike) { zdteShowResult('No live ATM strike — market data unavailable', false); return; }
-  var paper = document.getElementById('z-paper').checked;
+  var paper = {{ account_is_paper|yesno:"true,false" }} || document.getElementById('z-paper').checked;
   var lots = Math.max(1, parseInt(document.getElementById('z-lots').value) || 1);
 
   var warn = '';

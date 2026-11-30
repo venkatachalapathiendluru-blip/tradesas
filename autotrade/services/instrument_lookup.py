@@ -62,7 +62,6 @@ def _download_futures_records() -> list:
     declared in autotrade.futures_config. Returns UpstoxInstrumentCache
     instances (unsaved) — one per underlying symbol.
     """
-    import gzip
 
     from autotrade.models import UpstoxInstrumentCache
     from autotrade.futures_config import FUTURES_CONFIG, STOCK_FUTURES_CONFIG
@@ -140,10 +139,15 @@ def refresh_instruments() -> int:
     token = cache.get("upstox_access_token")
     if not token:
         logger.warning("refresh_instruments: no Upstox token — option chain not refreshed")
+        # Never destroy cached option rows on a token-less morning: contract
+        # identity is what lets execute_auto_trade trade a signal and
+        # resolve_signal_outcomes score it. Refresh only the FUT rows (public
+        # master, no auth) and keep the existing CE/PE cache so identity
+        # survives until the token is re-authenticated.
+        UpstoxInstrumentCache.objects.filter(instrument_type="FUT").delete()
         if records:
-            UpstoxInstrumentCache.objects.all().delete()
             UpstoxInstrumentCache.objects.bulk_create(records, ignore_conflicts=True)
-        return len(records)
+        return UpstoxInstrumentCache.objects.count()
 
     for idx_name, inst_key in INDEX_INSTRUMENT_KEY.items():
         lot = LOT_SIZES.get(idx_name, 65)
@@ -215,6 +219,77 @@ def get_instrument_key(index: str, strike: int | float, option_type: str):
         return inst.instrument_key, inst.lot_size
 
     return None, LOT_SIZES.get(index.upper(), 65)
+
+
+def resolve_contract_identity(
+    index: str,
+    strike: int | float,
+    option_type: str,
+    expiry=None,
+    source: str = "",
+):
+    """
+    Durable contract-identity fallback: (expiry, instrument_key, segment, lot_size).
+
+    A signal's identity normally comes from the live option-chain cache. When
+    that cache is stale or empty — feed outage, DNS failure, Upstox token not
+    yet re-authenticated — the signal is saved with expiry/instrument_key
+    missing, after which it can never be executed (execute_auto_trade
+    fail-closes on unknown contracts) nor resolved to a win/loss. This reads
+    the daily-refreshed UpstoxInstrumentCache instead, which is local DB state
+    and therefore unaffected by a transient network outage.
+
+    ``expiry`` pins the exact contract when the caller already knows it;
+    otherwise the shared expiry calendar supplies it — the same value the
+    pricing engines use, so identity matches what the signal was priced
+    against rather than a re-resolved nearest-expiry guess.
+
+    ``source`` is the chain's data provenance. A ``synthetic`` chain prices
+    premiums with Black-Scholes because no genuine quote was available; those
+    premiums do not correspond to a real tradable contract, so attaching a
+    real instrument key would let a fabricated price reach a live order. Such
+    signals stay fail-closed.
+
+    Returns (None, "", "", None) when nothing matches, so callers stay fail
+    closed instead of trading a contract they cannot identify.
+    """
+    from autotrade.models import UpstoxInstrumentCache
+    from marketdata.models import get_index_config
+
+    if (source or "").strip().lower() == "synthetic":
+        return None, "", "", None
+
+    idx = (index or "").upper()
+    if not idx:
+        return None, "", "", None
+    if expiry is None:
+        try:
+            from optionchain.services import _next_expiry
+
+            expiry = _next_expiry(idx)
+        except Exception:
+            expiry = None
+    if not expiry:
+        return None, "", "", None
+
+    try:
+        inst = UpstoxInstrumentCache.objects.filter(
+            name=idx,
+            strike=float(strike),
+            instrument_type=(option_type or "").strip().upper(),
+            expiry=expiry,
+        ).first()
+    except Exception as exc:
+        logger.debug("resolve_contract_identity(%s %s) failed: %s", idx, strike, exc)
+        inst = None
+
+    if inst is None or not inst.instrument_key:
+        return None, "", "", None
+
+    ikey = inst.instrument_key
+    segment = ikey.split("|")[0] if "|" in ikey else ""
+    lot = inst.lot_size or get_index_config(idx).get("lot_size")
+    return expiry, ikey, segment, lot
 
 
 def get_lot_size(index: str) -> int:

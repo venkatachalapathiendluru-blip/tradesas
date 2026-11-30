@@ -1,6 +1,6 @@
 {% extends "marketdata/base_trading.html" %}
 {% block title %}Live Positions — TradeAssist Pro{% endblock %}
-{% block content %}
+{% block content %}{% load pnl_tags %}
 <style>
 /* ══ Live Positions — theme-variable styling (works in dark AND light) ══ */
 
@@ -230,8 +230,91 @@
 .empty-actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
 
 /* History table */
+.bk{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px 18px;margin:14px 0}
+.bk-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.bk-meta{font-size:11px;color:var(--muted);margin-left:auto}
+.bk-btn{background:var(--card-2);border:1px solid var(--border);color:var(--text-2);border-radius:8px;padding:5px 12px;font-size:11.5px;font-weight:700;cursor:pointer}
+.bk-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}
+.bk-kpis>div{background:var(--card-2);border:1px solid var(--border);border-radius:10px;padding:10px 12px}
+.bk-kpis span{display:block;font-size:10.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.bk-kpis b{display:block;font-size:20px;font-family:var(--mono);margin:3px 0 1px;color:var(--text)}
+.bk-kpis small{font-size:11px;color:var(--muted)}
+.bk .up{color:var(--green)} .bk .dn{color:var(--red)}
+.bk-msg{margin-top:10px;font-size:12.5px;padding:9px 12px;border-radius:9px;border:1px solid var(--amber-border,rgba(245,158,11,.3));background:var(--amber-bg,rgba(245,158,11,.08));color:var(--text-2)}
+.bk-msg.bad{border-color:var(--red-border,rgba(239,68,68,.3));background:var(--red-bg,rgba(239,68,68,.08))}
+.bk-msg a{color:var(--blue,#60A5FA);font-weight:700}
+.bk-tw{overflow-x:auto;margin-top:12px}
+.bk-t{min-width:560px}
+.bk-t tr.closed td{opacity:.65}
+.bk-sym{font-weight:700;font-family:var(--mono)}
+.bk-tag{font-size:9.5px;font-weight:800;padding:1px 6px;border-radius:5px;margin-left:6px;background:var(--card-2);border:1px solid var(--border);color:var(--muted)}
+.bk-tag.open{color:var(--green);border-color:var(--green-border,rgba(34,197,94,.35))}
+.bk-empty{text-align:center;color:var(--muted);padding:14px 0!important;font-family:inherit!important}
+.bx-list{display:flex;flex-direction:column;gap:10px;margin-top:14px}
+.bx-card{background:var(--card-2);border:1px solid var(--border);border-radius:12px;padding:14px 16px}
+.bx-top{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.bx-sym{font-family:var(--mono);font-weight:800;font-size:15px;color:var(--text)}
+.bx-sub{font-size:11.5px;color:var(--muted)}
+.bx-pnl{margin-left:auto;font-family:var(--mono);font-weight:800;font-size:17px}
+.bx-nums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0}
+.bx-nums div{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;font-weight:700}
+.bx-nums b{display:block;font-family:var(--mono);font-size:14px;color:var(--text);text-transform:none;letter-spacing:0;margin-top:2px}
+.bx-prot{font-size:12.5px;padding:8px 10px;border-radius:9px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.bx-prot.none{background:var(--amber-bg,rgba(245,158,11,.08));border:1px solid var(--amber-border,rgba(245,158,11,.3));color:var(--text-2)}
+.bx-prot.has{background:var(--blue-bg,rgba(59,130,246,.08));border:1px solid var(--blue-border,rgba(59,130,246,.3));color:var(--text)}
+.bx-prot+.bx-prot{margin-top:6px}
+.bx-link-wrap{white-space:nowrap}
+.bx-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.bx-b{border-radius:9px;padding:8px 14px;font-size:12.5px;font-weight:800;cursor:pointer;border:1px solid var(--border);background:var(--card);color:var(--text)}
+.bx-b:disabled{opacity:.45;cursor:not-allowed}
+.bx-b.tg{border-color:var(--green-border,rgba(34,197,94,.35));color:var(--green)}
+.bx-b.sl{border-color:var(--amber-border,rgba(245,158,11,.35));color:var(--amber)}
+.bx-b.ex{border-color:var(--red-border,rgba(239,68,68,.35));color:var(--red);margin-left:auto}
+.bx-b.go{background:var(--blue);border-color:var(--blue);color:#fff}
+.bx-b.go.danger{background:var(--red);border-color:var(--red)}
+.bx-link{background:none;border:0;color:var(--red);font-weight:800;font-size:12px;cursor:pointer;padding:2px 6px}
+.bx-link.chg{color:var(--blue)}
+.bx-form{margin-top:12px;padding:12px;border-radius:10px;border:1px dashed var(--border-2,var(--border));background:var(--card)}
+.bx-form label{font-size:12px;font-weight:700;color:var(--text-2);display:block;margin-bottom:6px}
+.bx-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.bx-in{width:130px;font-family:var(--mono);font-size:15px;padding:7px 10px;border-radius:8px;border:1px solid var(--border);background:var(--card-2);color:var(--text)}
+.bx-chip{font-size:11.5px;padding:5px 9px;border-radius:7px;border:1px solid var(--border);background:var(--card-2);color:var(--text-2);cursor:pointer;font-family:var(--mono)}
+.bx-prev{font-size:12.5px;color:var(--text-2);margin:10px 0;line-height:1.5}
+.bx-prev b{font-family:var(--mono)}
+.bx-res{margin-top:10px;font-size:12.5px;padding:8px 10px;border-radius:8px}
+.bx-res.ok{background:var(--green-bg,rgba(34,197,94,.08));border:1px solid var(--green-border,rgba(34,197,94,.3))}
+.bx-res.err{background:var(--red-bg,rgba(239,68,68,.08));border:1px solid var(--red-border,rgba(239,68,68,.3))}
+.bx-closed{margin-top:14px}
+.bx-closed summary{cursor:pointer;font-size:12px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.bx-compact-empty{font-size:12.5px;color:var(--muted);padding:10px 2px;margin:4px 0 14px}
+@media(max-width:640px){.bx-nums{grid-template-columns:1fr 1fr}.bx-b.ex{margin-left:0}.bx-pnl{margin-left:0;width:100%}}
+.pf{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px 18px;margin:18px 0}
+.pf-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.pf-tabs{display:inline-flex;border:1px solid var(--border);border-radius:9px;padding:2px}
+.pf-tabs a{padding:5px 12px;border-radius:7px;font-size:11.5px;font-weight:700;color:var(--muted);text-decoration:none}
+.pf-tabs a.on{background:var(--blue-bg,rgba(59,130,246,.15));color:var(--blue,#60A5FA)}
+.pf-empty{font-size:13px;color:var(--muted);margin:4px 0}
+.pf-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.pf-kpis>div{background:var(--card-2);border:1px solid var(--border);border-radius:10px;padding:10px 12px}
+.pf-kpis span{display:block;font-size:10.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.pf-kpis b{display:block;font-size:20px;font-family:var(--mono);margin:3px 0 1px;color:var(--text)}
+.pf-kpis small{font-size:11px;color:var(--muted)}
+.pf .up{color:var(--green)} .pf .dn{color:var(--red)}
+.pf-lessons{list-style:none;margin:14px 0 4px;padding:0;display:flex;flex-direction:column;gap:6px}
+.pf-lessons li{display:flex;gap:9px;align-items:flex-start;font-size:13px;line-height:1.45;padding:9px 12px;border-radius:9px;border:1px solid var(--border)}
+.pf-lessons li.bad{background:var(--red-bg,rgba(239,68,68,.08));border-color:var(--red-border,rgba(239,68,68,.3))} .pf-lessons li.bad i{color:var(--red)}
+.pf-lessons li.good{background:var(--green-bg,rgba(34,197,94,.08));border-color:var(--green-border,rgba(34,197,94,.3))} .pf-lessons li.good i{color:var(--green)}
+.pf-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:14px}
+.pf-box{border:1px solid var(--border);border-radius:10px;padding:10px 12px;min-width:0}
+.pf-k{font-size:10.5px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px}
+.pf-t{width:100%;border-collapse:collapse;font-size:12px}
+.pf-t th{font-size:10px;color:var(--muted);text-align:left;font-weight:700;padding:4px 0;border-bottom:1px solid var(--border);background:none!important}
+.pf-t td{padding:5px 0;border-bottom:1px dashed var(--border);font-family:var(--mono)}
+.pf-t td:first-child{font-family:inherit}
+.pf-t .r{text-align:right}
+.pf-foot{font-size:10.5px;color:var(--muted);margin:10px 0 0}
 .section-hdr{font-size:12px;font-weight:800;color:var(--text-3);text-transform:uppercase;letter-spacing:.8px;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--border)}
-.hist-wrap{background:var(--card);border:1px solid var(--border);border-radius:10px;overflow:hidden;box-shadow:var(--shadow-sm)}
+.hist-wrap{background:var(--card);border:1px solid var(--border);border-radius:10px;overflow-x:auto;box-shadow:var(--shadow-sm)}
 .hist-table{width:100%;border-collapse:collapse}
 .hist-table th{font-size:9px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.5px;padding:8px 12px;border-bottom:1px solid var(--border);text-align:left;background:var(--card-2)}
 /* Beat the global light-mode gradient th rule — keep headers quiet & readable */
@@ -301,7 +384,7 @@
 .ltp-unavail-msg{font-size:9px;color:var(--amber);font-weight:700;display:block;margin-top:2px}
 
 /* ── Analyse sheet (bottom drawer, Groww-style) ── */
-#analyse-overlay{position:fixed;inset:0;background:rgba(5,8,15,.72);backdrop-filter:blur(6px);z-index:9997;display:none;align-items:flex-end;justify-content:center}
+#analyse-overlay{position:fixed;inset:0;background:color-mix(in srgb,var(--card,rgb(5,8,15)) 72%,transparent);backdrop-filter:blur(6px);z-index:9997;display:none;align-items:flex-end;justify-content:center}
 #analyse-overlay.show{display:flex}
 #analyse-sheet{width:100%;max-width:640px;background:var(--card);border:1px solid var(--border);border-top-left-radius:16px;border-top-right-radius:16px;box-shadow:0 -18px 60px rgba(0,0,0,.45);max-height:88vh;overflow-y:auto;animation:sheet-up .28s ease}
 @media(min-width:700px){#analyse-overlay{align-items:center}#analyse-sheet{border-radius:16px}}
@@ -351,6 +434,8 @@
   .hist-table{min-width:620px}
   #pos-toast{left:12px;right:12px;bottom:12px;max-width:none}
   #mtm-bar{gap:12px!important;padding:10px 12px!important}
+  .bk-kpis,.pf-kpis{grid-template-columns:1fr 1fr}
+  .bk-kpis b,.pf-kpis b{font-size:17px}
 }
 </style>
 
@@ -362,6 +447,8 @@
   <div class="mode-badge mode-live"><span class="pulse-dot"></span> LIVE TRADING</div>
   {% elif mode == 'paper' %}
   <div class="mode-badge mode-paper">📄 PAPER MODE</div>
+  {% elif mode == 'mixed' %}
+  <div class="mode-badge mode-manual">LIVE + PAPER POSITIONS</div>
   {% else %}
   <div class="mode-badge mode-manual">🖐 MANUAL</div>
   {% endif %}
@@ -379,6 +466,38 @@
   <button class="btn-exit-all" id="exit-all-btn" onclick="exitAll()"
     {% if not open_trades %}style="display:none"{% endif %}>Exit All Positions</button>
 </div>
+
+<!-- UPSTOX ACCOUNT — live balance + every position held at the broker
+     (also trades placed outside this app). /autotrade/api/broker-account/ -->
+{% if broker_card %}
+<section class="bk" id="bk-card" aria-label="Upstox account">
+  <div class="bk-head">
+    <div class="section-hdr" style="border:0;margin:0;padding:0">Your Upstox positions</div>
+    <span class="bk-meta" id="bk-meta">Loading…</span>
+    <button type="button" class="bk-btn" id="bk-refresh" onclick="bkLoad(true)">Refresh</button>
+  </div>
+  <div class="bk-kpis">
+    <div><span>Available balance</span><b id="bk-bal">—</b><small id="bk-bal-note"></small></div>
+    <div><span>Margin used</span><b id="bk-used">—</b><small id="bk-used-note">at the broker</small></div>
+    <div><span>Day P&amp;L (broker)</span><b id="bk-pnl">—</b><small id="bk-pnl-split"></small></div>
+    <div><span>Open at broker</span><b id="bk-open">—</b><small id="bk-open-note">positions</small></div>
+  </div>
+  <div id="bk-msg" class="bk-msg" style="display:none"></div>
+  <div id="bk-open-list" class="bx-list"><div class="bk-empty">Loading positions…</div></div>
+  <details id="bk-closed" class="bx-closed" style="display:none">
+    <summary>Closed today <span id="bk-closed-n"></span></summary>
+    <div class="bk-tw"><table class="pf-t bk-t">
+      <thead><tr><th>Contract</th><th>Product</th><th class="r">Avg buy</th><th class="r">Avg sell</th><th class="r">P&amp;L</th></tr></thead>
+      <tbody id="bk-rows"></tbody>
+    </table></div>
+  </details>
+  <div id="bk-hold" style="display:none">
+    <div class="pf-k" style="margin-top:14px">Holdings (demat)</div>
+    <div class="bk-tw"><table class="pf-t bk-t"><thead><tr><th>Stock</th><th class="r">Qty</th><th class="r">Avg</th><th class="r">LTP</th><th class="r">Value</th><th class="r">P&amp;L</th></tr></thead><tbody id="bk-hold-rows"></tbody></table></div>
+  </div>
+  <p class="pf-foot">Straight from your Upstox account, including trades placed in the Upstox app. Target and stop-loss orders are real Upstox orders, valid <b>today only</b> — Upstox cancels them at the close, so set them again each morning for carry-forward positions. With a target <b>and</b> a stop-loss, the stop rests at Upstox and the app watches the target — when it's reached, the stop order itself becomes the sell, so the lots are never sold twice.</p>
+</section>
+{% endif %}
 
 <!-- GROWW PORTFOLIO SUMMARY -->
 <div class="ps-wrap" id="ps-wrap" {% if not open_trades %}style="display:none"{% endif %}>
@@ -456,7 +575,7 @@
      the day actually has P&L points (a giant empty canvas was the page) -->
 <div id="mtm-chart-wrap" style="background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-md);padding:14px 16px;margin-bottom:12px;display:none">
   <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
-    <div style="font-size:9px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;">Today's P&L Journey</div>
+    <div style="font-size:9px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;" title="Trades placed by AutoTrade / the War Room (paper and live). Your own Upstox trades are in the card above.">Today's P&L journey · app trades only (paper + live)</div>
     <div style="font-size:9px;color:var(--text-muted);" id="mtm-chart-stats">—</div>
   </div>
   <!-- Chart.js with maintainAspectRatio:false MUST live in a fixed-height
@@ -485,7 +604,7 @@
   {% for t in open_trades %}
   <tr class="pos-card {% if t.is_profit %}profit{% else %}loss{% endif %}" id="card-{{ t.id }}"
        data-paper="{{ t.paper_trade|yesno:'1,0' }}" data-index="{{ t.index }}" data-strike="{{ t.strike }}"
-       data-side="{{ t.option_type }}" data-entry="{{ t.entry_price }}" data-qty="{{ t.quantity }}"
+       data-side="{{ t.option_type }}" data-instrument="{{ t.instrument_token|default:'' }}" data-entry="{{ t.entry_price }}" data-qty="{{ t.quantity }}"
        data-lots="{{ t.lots }}" data-lot-size="{{ t.lot_size }}" data-product="{{ t.product_type|default:'MIS' }}"
        data-member-ids="{{ t.member_ids|default:t.id }}">
     <td class="contract-cell">
@@ -497,6 +616,7 @@
         <div class="tbl-subchips">
           {% if t.paper_trade %}<span class="pos-paper-chip">VIRTUAL</span>{% else %}<span class="pos-live-chip">LIVE</span>{% endif %}
           {% if t.product_type == "NRML" %}<span class="pos-nrml-chip">🌙 OVERNIGHT NRML</span>{% endif %}
+          {% if t.expiry %}<span class="pos-nrml-chip">EXP {{ t.expiry|date:"d M Y" }}</span>{% endif %}
           <span class="pos-strat-chip">{{ t.strategy_label|default:"Manual" }}</span>
           {% if t.member_count and t.member_count > 1 %}<span class="pos-live-chip">{{ t.member_count }} ORDERS AVG</span>{% endif %}
           <span class="pos-quote-chip qc-{{ t.quote_status|lower }}" id="quote-chip-{{ t.id }}">
@@ -514,7 +634,8 @@
     </td>
     <td class="num">
       <div class="tbl-position">+ {{ t.quantity }}</div>
-      <div class="tbl-small" id="time-{{ t.id }}">{{ t.created_ist }} · {{ t.lots }} lot{{ t.lots|pluralize }}</div>
+      <div class="tbl-small" id="time-{{ t.id }}">Entered {{ t.created_ist }} · {{ t.lots }} original lot{{ t.lots|pluralize }} · {{ t.quantity }} open qty</div>
+      <div class="tbl-small" id="money-{{ t.id }}">Spent ₹{{ t.spent_rs|floatformat:0 }}{% if t.value_now_rs is not None %} · Value now ₹{{ t.value_now_rs|floatformat:0 }}{% endif %}{% if t.half_exited %} · T1 half booked{% endif %}</div>
     </td>
     <td class="num">
       <div class="tbl-price" id="avg-{{ t.id }}">₹{{ t.entry_price|floatformat:2 }}</div>
@@ -592,61 +713,289 @@
   </tbody>
 </table>
 </div>
-{% if not open_trades %}
+{% if not open_trades and broker_card %}
+  <div class="bx-compact-empty">No app-placed trades open — AutoTrade and War Room trades appear here with live SL/target tracking.</div>
+{% elif not open_trades %}
   <!-- Empty state -->
   <div class="empty-state">
     <div class="empty-icon">📭</div>
-    <div class="empty-title">No Open Positions</div>
-    <div class="empty-sub">Your live F&O positions will appear here when trading is active.</div>
+    <div class="empty-title">{% if broker_card %}No app-placed trades open{% else %}No Open Positions{% endif %}</div>
+    <div class="empty-sub">{% if broker_card %}Trades placed by AutoTrade or the War Room appear here with live SL/target tracking. Your full Upstox account is shown above.{% else %}Your live F&O positions will appear here when trading is active.{% endif %}</div>
     <div class="empty-actions">
       <a href="/marketdata/war-room/" style="background:rgba(59,130,246,.1);border:1px solid rgba(59,130,246,.25);color:var(--blue);font-size:11px;font-weight:800;padding:8px 18px;border-radius:6px;text-decoration:none">
         View Daily Setup
       </a>
-      <a href="/autotrade/broker-setup/" style="background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);color:var(--text-3);font-size:11px;font-weight:700;padding:8px 18px;border-radius:6px;text-decoration:none">
+      <a href="/autotrade/broker-setup/" style="background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);border:1px solid var(--border-2,rgba(255,255,255,.1));color:var(--text-3);font-size:11px;font-weight:700;padding:8px 18px;border-radius:6px;text-decoration:none">
         AutoTrade Settings
       </a>
     </div>
   </div>
 {% endif %}
 
-<!-- TRADE HISTORY -->
-{% if closed_trades %}
+<!-- PERFORMANCE & LESSONS — autotrade/services/performance.py -->
+{% if perf %}
+<section class="pf" aria-label="Your trading performance">
+  <div class="pf-head">
+    <div class="section-hdr" style="border:0;margin:0;padding:0">Your results · what to fix</div>
+    <nav class="pf-tabs" aria-label="Period">
+      {% for key, label in perf.periods %}<a href="?period={{ key }}" class="{% if perf.period == key %}on{% endif %}">{{ label }}</a>{% endfor %}
+    </nav>
+  </div>
+  {% if not perf.n %}
+  <p class="pf-empty">No closed trades in {{ perf.period_label|lower }}.</p>
+  {% else %}
+  <div class="pf-kpis">
+    <div><span>Net P&amp;L</span><b class="{% if perf.net >= 0 %}up{% else %}dn{% endif %}">{{ perf.net|inr }}</b><small>{{ perf.n }} trades</small></div>
+    <div><span>Win rate</span><b>{{ perf.win_rate }}%</b><small>{{ perf.wins }} won · {{ perf.losses }} lost</small></div>
+    <div><span>Avg win</span><b class="up">{{ perf.avg_win|inr }}</b><small>avg loss <span class="dn">{{ perf.avg_loss|inr }}</span></small></div>
+    <div title="Gross profit ÷ gross loss. Above 1.5 is healthy."><span>Profit factor</span><b>{{ perf.profit_factor|default:"∞" }}</b><small>expectancy {{ perf.expectancy|inr }}/trade</small></div>
+    {% if perf.capture %}<div title="Of the best profit each trade reached while open, how much was actually booked"><span>Profit captured</span><b class="{% if perf.capture.pct >= 70 %}up{% elif perf.capture.pct < 50 %}dn{% endif %}">{{ perf.capture.pct }}%</b><small>{{ perf.capture.got|inr }} of {{ perf.capture.peak|rupees }} available</small></div>{% endif %}
+  </div>
+
+  {% if perf.lessons %}
+  <ul class="pf-lessons">
+    {% for l in perf.lessons %}<li class="{{ l.tone }}"><i class="bi {% if l.tone == 'bad' %}bi-exclamation-triangle{% elif l.tone == 'info' %}bi-info-circle{% else %}bi-check-circle{% endif %}"></i>{{ l.text }}</li>{% endfor %}
+  </ul>
+  {% endif %}
+
+  <div class="pf-grid">
+    {% if perf.capture %}
+    <div class="pf-box">
+      <div class="pf-k">Exits · best profit vs booked</div>
+      <table class="pf-t"><thead><tr><th>Exit</th><th>n</th><th class="r">Best</th><th class="r">Booked</th><th class="r">Kept</th></tr></thead><tbody>
+        {% for r in perf.capture.rows %}<tr><td>{{ r.reason }}</td><td>{{ r.n }}</td><td class="r">{{ r.peak|rupees }}</td><td class="r {% if r.got >= 0 %}up{% else %}dn{% endif %}">{{ r.got|inr }}</td><td class="r {% if r.got < 0 %}dn{% elif r.pct is not None and r.pct >= 70 %}up{% elif r.pct is not None and r.pct < 40 %}dn{% endif %}">{% if r.got < 0 %}→ loss{% elif r.pct is not None %}{{ r.pct }}%{% else %}—{% endif %}</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+    {% endif %}
+    <div class="pf-box">
+      <div class="pf-k">By strategy</div>
+      <table class="pf-t"><thead><tr><th>Strategy</th><th>n</th><th class="r">Win</th><th class="r">Net</th></tr></thead><tbody>
+        {% for r in perf.by_strategy %}<tr><td>{{ r.key }}</td><td>{{ r.n }}</td><td class="r">{{ r.win_rate }}%</td><td class="r {% if r.net >= 0 %}up{% else %}dn{% endif %}">{{ r.net|inr }}</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+    <div class="pf-box">
+      <div class="pf-k">By entry time</div>
+      <table class="pf-t"><thead><tr><th>Entered</th><th>n</th><th class="r">Win</th><th class="r">Net</th></tr></thead><tbody>
+        {% for r in perf.by_time %}<tr><td>{{ r.key }}</td><td>{{ r.n }}</td><td class="r">{{ r.win_rate }}%</td><td class="r {% if r.net >= 0 %}up{% else %}dn{% endif %}">{{ r.net|inr }}</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+    <div class="pf-box">
+      <div class="pf-k">By index</div>
+      <table class="pf-t"><thead><tr><th>Index</th><th>n</th><th class="r">Win</th><th class="r">Net</th></tr></thead><tbody>
+        {% for r in perf.by_index %}<tr><td>{{ r.key }}</td><td>{{ r.n }}</td><td class="r">{{ r.win_rate }}%</td><td class="r {% if r.net >= 0 %}up{% else %}dn{% endif %}">{{ r.net|inr }}</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+  </div>
+  <p class="pf-foot">Net of brokerage and taxes where recorded · "Best" = highest premium the trade reached while open · lessons need 3+ trades in a group.</p>
+  {% endif %}
+</section>
+{% endif %}
+
+<!-- TRADE HISTORY — same table as P&L Book and Orders -->
+{% if closed_trade_groups %}
 <div class="section-hdr">Recent Closed Trades (Last 15)</div>
-<div class="hist-wrap">
-<table class="hist-table">
-  <thead>
-    <tr>
-      <th>Instrument</th>
-      <th>Entry</th>
-      <th>Exit</th>
-      <th>P&L</th>
-      <th>Reason</th>
-      <th>Mode</th>
-      <th>Time</th>
-    </tr>
-  </thead>
-  <tbody>
-    {% for t in closed_trades %}
-    <tr>
-      <td style="color:var(--text);font-weight:700">{{ t.index }} {{ t.strike }} {{ t.option_type }}</td>
-      <td>₹{{ t.entry_price|floatformat:2 }}</td>
-      <td>{% if t.exit_price %}₹{{ t.exit_price|floatformat:2 }}{% else %}—{% endif %}</td>
-      <td style="{% if t.pnl >= 0 %}color:var(--green){% else %}color:var(--red){% endif %};font-weight:800">
-        {% if t.pnl >= 0 %}+{% endif %}₹{{ t.pnl|floatformat:0 }}
-      </td>
-      <td>
-        <span class="hist-outcome outcome-{{ t.exit_reason|default:'MANUAL' }}">{{ t.exit_reason|default:"MANUAL" }}</span>
-      </td>
-      <td style="font-size:10px">{% if t.paper_trade %}<span style="color:var(--amber)">Virtual</span>{% else %}<span style="color:var(--green)">Live</span>{% endif %}</td>
-      <td style="font-size:10px">{% if t.closed_at %}{{ t.closed_at|date:"d M H:i" }}{% endif %}</td>
-    </tr>
-    {% endfor %}
-  </tbody>
-</table>
-</div>
+{% include "autotrade/_trade_table.html" with tt_groups=closed_trade_groups %}
 {% endif %}
 
 <div id="pos-toast"></div>
+{% if broker_card %}
+<script>
+/* Upstox positions — balance, open positions with exit actions (target /
+   stop-loss / exit now / cancel via /autotrade/api/broker-exit/, which
+   re-checks everything at Upstox), closed-today table, holdings. */
+(function(){
+  function rs(v,signed){if(v==null)return '—';var n=Math.round(Math.abs(v)).toLocaleString('en-IN');return (signed?(v<0?'−':'+'):(v<0?'−':''))+'₹'+n;}
+  function px(v){return v?'₹'+Number(v).toFixed(2):'—';}
+  function esc(t){var d=document.createElement('div');d.textContent=t==null?'':String(t);return d.innerHTML;}
+  function set(id,html,cls){var e=document.getElementById(id);if(!e)return;e.innerHTML=html;if(cls!==undefined)e.className=cls;}
+  function msg(text,bad){var m=document.getElementById('bk-msg');if(!text){m.style.display='none';return;}m.style.display='';m.className='bk-msg'+(bad?' bad':'');m.innerHTML=text;}
+  function csrf(){var m=document.cookie.match(/csrftoken=([^;]+)/);if(m)return m[1];var i=document.querySelector('[name=csrfmiddlewaretoken]');return i?i.value:'';}
+  var POS={},ORD={},WATCH={},openForm=null;   // key → position / pending sells / watched target; card with an open form
+
+  function sellsFor(key){return ORD[key]||[];}
+  function isStop(o){return o.order_type==='SL'||o.order_type==='SL-M';}
+  function line(icon,text,where,btns){
+    return '<div class="bx-prot has">'+icon+' '+text+' <span class="bx-sub">· '+where+'</span><span class="bx-link-wrap" style="margin-left:auto">'+btns+'</span></div>';
+  }
+  function btn(label,js,cls){return '<button class="bx-link'+(cls?' '+cls:'')+'" onclick="'+js+'">'+label+'</button>';}
+  function cardHtml(r){
+    var key=r.instrument_key,k=esc(key),sells=sellsFor(key),q=Math.abs(r.qty);
+    var stopO=sells.filter(isStop)[0],tgtO=sells.filter(function(o){return o.order_type==='LIMIT';})[0],watchT=WATCH[key];
+    var pct=r.avg_price?((r.ltp-r.avg_price)/r.avg_price*100):0,lines='';
+    if(tgtO)lines+=line('🎯','Target: sells '+o_q(tgtO)+' at <b>'+px(tgtO.price)+'</b>','order waiting at Upstox',
+      btn('Change',"bxForm('"+k+"','target','"+esc(tgtO.order_id)+"')",'chg')+btn('Cancel',"bxCancel('"+k+"','"+esc(tgtO.order_id)+"',this)"));
+    if(watchT)lines+=line('🎯','Target: <b>'+px(watchT)+'</b>','watched by the app — when reached, your stop order becomes a market sell',
+      btn('Change',"bxForm('"+k+"','target','watch')",'chg')+btn('Remove',"bxUnwatch('"+k+"',this)"));
+    if(stopO)lines+=line('🛑','Stop-loss: sells '+o_q(stopO)+' if price falls to <b>'+px(stopO.trigger)+'</b>','order waiting at Upstox',
+      btn('Change',"bxForm('"+k+"','stop','"+esc(stopO.order_id)+"')",'chg')+btn('Cancel',"bxCancel('"+k+"','"+esc(stopO.order_id)+"',this)"));
+    sells.forEach(function(o){if(o!==stopO&&o!==tgtO)lines+=line('•',esc(o.kind)+' '+o.qty,'waiting at Upstox',btn('Cancel',"bxCancel('"+k+"','"+esc(o.order_id)+"',this)"));});
+    var hasT=!!(tgtO||watchT);
+    if(!hasT&&!stopO)lines='<div class="bx-prot none">⚠ No exit order at Upstox — nothing will sell this automatically. Set a stop-loss (and a target).</div>';
+    else if(!stopO)lines+='<div class="bx-prot none">⚠ No stop-loss — a fall won\'t be caught. Add one; your target is kept.</div>';
+    if(stopO&&watchT)lines+='<div class="bx-sub" style="margin-top:6px">The stop protects you even if this computer is off. The target needs the app (Celery) running — if it\'s off, the target just won\'t fire.</div>';
+    var acts=r.side!=='LONG'?'<div class="bx-sub" style="margin-top:10px">Short position — manage it in the Upstox app.</div>':
+      '<div class="bx-acts">'+
+        (hasT?'':'<button class="bx-b tg" onclick="bxForm(\''+k+'\',\'target\')">🎯 Set target</button>')+
+        (stopO?'':'<button class="bx-b sl" onclick="bxForm(\''+k+'\',\'stop\')">🛑 Set stop-loss</button>')+
+        '<button class="bx-b ex" onclick="bxForm(\''+k+'\',\'exit\')">Exit now</button>'+
+      '</div>';
+    return '<div class="bx-card" id="bx-'+k+'">'+
+      '<div class="bx-top"><span class="bx-sym">'+esc(r.symbol)+'</span>'+
+        '<span class="bx-sub">'+esc(r.side)+' · '+esc(r.product)+' · '+q+' qty</span>'+
+        '<span class="bx-pnl '+(r.pnl>0?'up':r.pnl<0?'dn':'')+'">'+rs(r.pnl,true)+' <small>('+(pct>=0?'+':'')+pct.toFixed(1)+'%)</small></span></div>'+
+      '<div class="bx-nums"><div>Bought at<b>'+px(r.avg_price)+'</b></div><div>Price now<b>'+px(r.ltp)+'</b></div>'+
+        '<div>Cost<b>'+rs(r.avg_price*q)+'</b></div><div>Worth now<b>'+rs(r.ltp*q)+'</b></div></div>'+
+      lines+acts+'<div class="bx-slot"></div></div>';
+  }
+  function o_q(o){return o.qty;}
+
+  // action: target | stop | exit. ref: '' = new order, an order id = change that
+  // waiting order, 'watch' = change the app-watched target.
+  window.bxForm=function(key,action,ref){
+    ref=ref||'';
+    var r=POS[key],card=document.getElementById('bx-'+key);if(!r||!card)return;
+    var slot=card.querySelector('.bx-slot');
+    if(openForm===key&&slot.dataset.action===action&&slot.dataset.ref===ref){slot.innerHTML='';slot.dataset.action='';openForm=null;return;}
+    openForm=key;slot.dataset.action=action;slot.dataset.ref=ref;
+    var q=Math.abs(r.qty),html,sells=sellsFor(key);
+    if(action==='exit'){
+      html='<div class="bx-form"><div class="bx-prev">Sell all <b>'+q+'</b> at market price now (about <b>'+px(r.ltp)+'</b> → <b>'+rs(r.ltp*q)+'</b>).<br>'+
+        'P&amp;L about <b class="'+(r.pnl>=0?'up':'dn')+'">'+rs((r.ltp-r.avg_price)*q,true)+'</b>.'+
+        (sells.length||WATCH[key]?'<br>Your waiting target / stop-loss is cancelled first, so the lots are never sold twice.':'')+'</div>'+
+        '<div class="bx-row"><button class="bx-b go danger" onclick="bxSend(\''+esc(key)+'\',this)">Yes, sell '+q+' now</button>'+
+        '<button class="bx-b" onclick="bxForm(\''+esc(key)+'\',\'exit\')">Back</button></div><div class="bx-out"></div></div>';
+    }else{
+      var isT=action==='target',base=r.avg_price||r.ltp,cur=null;
+      if(ref==='watch')cur=WATCH[key];
+      else if(ref){var o=sells.filter(function(x){return x.order_id===ref;})[0];if(o)cur=isT?o.price:o.trigger;}
+      var chips=isT?[['Cost',base],['+20%',base*1.2],['+50%',base*1.5],['Now +25%',r.ltp*1.25]]
+                   :[['−10% now',r.ltp*0.9],['−20% now',r.ltp*0.8],['−30% now',r.ltp*0.7],['Cost',base]];
+      chips=chips.filter(function(c){return isT?c[1]>r.ltp:(c[1]>0&&c[1]<r.ltp);});
+      var start=cur||(chips.length?chips[0][1]:(isT?r.ltp*1.25:r.ltp*0.8));
+      var verb=ref?'Move '+(isT?'target':'stop-loss'):'Place '+(isT?'target':'stop-loss')+' order';
+      html='<div class="bx-form"><label>'+(ref?(isT?'New target price':'New stop-loss price')+(cur?' (now '+px(cur)+')':''):(isT?'Sell everything when the price reaches':'Sell everything if the price falls to'))+'</label>'+
+        '<div class="bx-row"><input class="bx-in" type="number" step="0.05" min="0.05" value="'+Number(start).toFixed(2)+'" oninput="bxPreview(\''+esc(key)+'\')">'+
+        chips.map(function(c){return '<button class="bx-chip" onclick="var i=this.parentNode.querySelector(\'input\');i.value=\''+c[1].toFixed(2)+'\';bxPreview(\''+esc(key)+'\')">'+c[0]+' '+c[1].toFixed(2)+'</button>';}).join('')+
+        '</div><div class="bx-prev"></div>'+
+        '<div class="bx-row"><button class="bx-b go" onclick="bxSend(\''+esc(key)+'\',this)">'+verb+'</button>'+
+        '<button class="bx-b" onclick="bxForm(\''+esc(key)+'\',\''+action+'\',\''+esc(ref)+'\')">Close</button></div><div class="bx-out"></div></div>';
+    }
+    slot.innerHTML=html;
+    if(action!=='exit')bxPreview(key);
+  };
+
+  window.bxPreview=function(key){
+    var r=POS[key],card=document.getElementById('bx-'+key);if(!r||!card)return;
+    var slot=card.querySelector('.bx-slot'),inp=slot.querySelector('input'),pv=slot.querySelector('.bx-prev');
+    var v=parseFloat(inp.value),q=Math.abs(r.qty),isT=slot.dataset.action==='target';
+    var stopO=sellsFor(key).filter(isStop)[0];
+    var go=slot.querySelector('.bx-b.go');   // a changed price needs a fresh confirm
+    if(go&&go.dataset.armed==='1'){go.dataset.armed='';go.textContent=go.dataset.label;}
+    if(!(v>0)){pv.innerHTML='Enter a price.';return;}
+    var pnl=(v-r.avg_price)*q,warn='';
+    if(isT&&v<=r.ltp)warn='<br><span class="dn">Must be above the price now ('+px(r.ltp)+') — otherwise use Exit now.</span>';
+    if(!isT&&v>=r.ltp)warn='<br><span class="dn">Must be below the price now ('+px(r.ltp)+') — otherwise use Exit now.</span>';
+    if(isT&&stopO&&!sellsFor(key).filter(function(o){return o.order_type==='LIMIT';}).length)
+      warn+='<br><span class="bx-sub">Your stop-loss stays at Upstox; the app watches this target and turns the stop into a market sell when it\'s reached.</span>';
+    if(!isT&&(WATCH[key]||sellsFor(key).filter(function(o){return o.order_type==='LIMIT';}).length)&&!slot.dataset.ref)
+      warn+='<br><span class="bx-sub">Your target is kept: the stop goes to Upstox and the app watches the target.</span>';
+    var move=((v-r.ltp)/r.ltp*100);
+    pv.innerHTML=(isT?'Sells <b>'+q+'</b> at <b>₹'+v.toFixed(2)+'</b>':'If it falls to <b>₹'+v.toFixed(2)+'</b>, sells <b>'+q+'</b> (fills no lower than <b>₹'+(v*0.95).toFixed(2)+'</b>)')+
+      ' — '+(move>=0?'+':'')+move.toFixed(1)+'% from now.<br>You would get about <b>'+rs(v*q)+'</b> · P&amp;L <b class="'+(pnl>=0?'up':'dn')+'">'+rs(pnl,true)+'</b> vs your cost.'+warn;
+  };
+
+  function post(body){
+    return fetch('/autotrade/api/broker-exit/',{method:'POST',credentials:'same-origin',
+      headers:{'Content-Type':'application/json','X-CSRFToken':csrf()},body:JSON.stringify(body)})
+      .then(function(r){return r.json().catch(function(){return {ok:false,error:'Server error ('+r.status+').'};});});
+  }
+  function out(btn,res){
+    var box=btn.closest('.bx-form')?btn.closest('.bx-form').querySelector('.bx-out'):null;
+    var html='<div class="bx-res '+(res.ok?'ok':'err')+'">'+esc(res.ok?res.message:res.error)+(res.order_id?' <span class="bx-sub">Order '+esc(res.order_id)+'</span>':'')+'</div>';
+    if(box)box.innerHTML=html;else msg(esc(res.ok?res.message:res.error),!res.ok);
+  }
+  window.bxSend=function(key,btn){
+    var slot=btn.closest('.bx-slot'),action=slot.dataset.action,ref=slot.dataset.ref||'';
+    var body={action:action,instrument_key:key};
+    if(action!=='exit'){
+      var v=parseFloat(slot.querySelector('input').value);if(!(v>0))return;body.price=v;
+      if(ref&&ref!=='watch'){body.action='modify';body.order_id=ref;}   // 'watch' → target re-saves the watch
+    }
+    if(btn.dataset.armed!=='1'){   // second click places the real order
+      btn.dataset.armed='1';btn.dataset.label=btn.textContent;
+      btn.textContent=action==='exit'?'Tap again to confirm real sell':'Tap again to confirm';return;
+    }
+    btn.disabled=true;btn.textContent='Sending to Upstox…';
+    post(body).then(function(res){
+      out(btn,res);btn.disabled=false;btn.dataset.armed='';btn.textContent=btn.dataset.label;
+      if(res.ok){setTimeout(function(){openForm=null;bkLoad(true);},2500);}
+    }).catch(function(){out(btn,{ok:false,error:'Could not reach the server — check Upstox before retrying.'});btn.disabled=false;});
+  };
+  window.bxUnwatch=function(key,btn){
+    if(btn.dataset.armed!=='1'){btn.dataset.armed='1';btn.textContent='Confirm remove';return;}
+    btn.disabled=true;
+    post({action:'unwatch',instrument_key:key}).then(function(res){msg(esc(res.ok?res.message:res.error),!res.ok);openForm=null;bkLoad(true);});
+  };
+  window.bxCancel=function(key,oid,btn){
+    if(btn.dataset.armed!=='1'){btn.dataset.armed='1';btn.textContent='Confirm cancel';return;}
+    btn.disabled=true;btn.textContent='Cancelling…';
+    post({action:'cancel',instrument_key:key,order_id:oid}).then(function(res){
+      msg(esc(res.ok?res.message:res.error),!res.ok);openForm=null;bkLoad(true);
+    });
+  };
+
+  function render(d){
+    if(!d.connected){msg('Upstox is not connected. <a href="/autotrade/broker-setup/">Connect Upstox</a>',true);set('bk-open-list','');return;}
+    var f=d.funds||{},p=d.positions||{},o=d.orders||{},notes=[];
+    if(f.ok){set('bk-bal',rs(f.available));set('bk-bal-note','live from Upstox');
+      // Upstox reports used margin < 0 after option SELLs (sale proceeds credited);
+      // shown as '−₹1,07,315' it read like a loss (12 Oct). Show the amount + what it is.
+      set('bk-used',rs(Math.abs(f.used||0)));
+      set('bk-used-note',(f.used||0)<0?'credit · sale proceeds':'at the broker');}
+    else{set('bk-bal',f.last_known!=null?rs(f.last_known):'—');set('bk-bal-note',f.last_known_at?'last known · '+esc(f.last_known_at):'not fetched yet');set('bk-used','—');notes.push(esc(f.message));}
+    WATCH=d.watches||{};
+    ORD={};(o.rows||[]).forEach(function(x){if(x.side==='SELL')(ORD[x.instrument_key]=ORD[x.instrument_key]||[]).push(x);});
+    if(!o.ok&&o.message)notes.push('Pending orders: '+esc(o.message));
+    if(p.ok){
+      set('bk-pnl',rs(p.day_pnl,true),p.day_pnl>0?'up':p.day_pnl<0?'dn':'');
+      set('bk-pnl-split','booked '+rs(p.realised,true)+' · open '+rs(p.unrealised,true));
+      set('bk-open',String(p.open_count||0));
+      set('bk-open-note',(p.rows||[]).length+' traded today');
+      var open=(p.rows||[]).filter(function(r){return r.is_open;}),closed=(p.rows||[]).filter(function(r){return !r.is_open;});
+      POS={};open.forEach(function(r){POS[r.instrument_key]=r;});
+      if(openForm===null||!POS[openForm]){   // never wipe a form the user is typing in
+        openForm=null;
+        set('bk-open-list',open.length?open.map(cardHtml).join(''):'<div class="bk-empty">No open positions at Upstox.</div>');
+      }
+      var cd=document.getElementById('bk-closed');cd.style.display=closed.length?'':'none';
+      set('bk-closed-n','· '+closed.length);
+      set('bk-rows',closed.map(function(r){
+        return '<tr class="closed"><td><span class="bk-sym">'+esc(r.symbol)+'</span></td><td>'+esc(r.product)+'</td><td class="r">'+px(r.buy_price)+'</td><td class="r">'+px(r.sell_price)+'</td>'+
+          '<td class="r '+(r.pnl>0?'up':r.pnl<0?'dn':'')+'">'+rs(r.pnl,true)+'</td></tr>';}).join(''));
+      set('bk-meta','updated '+esc(p.fetched_at));
+    }else{
+      notes.push(esc(p.message));
+      set('bk-open-list','<div class="bk-empty">Positions unavailable.</div>');
+      set('bk-meta','');
+    }
+    var h=d.holdings||{},hb=document.getElementById('bk-hold');
+    if(h.ok&&(h.rows||[]).length){
+      hb.style.display='';
+      set('bk-hold-rows',h.rows.map(function(r){return '<tr><td class="bk-sym">'+esc(r.symbol)+'</td><td class="r">'+r.qty+'</td><td class="r">'+px(r.avg_price)+'</td><td class="r">'+px(r.ltp)+'</td><td class="r">'+rs(r.value)+'</td><td class="r '+(r.pnl>0?'up':r.pnl<0?'dn':'')+'">'+rs(r.pnl,true)+'</td></tr>';}).join(''));
+    }else{hb.style.display='none';}
+    if(p.code==='bod_pending'){set('bk-open-list','<div class="bk-empty">Upstox hasn\'t published today\'s positions yet (start-of-day update) — overnight positions reappear by about 9:00 AM.</div>');notes.push(esc(p.message));}
+    var expired=f.code==='token_expired'||p.code==='token_expired';
+    msg(notes.length?notes.filter(function(x,i,a){return x&&a.indexOf(x)===i;}).join(' ')+(expired?' <a href="/autotrade/broker-setup/">Reconnect Upstox</a>':''):'',expired);
+  }
+  window.bkLoad=function(force){
+    fetch('/autotrade/api/broker-account/'+(force?'?refresh=1':''),{credentials:'same-origin'})
+      .then(function(r){return r.json();}).then(render)
+      .catch(function(){msg('Could not reach the server.',true);});
+  };
+  bkLoad(false);setInterval(function(){if(!document.hidden)bkLoad(false);},30000);
+})();
+</script>
+{% endif %}
 {% csrf_token %}
 
 <!-- ANALYSE SHEET — read-only broker-trade detail, Groww-style drawer -->
@@ -666,6 +1015,18 @@
   </div>
 </div>
 
+<script>
+/* Cash view for an open position: premium paid for the whole position and
+   what the still-open quantity is worth at the live mark. */
+function posMoneyText(p){
+  var origQty = (p.lots && p.lot_size) ? p.lots * p.lot_size : p.quantity;
+  var spent = (p.entry_price || 0) * (origQty || 0);
+  var txt = 'Spent ₹' + Math.round(spent).toLocaleString('en-IN');
+  if (p.ltp != null) txt += ' · Value now ₹' + Math.round(p.ltp * (p.quantity || 0)).toLocaleString('en-IN');
+  if (p.half_exited) txt += ' · T1 half booked';
+  return txt;
+}
+</script>
 <script>
 var _posData = {};  // trade_id → position dict
 var _countdown = 5;
@@ -749,12 +1110,20 @@ function getCookie(name) {
 }
 
 function fetchPositions() {
+  if (window._positionsFetchInFlight) return;
+  window._positionsFetchInFlight = true;
   var ring = document.getElementById('refresh-ring');
   if (ring) ring.classList.add('spinning');
 
   fetch('/autotrade/api/live-positions/')
-    .then(r => r.json())
+    .then(r => {
+      if (!r.ok) throw new Error('Positions refresh failed');
+      return r.json();
+    })
     .then(data => {
+      if (data.ok === false || !Array.isArray(data.positions) || !data.summary) {
+        throw new Error('Invalid positions response');
+      }
       if (ring) ring.classList.remove('spinning');
       window._lastPositions = data.positions || [];
       updateKPIs(data.summary);
@@ -770,14 +1139,14 @@ function fetchPositions() {
         var p = data.portfolio;
         var pnlEl = document.getElementById('mtm-pnl');
         if (pnlEl) {
-          var pnl = p.total_pnl_inr || 0;
-          pnlEl.textContent = (pnl >= 0 ? '+' : '') + '₹' + Math.round(Math.abs(pnl)).toLocaleString('en-IN');
-          pnlEl.style.color = pnl >= 0 ? '#22c55e' : '#ef4444';
+          var pnl = p.total_pnl_inr;
+          pnlEl.textContent = pnl == null ? '₹—' : (pnl >= 0 ? '+' : '−') + '₹' + Math.round(Math.abs(pnl)).toLocaleString('en-IN');
+          pnlEl.style.color = pnl == null ? '' : (pnl >= 0 ? '#22c55e' : '#ef4444');
         }
         var deltaEl = document.getElementById('mtm-delta');
-        if (deltaEl) deltaEl.textContent = (p.net_delta >= 0 ? '+' : '') + p.net_delta;
+        if (deltaEl) deltaEl.textContent = p.net_delta == null ? '—' : (p.net_delta >= 0 ? '+' : '') + p.net_delta;
         var thetaEl = document.getElementById('mtm-theta');
-        if (thetaEl) thetaEl.textContent = '₹' + p.net_theta + '/day';
+        if (thetaEl) thetaEl.textContent = p.net_theta == null ? '—' : '₹' + p.net_theta + '/day';
         var cntEl = document.getElementById('mtm-count');
         if (cntEl) cntEl.textContent = p.open_count + ' open';
         var updEl = document.getElementById('mtm-updated');
@@ -787,7 +1156,8 @@ function fetchPositions() {
     })
     .catch(() => {
       if (ring) ring.classList.remove('spinning');
-    });
+    })
+    .finally(() => { window._positionsFetchInFlight = false; });
 }
 
 function updateKPIs(s) {
@@ -909,7 +1279,9 @@ function updateCards(positions) {
     var t1InpNow = document.getElementById('tgt-inp-' + id);
     if (t1InpNow && document.activeElement !== t1InpNow) t1InpNow.value = p.target_price.toFixed(2);
     var timeNow = document.getElementById('time-' + id);
-    if (timeNow) timeNow.textContent = (p.created_at || '') + ' · ' + p.lots + ' lot' + (p.lots === 1 ? '' : 's') + ' × ' + (p.lot_size || '') + ' = ' + p.quantity + ' qty';
+    if (timeNow) timeNow.textContent = 'Entered ' + (p.created_at || '') + ' · ' + p.lots + ' original lot' + (p.lots === 1 ? '' : 's') + ' · ' + p.quantity + ' open qty';
+    var moneyNow = document.getElementById('money-' + id);
+    if (moneyNow) moneyNow.textContent = posMoneyText(p);
 
     var ltpEl = document.getElementById('ltp-' + id);
     if (ltpEl) {
@@ -1012,6 +1384,7 @@ function buildCard(p) {
   if (p.paper_trade) chips += '<span class="pos-paper-chip">VIRTUAL</span>';
   else chips += '<span class="pos-live-chip">LIVE</span>';
   if (p.product_type === 'NRML') chips += '<span class="pos-nrml-chip">🌙 OVERNIGHT NRML</span>';
+  if (p.expiry) chips += '<span class="pos-nrml-chip">EXP ' + esc(p.expiry) + '</span>';
   chips += '<span class="pos-strat-chip">' + esc(p.strategy_label || 'Manual') + '</span>';
   if ((p.member_count || 1) > 1) chips += '<span class="pos-live-chip">' + p.member_count + ' ORDERS AVG</span>';
   var _qc = (p.quote_status || 'UNAVAILABLE').toLowerCase();
@@ -1031,13 +1404,13 @@ function buildCard(p) {
 
   var memberIds = esc((p.member_ids || [p.id]).join ? (p.member_ids || [p.id]).join(',') : (p.member_ids || p.id));
 
-  return '<tr class="pos-card new ' + profitCls + '" id="card-' + p.id + '" data-paper="' + (p.paper_trade ? '1' : '0') + '" data-index="' + esc(p.index) + '" data-strike="' + esc(p.strike) + '" data-side="' + esc(p.option_type) + '" data-entry="' + p.entry_price + '" data-qty="' + p.quantity + '" data-lots="' + lots + '" data-lot-size="' + (p.lot_size || '') + '" data-product="' + esc(p.product_type || 'MIS') + '" data-member-ids="' + memberIds + '">'
+  return '<tr class="pos-card new ' + profitCls + '" id="card-' + p.id + '" data-paper="' + (p.paper_trade ? '1' : '0') + '" data-index="' + esc(p.index) + '" data-strike="' + esc(p.strike) + '" data-side="' + esc(p.option_type) + '" data-instrument="' + esc(p.instrument_token || '') + '" data-entry="' + p.entry_price + '" data-qty="' + p.quantity + '" data-lots="' + lots + '" data-lot-size="' + (p.lot_size || '') + '" data-product="' + esc(p.product_type || 'MIS') + '" data-member-ids="' + memberIds + '">'
     + '<td class="contract-cell"><div class="tbl-contract">'
     +   '<div class="tbl-contract-main"><span class="tbl-contract-name">' + esc(p.index) + ' ' + esc(p.strike) + ' ' + esc(p.option_type) + '</span><span class="pos-type-badge pos-type-' + esc(p.option_type).toLowerCase() + '">' + esc(p.option_type) + '</span></div>'
     +   '<div class="tbl-subchips">' + chips + '</div>'
     +   '<div class="tbl-small" id="quote-meta-' + p.id + '">' + esc(p.quote_source || '—') + (p.quote_age_s != null ? ' · ' + p.quote_age_s + 's ago' : '') + '</div>'
     + '</div></td>'
-    + '<td class="num"><div class="tbl-position">+ ' + p.quantity + '</div><div class="tbl-small" id="time-' + p.id + '">' + esc(p.created_at) + ' · ' + lots + ' lot' + (lots === 1 ? '' : 's') + '</div></td>'
+    + '<td class="num"><div class="tbl-position">+ ' + p.quantity + '</div><div class="tbl-small" id="time-' + p.id + '">Entered ' + esc(p.created_at || '') + ' · ' + lots + ' original lot' + (lots === 1 ? '' : 's') + ' · ' + p.quantity + ' open qty</div><div class="tbl-small" id="money-' + p.id + '">' + esc(posMoneyText(p)) + '</div></td>'
     + '<td class="num"><div class="tbl-price" id="avg-' + p.id + '">₹' + p.entry_price.toFixed(2) + '</div></td>'
     + '<td class="num">' + ltpCell + '</td>'
     + '<td class="num">' + pnlHtml + '</td>'
@@ -1265,9 +1638,14 @@ function exitAll() {
   var cards = document.querySelectorAll('.pos-card');
   var ids = [];
   cards.forEach(function(c) {
-    var m = c.id.match(/card-(\d+)/);
-    if (m) ids.push(m[1]);
+    var memberIds = (c.getAttribute('data-member-ids') || '').split(',').filter(Boolean);
+    if (memberIds.length) ids = ids.concat(memberIds);
+    else {
+      var m = c.id.match(/card-(\d+)/);
+      if (m) ids.push(m[1]);
+    }
   });
+  ids = Array.from(new Set(ids));
   Promise.all(ids.map(function(id) {
     return fetch('/autotrade/exit/' + id + '/', {
       method: 'POST',
@@ -1383,7 +1761,7 @@ function updateCardPrice(c, v) {
 // ── Broker-style tick stream — one WebSocket per index with an open
 // position. The feed pushes batched ticks every 250ms (ws/trade/<index>/),
 // so prices move the moment the exchange ticks, like a real broker app.
-var _tickWS = {};
+var _tickWS = {}, _tickLast = {};
 function connectTickStreams() {
   var idxs = [];
   document.querySelectorAll('.pos-card[data-index]').forEach(function(c) {
@@ -1400,10 +1778,14 @@ function connectTickStreams() {
         try {
           var d = JSON.parse(ev.data);
           if (d.type !== 'ticks' || !d.ltps) return;
+          _tickLast[ix] = Date.now();
           document.querySelectorAll('.pos-card[data-index="' + ix + '"]').forEach(function(c) {
+            var instrument=c.getAttribute('data-instrument');
+            var v=instrument&&d.instruments?d.instruments[instrument]:null;
             var row = d.ltps[c.getAttribute('data-strike')];
+            if(v>0){updateCardPrice(c,parseFloat(v));return;}
             if (!row) return;
-            var v = row[(c.getAttribute('data-side') || 'CE').toLowerCase()];
+            v = row[(c.getAttribute('data-side') || 'CE').toLowerCase()];
             if (v && v > 0) updateCardPrice(c, parseFloat(v));
           });
         } catch(e) {}
@@ -1425,6 +1807,9 @@ function fastTick() {
     (byIdx[ix] = byIdx[ix] || []).push(c);
   });
   Object.keys(byIdx).forEach(function(ix) {
+    // WS ticks are authoritative while fresh. Poll only after a short gap,
+    // avoiding a REST request every second for an actively streaming index.
+    if (Date.now() - (_tickLast[ix] || 0) < 2000) return;
     var strikes = byIdx[ix].map(function(c){ return c.getAttribute('data-strike'); })
       .filter(function(v, i, a){ return a.indexOf(v) === i; });
     fetch('/marketdata/api/strike-ltp/?index=' + ix + '&strikes=' + strikes.join(','))
@@ -1532,6 +1917,19 @@ document.addEventListener('DOMContentLoaded', function() {
   }
   fetchPositions();
   startCountdown();
+  // Background tabs get their setInterval throttled by the browser (~1/min),
+  // so the 5s poll stalls and the page reads frozen until a reload. Re-poll
+  // immediately whenever the tab becomes visible again.
+  document.addEventListener('visibilitychange', function() {
+    if (document.visibilityState === 'visible') {
+      fetchPositions();
+      fastTick();
+      startCountdown();
+    }
+  });
+  window.addEventListener('pageshow', function(e) {
+    if (e.persisted) { fetchPositions(); startCountdown(); }
+  });
 });
 </script>
 {% endblock %}

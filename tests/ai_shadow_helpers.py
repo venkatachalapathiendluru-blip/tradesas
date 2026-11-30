@@ -264,3 +264,23 @@ def levels_for(direction, cls, conf_pct):
 def quality_grade(conf, vix, dte):
     g, _label, _color = _mse._quality_grade(conf, vix, dte)
     return g
+
+
+def pinned_datetime_module(fixed=None):
+    """``datetime`` stand-in whose ``datetime.now`` is fixed (Tue 2026-09-29 11:00 IST)."""
+    import datetime as _real
+    import types
+
+    import pytz
+
+    fixed = fixed or pytz.timezone("Asia/Kolkata").localize(_real.datetime(2026, 9, 29, 11, 0))
+
+    class _PinnedDateTime(_real.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return fixed.astimezone(tz) if tz else fixed.replace(tzinfo=None)
+
+    shim = types.ModuleType("datetime")
+    shim.__dict__.update(_real.__dict__)
+    shim.datetime = _PinnedDateTime
+    return shim

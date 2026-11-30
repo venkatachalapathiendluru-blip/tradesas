@@ -1212,7 +1212,182 @@ class GlobalRiskState(models.Model):
         return f"{self.index} {status} — {self.reason or 'No risk'}"
 
 
-# ── Phase 2.3: Regime Persistence + Historical Learning ─────────────
+# ─────────────────────────────────────────────────────────────────────────────
+# LIVE AI SHADOW OBSERVATION MODEL
+# ─────────────────────────────────────────────────────────────────────────────
+# Persists every live AI shadow observation for post-market evaluation
+# by the CAI audit engine.  Never stores API keys or secrets.
+# The AI is advisory only; this model records what the AI observed and
+# what the actual outcome was, enabling the learning loop:
+#
+#   LIVE OBSERVATION → ACTUAL OUTCOME → CAI AUDIT → PATTERN → BACKTEST → HUMAN VALIDATION
+# ─────────────────────────────────────────────────────────────────────────────
+
+PROVENANCE_CHOICES = [
+    ("REAL_LIVE", "Real-Live"),
+    ("FRESH_CACHE", "Fresh Cache"),
+    ("STALE_CACHE", "Stale Cache"),
+    ("HISTORICAL", "Historical"),
+    ("THEORETICAL", "Theoretical"),
+    ("ESTIMATED", "Estimated"),
+    ("SYNTHETIC", "Synthetic"),
+    ("PLACEHOLDER", "Placeholder"),
+    ("UNKNOWN", "Unknown"),
+]
+
+EVENT_TYPE_CHOICES = [
+    ("RAPID_MOVE", "Rapid Move"),
+    ("RAPID_MOVE_DOWN", "Rapid Move Down"),
+    ("SIGNAL_VALIDITY", "Signal Validity"),
+    ("POSITION_CONTEXT", "Position Context"),
+    ("REVERSAL_RISK", "Reversal Risk"),
+    ("INSUFFICIENT_EVIDENCE", "Insufficient Evidence"),
+    ("DATA_DEGRADED", "Data Degraded"),
+    ("MARKET_STRUCTURE", "Market Structure"),
+    ("VOLATILITY_EVENT", "Volatility Event"),
+    ("OI_FLOW_EVENT", "OI Flow Event"),
+    ("CVD_EVENT", "CVD Event"),
+    ("TRAAP_EVENT", "Trap Event"),
+    ("GEX_EVENT", "GEX Event"),
+    ("CONTEXT_ALIGNED", "Context Aligned"),
+    ("CONTEXT_CONFLICT", "Context Conflict"),
+    ("NO_EVENT", "No Event"),
+]
+
+STATUS_CHOICES = [
+    ("PENDING", "Pending"),
+    ("LIVE", "Live"),
+    ("RESOLVED", "Resolved"),
+    ("FAILED", "Failed"),
+    ("CANCELLED", "Cancelled"),
+]
+
+
+def _new_request_id() -> str:
+    import uuid
+
+    return "VLR-" + uuid.uuid4().hex[:8].upper()
+
+
+class LiveAIObservation(models.Model):
+    """A live AI shadow observation captured during market hours.
+
+    This model records every AI shadow analysis event for post-market
+    evaluation by the CAI audit engine.  The AI is advisory only —
+    nothing in this model or its flows ever mutates TradeDecision,
+    RiskBoundary, or execution state.
+
+    Observation flow:
+        EVENT DETECTED
+            ↓
+        EVIDENCE BUNDLE BUILT (canonical, provenance-wrapped)
+            ↓
+        AI PROVIDER CALL (NVIDIA → Ollama → Rules)
+            ↓
+        OBSERVATION PERSISTED (this model)
+            ↓
+        MARKET OUTCOME RECORDED
+            ↓
+        CAI EVALUATION (USEFUL / PARTIALLY_USEFUL / FALSE_ALERT / MISSED_EVENT / INSUFFICIENT_EVIDENCE)
+            ↓
+        LEARNING LOOP → BACKTEST → HUMAN VALIDATION → possible engineering improvement
+    """
+
+    observation_id = models.CharField(
+        max_length=64, unique=True, default=_new_request_id, db_index=True,
+        help_text="Unique ID for this observation (VLR-XXXX format)"
+    )
+    timestamp = models.DateTimeField(auto_now_add=True, db_index=True)
+    # Market identification
+    index = models.CharField(max_length=10, default="NIFTY")
+    # Event that triggered the analysis
+    event_id = models.CharField(max_length=64, blank=True, default="")
+    event_type = models.CharField(max_length=32, choices=EVENT_TYPE_CHOICES, default="NO_EVENT")
+    # Linked signal if applicable
+    signal = models.ForeignKey(
+        "accounts.TradeSignal",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="live_ai_observations",
+    )
+    # Linked position if applicable (via TradeAlert)
+    position = models.ForeignKey(
+        "autotrade.AutoTrade",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="live_ai_observations",
+    )
+    # Market state reference (snapshot of evidence at event time)
+    market_state_ref = models.CharField(max_length=128, blank=True, default="")
+    # Evidence bundle JSON (canonical deterministic facts at event time)
+    evidence = models.JSONField(default=dict, blank=True)
+    # Provenance of each evidence item
+    evidence_provenance = models.JSONField(default=dict, blank=True)
+    # AI provider and model
+    provider = models.CharField(max_length=32, blank=True, default="")
+    model = models.CharField(max_length=128, blank=True, default="")
+    # Prompt version
+    prompt_version = models.CharField(max_length=32, blank=True, default="")
+    # Advisory output from AI
+    context_status = models.CharField(max_length=32, blank=True, default="")
+    position_context = models.CharField(max_length=32, blank=True, default="")
+    event_type_live = models.CharField(max_length=32, blank=True, default="")
+    reversal_risk = models.CharField(max_length=32, blank=True, default="")
+    evidence_summary = models.TextField(blank=True, default="")
+    ai_analysis = models.TextField(blank=True, default="")
+    uncertainty = models.CharField(max_length=32, blank=True, default="")
+    # Review action recommendation
+    review_action = models.CharField(max_length=128, blank=True, default="")
+    # AI self-assessed confidence (qualitative if numeric not supported)
+    confidence = models.CharField(max_length=16, blank=True, default="")
+    # Post-market evaluation
+    status = models.CharField(max_length=16, choices=STATUS_CHOICES, default="PENDING")
+    # CAI post-market evaluation result
+    cai_evaluation = models.CharField(
+        max_length=32, blank=True, default="",
+        help_text="USEFUL | PARTIALLY_USEFUL | FALSE_ALERT | MISSED_EVENT | INSUFFICIENT_EVIDENCE"
+    )
+    # Latency measurements (ms)
+    event_detection_latency_ms = models.IntegerField(default=0)
+    evidence_build_latency_ms = models.IntegerField(default=0)
+    ai_request_latency_ms = models.IntegerField(default=0)
+    persistence_latency_ms = models.IntegerField(default=0)
+    # Tenant/account scoping
+    tenant = models.CharField(max_length=32, blank=True, default="")
+    # Related audit run
+    audit_run = models.ForeignKey(
+        "cai.AIAuditRun",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="live_observations",
+    )
+
+    class Meta:
+        ordering = ["-timestamp"]
+        indexes = [
+            models.Index(fields=["index", "-timestamp"]),
+            models.Index(fields=["event_type", "-timestamp"]),
+            models.Index(fields=["status", "-timestamp"]),
+            models.Index(fields=["provider", "-timestamp"]),
+        ]
+        verbose_name = "Live AI Observation"
+        verbose_name_plural = "Live AI Observations"
+
+    def __str__(self):
+        return f"[{self.observation_id}] {self.index} {self.event_type} @ {self.timestamp:%H:%M:%S} ({self.status})"
+
+    def get_provenance_display(self):
+        """Return human-readable provenance."""
+        p = self.evidence_provenance or {}
+        items = []
+        for k, v in p.items():
+            if v:
+                items.append(f"{k}:{v}")
+        return ", ".join(items) if items else "—"
+
 
 REGIME_CHOICES = [
     ("panic", "Panic"),
@@ -1507,3 +1682,827 @@ def clear_index_config_cache():
     """Call after admin saves IndexConfig so next request re-reads from DB."""
     global _INDEX_CONFIG_CACHE
     _INDEX_CONFIG_CACHE.clear()
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ADDITIVE NEWS ANALYSIS FOUNDATION — SHADOW MODE ONLY
+# ─────────────────────────────────────────────────────────────────────────────
+# This schema is intentionally separate from MarketNews. MarketNews remains the
+# legacy/UI record; this set records provenance, explicit unknowns and future
+# event/index analysis without being imported by any trading consumer.
+
+from django.core.validators import MaxValueValidator, MinValueValidator
+from django.db.models import Q
+from django.utils import timezone as django_timezone
+from marketdata.news_analysis.config import (
+    ARTICLE_TONES,
+    CLUSTER_VERSION,
+    CONFIG_VERSION,
+    DIRECTIONS,
+    EVENT_CATEGORIES,
+    EXTRACTION_SCHEMA_VERSION,
+    MARKET_REACTIONS,
+    MAPPING_VERSION,
+    OPTION_SUPPORT,
+    SCORING_VERSION,
+    SECTORS,
+    SUPPORTED_INDICES,
+    configuration_template,
+)
+import uuid
+
+
+class NewsAnalysisConfiguration(models.Model):
+    """Versioned configuration container; TBD entries are not active rules."""
+
+    STATUS_CHOICES = [
+        ("TBD", "TBD — values not approved"),
+        ("DRAFT", "Draft"),
+        ("APPROVED", "Approved"),
+        ("RETIRED", "Retired"),
+    ]
+
+    config_version = models.CharField(max_length=64, unique=True, default=CONFIG_VERSION)
+    scoring_version = models.CharField(max_length=64, default=SCORING_VERSION)
+    mapping_version = models.CharField(max_length=64, default=MAPPING_VERSION)
+    cluster_version = models.CharField(max_length=64, default=CLUSTER_VERSION)
+    extraction_schema_version = models.CharField(
+        max_length=64, default=EXTRACTION_SCHEMA_VERSION
+    )
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default="TBD")
+    values = models.JSONField(default=configuration_template)
+    created_at = models.DateTimeField(auto_now_add=True)
+    approved_at = models.DateTimeField(null=True, blank=True)
+    notes = models.TextField(blank=True, default="")
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.config_version} ({self.status})"
+
+
+class NewsArticle(models.Model):
+    """Raw article identity and provenance for the shadow analysis pipeline.
+
+    Text and URL are retained here because live RSS items are not guaranteed to
+    exist in MarketNews. legacy_market_news is optional linkage, not a source of
+    truth or a dependency for analysis.
+    """
+
+    INGESTION_CHOICES = [
+        ("RSS", "RSS"),
+        ("API", "Provider API"),
+        ("MANUAL", "Manual"),
+        ("LEGACY_DB", "Legacy MarketNews"),
+        ("UNKNOWN", "Unknown"),
+    ]
+    TIMESTAMP_STATUS_CHOICES = [
+        ("PROVIDER_REPORTED", "Provider reported"),
+        ("MISSING", "Missing"),
+        ("INVALID", "Invalid"),
+        ("UNKNOWN", "Unknown"),
+    ]
+
+    legacy_market_news = models.ForeignKey(
+        "marketdata.MarketNews",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="shadow_articles",
+    )
+    provider = models.CharField(max_length=80, default="UNKNOWN")
+    provider_article_id = models.CharField(max_length=255, blank=True, default="")
+    provider_event_id = models.CharField(max_length=255, blank=True, default="")
+    source = models.CharField(max_length=200, blank=True, default="")
+    url = models.URLField(max_length=1000, blank=True, default="")
+    title = models.CharField(max_length=1000)
+    content = models.TextField(blank=True, default="")
+    summary = models.TextField(blank=True, default="")
+    published_at = models.DateTimeField(null=True, blank=True)
+    fetched_at = models.DateTimeField(default=django_timezone.now, db_index=True)
+    normalized_at = models.DateTimeField(null=True, blank=True)
+    published_timezone = models.CharField(max_length=64, blank=True, default="")
+    timestamp_status = models.CharField(
+        max_length=20, choices=TIMESTAMP_STATUS_CHOICES, default="UNKNOWN"
+    )
+    ingestion_method = models.CharField(
+        max_length=12, choices=INGESTION_CHOICES, default="UNKNOWN"
+    )
+    url_hash = models.CharField(max_length=64, blank=True, default="", db_index=True)
+    content_hash = models.CharField(max_length=64, blank=True, default="", db_index=True)
+    title_hash = models.CharField(max_length=64, blank=True, default="", db_index=True)
+    identity_hash = models.CharField(max_length=64, null=True, blank=True)
+    identity_basis = models.CharField(max_length=12, blank=True, default="")
+    raw_provenance = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-fetched_at", "id"]
+        indexes = [
+            models.Index(fields=["provider", "published_at"], name="na_provider_pub_idx"),
+            models.Index(fields=["source", "fetched_at"], name="na_source_fetch_idx"),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["provider", "identity_hash"],
+                condition=Q(identity_hash__isnull=False) & ~Q(identity_hash=""),
+                name="na_provider_identity_uniq",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.provider}:{self.title[:100]}"
+
+
+class NewsEvent(models.Model):
+    """Event record; initial singleton records remain explicitly unclustered."""
+
+    CATEGORY_CHOICES = [(v, v.replace("_", " ").title()) for v in EVENT_CATEGORIES]
+    STATUS_CHOICES = [
+        ("UNCLUSTERED", "Unclustered article placeholder"),
+        ("ACTIVE", "Active"),
+        ("RESOLVED", "Resolved"),
+        ("CANCELLED", "Cancelled"),
+        ("UNKNOWN", "Unknown"),
+    ]
+    TIMESTAMP_QUALITY_CHOICES = [
+        ("CONFIRMED", "Confirmed"),
+        ("PROVIDER_REPORTED", "Provider reported"),
+        ("ESTIMATED", "Estimated"),
+        ("UNCERTAIN", "Uncertain"),
+        ("UNKNOWN", "Unknown"),
+    ]
+    DURATION_CHOICES = [
+        ("INTRADAY", "Intraday"),
+        ("SHORT_TERM", "Short term"),
+        ("PERSISTENT", "Persistent"),
+        ("UNKNOWN", "Unknown"),
+    ]
+
+    event_id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    canonical_title = models.CharField(max_length=1000)
+    event_category = models.CharField(
+        max_length=32, choices=CATEGORY_CHOICES, default="UNKNOWN"
+    )
+    event_status = models.CharField(max_length=16, choices=STATUS_CHOICES, default="UNCLUSTERED")
+    first_seen_at = models.DateTimeField(default=django_timezone.now)
+    last_updated_at = models.DateTimeField(auto_now=True)
+    event_at = models.DateTimeField(null=True, blank=True)
+    event_timestamp_quality = models.CharField(
+        max_length=20, choices=TIMESTAMP_QUALITY_CHOICES, default="UNKNOWN"
+    )
+    duration = models.CharField(max_length=16, choices=DURATION_CHOICES, default="UNKNOWN")
+    cluster_version = models.CharField(max_length=64, default=CLUSTER_VERSION)
+    metadata = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        ordering = ["-last_updated_at"]
+        indexes = [models.Index(fields=["event_category", "last_updated_at"], name="ne_category_update_idx")]
+
+    def __str__(self):
+        return f"{self.event_category}: {self.canonical_title[:100]}"
+
+
+class NewsEventArticle(models.Model):
+    """Auditable article-to-event membership; no semantic clustering assumed."""
+
+    MEMBERSHIP_METHOD_CHOICES = [
+        ("UNCLUSTERED_SINGLETON", "Unclustered singleton"),
+        ("EXACT_IDENTITY", "Exact article identity"),
+        ("PROVIDER_EVENT_ID", "Trusted provider event ID"),
+        ("MANUAL", "Manual"),
+        ("RULES_CANDIDATE", "Rules candidate"),
+        ("LLM_CANDIDATE", "LLM candidate (untrusted)"),
+        ("UNKNOWN", "Unknown"),
+    ]
+
+    event = models.ForeignKey(NewsEvent, on_delete=models.CASCADE, related_name="memberships")
+    article = models.ForeignKey(NewsArticle, on_delete=models.CASCADE, related_name="event_memberships")
+    membership_method = models.CharField(
+        max_length=24, choices=MEMBERSHIP_METHOD_CHOICES, default="UNCLUSTERED_SINGLETON"
+    )
+    relationship_metadata = models.JSONField(default=dict, blank=True)
+    similarity = models.DecimalField(
+        max_digits=6, decimal_places=5, null=True, blank=True,
+        validators=[MinValueValidator(0), MaxValueValidator(1)],
+    )
+    analysis_version = models.CharField(max_length=64, default=SCORING_VERSION)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["event", "article"], name="nea_event_article_uniq")
+        ]
+
+
+class NewsAnalysis(models.Model):
+    """Versioned structured shadow analysis; unsupported values stay null/unknown."""
+
+    ARTICLE_TONE_CHOICES = [(v, v.title()) for v in ARTICLE_TONES]
+    DIRECTION_CHOICES = [(v, v.title()) for v in DIRECTIONS]
+    IMPORTANCE_CHOICES = [
+        ("LOW", "Low"), ("MEDIUM", "Medium"), ("HIGH", "High"),
+        ("CRITICAL", "Critical"), ("UNKNOWN", "Unknown"),
+    ]
+    STATUS_CHOICES = [("SHADOW", "Shadow"), ("UNAVAILABLE", "Unavailable")]
+    ANALYSIS_METHOD_CHOICES = [
+        ("RULES", "Rules"), ("LLM", "LLM extraction"),
+        ("RULES_FALLBACK", "Rules fallback"), ("MANUAL", "Manual"),
+        ("UNKNOWN", "Unknown"),
+    ]
+    PROVENANCE_CLASS_CHOICES = [
+        ("PRIMARY", "Primary"),
+        ("ESTABLISHED_FINANCIAL", "Established financial"),
+        ("ESTABLISHED_NEWS", "Established news"),
+        ("SECONDARY", "Secondary"), ("OPINION", "Opinion"),
+        ("SOCIAL", "Social"), ("UNKNOWN", "Unknown"),
+        # Retain legacy values already stored by the foundation.
+        ("PRIMARY_OFFICIAL", "Primary/official (legacy)"),
+        ("ESTABLISHED_PUBLISHER", "Established publisher (legacy)"),
+    ]
+    NOVELTY_CHOICES = [
+        ("NEW_EVENT", "New event (trusted provider identity)"),
+        ("UPDATE_TO_EXISTING_EVENT", "Update to existing event (trusted provider identity)"),
+        ("RECAP", "Recap (provider metadata)"),
+        ("OPINION", "Opinion (provider metadata)"),
+        # Retain foundation values for backward compatibility.
+        ("UNIQUE_ARTICLE", "Unique article"), ("DUPLICATE_ARTICLE", "Duplicate article"),
+        ("POSSIBLE_SAME_EVENT", "Possible same event"), ("UNKNOWN", "Unknown"),
+    ]
+    FRESHNESS_CHOICES = [
+        ("VERY_FRESH", "Very fresh"), ("FRESH", "Fresh"),
+        ("AGING", "Aging"), ("STALE", "Stale"),
+        # Retain foundation values for backward compatibility.
+        ("AGE_MEASURED", "Age measured; freshness threshold TBD"),
+        ("UNKNOWN", "Unknown"), ("UNAVAILABLE", "Unavailable"),
+    ]
+    IMPORTANCE_STATUS_CHOICES = [
+        ("UNCALIBRATED", "Uncalibrated"), ("UNAVAILABLE", "Unavailable"),
+    ]
+    CONFIDENCE_LEVEL_CHOICES = [
+        ("HIGH", "High"), ("MEDIUM", "Medium"), ("LOW", "Low"), ("UNKNOWN", "Unknown"),
+    ]
+
+    article = models.ForeignKey(NewsArticle, on_delete=models.CASCADE, related_name="analyses")
+    event = models.ForeignKey(NewsEvent, on_delete=models.CASCADE, related_name="analyses")
+    configuration = models.ForeignKey(
+        NewsAnalysisConfiguration, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="analyses",
+    )
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default="UNAVAILABLE")
+    article_tone = models.CharField(max_length=12, choices=ARTICLE_TONE_CHOICES, default="UNKNOWN")
+    tone_basis = models.JSONField(default=list, blank=True)
+    event_classification_basis = models.JSONField(default=list, blank=True)
+    direction = models.CharField(max_length=12, choices=DIRECTION_CHOICES, default="UNKNOWN")
+    importance = models.CharField(max_length=12, choices=IMPORTANCE_CHOICES, default="UNKNOWN")
+    importance_status = models.CharField(max_length=16, choices=IMPORTANCE_STATUS_CHOICES, default="UNAVAILABLE")
+    importance_components = models.JSONField(default=dict, blank=True)
+    importance_score = models.DecimalField(max_digits=7, decimal_places=5, null=True, blank=True)
+    importance_basis = models.JSONField(default=list, blank=True)
+    relevance_score = models.DecimalField(max_digits=7, decimal_places=5, null=True, blank=True)
+    relevance_basis = models.JSONField(default=list, blank=True)
+    freshness_status = models.CharField(max_length=16, choices=FRESHNESS_CHOICES, default="UNKNOWN")
+    freshness_age_seconds = models.BigIntegerField(null=True, blank=True)
+    source_class = models.CharField(max_length=24, choices=PROVENANCE_CLASS_CHOICES, default="UNKNOWN")
+    novelty = models.CharField(max_length=24, choices=NOVELTY_CHOICES, default="UNKNOWN")
+    confidence = models.DecimalField(
+        max_digits=6, decimal_places=5, null=True, blank=True,
+        validators=[MinValueValidator(0), MaxValueValidator(1)],
+    )
+    confidence_level = models.CharField(max_length=8, choices=CONFIDENCE_LEVEL_CHOICES, default="UNKNOWN")
+    confidence_basis = models.JSONField(default=list, blank=True)
+    duration = models.CharField(max_length=16, choices=NewsEvent.DURATION_CHOICES, default="UNKNOWN")
+    option_support = models.CharField(
+        max_length=24, choices=[(v, v.replace("_", " ").title()) for v in OPTION_SUPPORT],
+        null=True, blank=True,
+    )
+    sector_impacts = models.JSONField(default=dict, blank=True)
+    market_reaction = models.CharField(
+        max_length=20, choices=[(v, v.replace("_", " ").title()) for v in MARKET_REACTIONS],
+        default="UNKNOWN",
+    )
+    analysis_method = models.CharField(max_length=16, choices=ANALYSIS_METHOD_CHOICES, default="UNKNOWN")
+    provider = models.CharField(max_length=80, blank=True, default="")
+    model = models.CharField(max_length=160, blank=True, default="")
+    model_version = models.CharField(max_length=80, blank=True, default="")
+    prompt_version = models.CharField(max_length=80, blank=True, default="")
+    extraction_schema_version = models.CharField(max_length=64, default=EXTRACTION_SCHEMA_VERSION)
+    scoring_version = models.CharField(max_length=64, default=SCORING_VERSION)
+    mapping_version = models.CharField(max_length=64, default=MAPPING_VERSION)
+    cluster_version = models.CharField(max_length=64, default=CLUSTER_VERSION)
+    config_version = models.CharField(max_length=64, default=CONFIG_VERSION)
+    raw_extraction = models.JSONField(null=True, blank=True)
+    failure_code = models.CharField(max_length=48, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["article", "-created_at"], name="nanalysis_article_date_idx"),
+            models.Index(fields=["event", "-created_at"], name="nanalysis_event_date_idx"),
+            models.Index(fields=["status", "-created_at"], name="nanalysis_status_date_idx"),
+        ]
+
+
+class NewsIndexImpact(models.Model):
+    """Independent NIFTY/SENSEX/BANKNIFTY context for one analysis."""
+
+    INDEX_CHOICES = [(v, v) for v in SUPPORTED_INDICES]
+    STATUS_CHOICES = [("AVAILABLE", "Available"), ("UNKNOWN", "Unknown"), ("UNAVAILABLE", "Unavailable")]
+    RELEVANCE_CHOICES = [
+        ("DIRECT", "Direct textual index mention"),
+        ("INDIRECT_CANDIDATE", "Transmission candidate; unvalidated"),
+        ("NONE_EVIDENCE", "No index relevance evidence"),
+        ("UNKNOWN", "Unknown"),
+    ]
+
+    analysis = models.ForeignKey(NewsAnalysis, on_delete=models.CASCADE, related_name="index_impacts")
+    index = models.CharField(max_length=12, choices=INDEX_CHOICES)
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default="UNAVAILABLE")
+    relevance = models.CharField(max_length=24, choices=RELEVANCE_CHOICES, default="UNKNOWN")
+    transmission_mechanisms = models.JSONField(default=list, blank=True)
+    direction = models.CharField(
+        max_length=12, choices=NewsAnalysis.DIRECTION_CHOICES, default="UNKNOWN"
+    )
+    impact = models.CharField(max_length=12, choices=NewsAnalysis.IMPORTANCE_CHOICES, default="UNKNOWN")
+    impact_score = models.DecimalField(max_digits=7, decimal_places=5, null=True, blank=True)
+    relevance_score = models.DecimalField(max_digits=7, decimal_places=5, null=True, blank=True)
+    evidence = models.JSONField(default=list, blank=True)
+    confidence = models.DecimalField(
+        max_digits=6, decimal_places=5, null=True, blank=True,
+        validators=[MinValueValidator(0), MaxValueValidator(1)],
+    )
+    confidence_basis = models.JSONField(default=list, blank=True)
+    option_support = models.CharField(
+        max_length=24, choices=NewsAnalysis._meta.get_field("option_support").choices,
+        null=True, blank=True,
+    )
+    mapping_version = models.CharField(max_length=64, default=MAPPING_VERSION)
+
+    class Meta:
+        ordering = ["index"]
+        constraints = [
+            models.UniqueConstraint(fields=["analysis", "index"], name="nimpact_analysis_index_uniq")
+        ]
+
+
+class NewsEvidence(models.Model):
+    """Verifiable quoted evidence tied to both the source article and analysis."""
+
+    EVIDENCE_TYPE_CHOICES = [
+        ("EVENT_FACT", "Event fact"), ("DIRECTIONAL_CLAIM", "Directional claim"),
+        ("ENTITY", "Entity mention"), ("SOURCE_METADATA", "Source metadata"),
+        ("MARKET_OBSERVATION", "Market observation"), ("OTHER", "Other"),
+    ]
+    SOURCE_FIELD_CHOICES = [(v, v.title()) for v in ("TITLE", "SUMMARY", "CONTENT")]
+    EXTRACTION_METHOD_CHOICES = [("RULES", "Rules"), ("LLM", "LLM"), ("MANUAL", "Manual"), ("UNKNOWN", "Unknown")]
+
+    analysis = models.ForeignKey(NewsAnalysis, on_delete=models.CASCADE, related_name="evidence_items")
+    article = models.ForeignKey(NewsArticle, on_delete=models.CASCADE, related_name="evidence_items")
+    source_field = models.CharField(max_length=8, choices=SOURCE_FIELD_CHOICES)
+    evidence_type = models.CharField(max_length=24, choices=EVIDENCE_TYPE_CHOICES, default="OTHER")
+    evidence_text = models.CharField(max_length=1000)
+    start_offset = models.PositiveIntegerField(null=True, blank=True)
+    end_offset = models.PositiveIntegerField(null=True, blank=True)
+    extraction_method = models.CharField(max_length=12, choices=EXTRACTION_METHOD_CHOICES, default="UNKNOWN")
+    extraction_version = models.CharField(max_length=64, default=EXTRACTION_SCHEMA_VERSION)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["id"]
+
+    def clean(self):
+        from django.core.exceptions import ValidationError
+
+        source = {
+            "TITLE": self.article.title,
+            "SUMMARY": self.article.summary,
+            "CONTENT": self.article.content,
+        }.get(self.source_field, "")
+        if not self.evidence_text or self.evidence_text not in source:
+            raise ValidationError({"evidence_text": "Evidence must be an exact source-article excerpt."})
+        if self.start_offset is not None or self.end_offset is not None:
+            if self.start_offset is None or self.end_offset is None:
+                raise ValidationError("Both evidence offsets must be supplied together.")
+            if source[self.start_offset:self.end_offset] != self.evidence_text:
+                raise ValidationError({"start_offset": "Offsets do not select the quoted source text."})
+
+
+class NewsMarketReaction(models.Model):
+    """Timestamped market observation storage; no reaction inference yet."""
+
+    INDEX_CHOICES = NewsIndexImpact.INDEX_CHOICES
+    REACTION_CHOICES = [(v, v.replace("_", " ").title()) for v in MARKET_REACTIONS]
+
+    event = models.ForeignKey(NewsEvent, on_delete=models.CASCADE, related_name="market_reactions")
+    analysis = models.ForeignKey(
+        NewsAnalysis, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="market_reactions",
+    )
+    index = models.CharField(max_length=12, choices=INDEX_CHOICES)
+    state = models.CharField(max_length=20, choices=REACTION_CHOICES, default="UNKNOWN")
+    observed_at = models.DateTimeField(null=True, blank=True)
+    window_start = models.DateTimeField(null=True, blank=True)
+    window_end = models.DateTimeField(null=True, blank=True)
+    observation = models.JSONField(default=dict, blank=True)
+    provenance = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-observed_at", "index"]
+        indexes = [models.Index(fields=["event", "index", "observed_at"], name="nreaction_event_idx_time_idx")]
+
+
+class NewsAnalysisComparison(models.Model):
+    """Immutable snapshot comparing legacy outputs with one shadow analysis."""
+
+    COMPARISON_STATUS_CHOICES = (
+        ("AGREEMENT", "Agreement"),
+        ("DIRECTION_DISAGREEMENT", "Direction disagreement"),
+        ("IMPACT_DISAGREEMENT", "Impact disagreement"),
+        ("SHADOW_UNAVAILABLE", "Shadow unavailable"),
+        ("LEGACY_UNAVAILABLE", "Legacy unavailable"),
+        ("INSUFFICIENT_EVIDENCE", "Insufficient evidence"),
+    )
+
+    article = models.ForeignKey(NewsArticle, on_delete=models.CASCADE, related_name="comparisons")
+    event = models.ForeignKey(NewsEvent, on_delete=models.CASCADE, related_name="comparisons")
+    analysis = models.ForeignKey(NewsAnalysis, on_delete=models.CASCADE, related_name="comparisons")
+    comparison_status = models.CharField(
+        max_length=32,
+        choices=COMPARISON_STATUS_CHOICES,
+        default="INSUFFICIENT_EVIDENCE",
+    )
+    legacy_sentiment = models.CharField(max_length=16, blank=True, default="")
+    legacy_impact = models.FloatField(null=True, blank=True)
+    legacy_aggregate_direction = models.CharField(max_length=16, blank=True, default="")
+    legacy_option_verdict = models.CharField(max_length=24, blank=True, default="")
+    shadow_article_tone = models.CharField(max_length=12, choices=NewsAnalysis.ARTICLE_TONE_CHOICES, default="UNKNOWN")
+    shadow_importance = models.CharField(max_length=12, choices=NewsAnalysis.IMPORTANCE_CHOICES, default="UNKNOWN")
+    shadow_index_directions = models.JSONField(default=dict, blank=True)
+    shadow_option_support = models.JSONField(default=dict, blank=True)
+    disagreements = models.JSONField(default=list, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
+class NewsStateAudit(models.Model):
+    """
+    Append-only audit record of the computed board-level news state.
+
+    This exists purely for OBSERVABILITY and RECONSTRUCTION: it stores the
+    state, the score that was actually computed, the article identities and
+    source set behind it, the observed source health, and a deterministic
+    application-owned version stamp, so a past value can be explained later.
+
+    It deliberately does NOT:
+      * reinterpret `score` or any confidence as a probability,
+      * introduce a score threshold, article-count threshold or
+        source-reliability weight,
+      * feed any signal engine, order path or trading decision,
+      * store event clusters, corroboration counts or event identities
+        (clustering remains an unresolved, unimplemented product decision).
+    """
+
+    STATE_CHOICES = (
+        ("NEWS AVAILABLE", "News available"),
+        ("NO RELEVANT NEWS", "No relevant news"),
+        ("NEWS SOURCE UNAVAILABLE", "News source unavailable"),
+        ("PARTIAL SOURCE FAILURE", "Partial source failure"),
+    )
+
+    state = models.CharField(max_length=32, choices=STATE_CHOICES)
+    # The existing 0-100 news sentiment score as computed. NOT a probability.
+    score = models.IntegerField(null=True, blank=True)
+    score_label = models.CharField(max_length=32, blank=True, default="")
+
+    # --- Context actually available at computation time ---
+    article_count = models.IntegerField(default=0)
+    article_refs = models.JSONField(default=list, blank=True)
+    source_count = models.IntegerField(default=0)
+    published_from = models.DateTimeField(null=True, blank=True)
+    published_to = models.DateTimeField(null=True, blank=True)
+    # Count of articles whose publication time was genuinely missing. Kept so a
+    # missing timestamp is visible rather than silently back-filled with "now".
+    missing_publication_time_count = models.IntegerField(default=0)
+
+    # --- Observability / provenance ---
+    source_health = models.JSONField(default=dict, blank=True)
+    # Deterministic application-owned version stamp (NEWS_STATE_VERSION).
+    version = models.CharField(max_length=32, blank=True, default="")
+    computed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["-created_at"], name="nstateaudit_created_idx"),
+            models.Index(fields=["state", "-created_at"], name="nstateaudit_state_idx"),
+        ]
+
+    def __str__(self):
+        return f"NewsStateAudit {self.state} score={self.score} v={self.version} @ {self.created_at}"
+
+
+class NewsFlowItem(models.Model):
+    """One classified news article, stored ONCE (upsert by ``key``).
+
+    The live RSS bundle is a rolling window, so counts computed from it jump on
+    every refresh.  This table makes counts stable and windowed (1h/6h/24h/...),
+    records how long each story is expected to keep affecting the market
+    (``horizon_days``), and caches the NVIDIA-NIM second opinion so an article is
+    never sent to the LLM twice.  It also accumulates the history needed to
+    validate the heuristic horizons empirically later.
+    """
+    key = models.CharField(max_length=40, unique=True)  # sha1(url|title+source)
+    title = models.CharField(max_length=500)
+    source = models.CharField(max_length=200, blank=True, default="")
+    url = models.URLField(max_length=1000, blank=True, default="")
+    published_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    first_seen = models.DateTimeField(default=django_timezone.now, db_index=True)
+
+    sentiment = models.CharField(max_length=8, default="NEUTRAL")  # BULLISH/BEARISH/NEUTRAL
+    score = models.FloatField(default=0.0)
+    impact = models.IntegerField(default=0)
+    is_market_relevant = models.BooleanField(default=False)
+    categories = models.JSONField(default=list, blank=True)
+    horizon_days = models.FloatField(default=1.0)
+    horizon_basis = models.CharField(max_length=12, default="HEURISTIC")  # HEURISTIC | LLM
+
+    # NVIDIA NIM second opinion (null = not yet analysed)
+    llm_relevant = models.BooleanField(null=True, blank=True)
+    llm_direction = models.CharField(max_length=8, blank=True, default="")
+    llm_horizon_days = models.FloatField(null=True, blank=True)
+    llm_indices = models.JSONField(default=list, blank=True)
+    llm_reason = models.CharField(max_length=300, blank=True, default="")
+    llm_model = models.CharField(max_length=80, blank=True, default="")
+    llm_at = models.DateTimeField(null=True, blank=True)
+
+    # Original English article text, as published by the RSS feed. Stored so the
+    # News AI Intelligence layer can re-read (and re-analyse) the article from
+    # the database alone. Never overwritten by AI output.
+    excerpt = models.TextField(blank=True, default="")
+
+    class Meta:
+        ordering = ["-published_at", "-first_seen"]
+        indexes = [
+            models.Index(fields=["is_market_relevant", "-published_at"], name="nflow_rel_pub_idx"),
+        ]
+
+    def __str__(self):
+        return f"{self.sentiment} {self.title[:60]}"
+
+
+class OpenOutlookLog(models.Model):
+    """One row per index per session: what the News page predicted for the
+    open (logged 9:10 IST) and what actually happened (graded 10:20 IST).
+    marketdata/open_outlook_log.py — the News page track record.
+    """
+
+    STATUS_PENDING = "PENDING"
+    STATUS_GRADED = "GRADED"
+    STATUS_NO_DATA = "NO_DATA"
+    STATUS_CHOICES = [(STATUS_PENDING, "Waiting for the open"), (STATUS_GRADED, "Graded"),
+                      (STATUS_NO_DATA, "No market data")]
+
+    index = models.CharField(max_length=10)
+    session_date = models.DateField()                 # the open being predicted
+    window_start = models.DateTimeField()             # previous Indian close
+    logged_at = models.DateTimeField()
+    source = models.CharField(max_length=10, default="live")   # live / backfill
+
+    # Prediction (as shown before the open)
+    news_lean = models.CharField(max_length=8, default="NONE")  # BULLISH/BEARISH/MIXED/NONE
+    bull_count = models.IntegerField(default=0)
+    bear_count = models.IntegerField(default=0)
+    major_count = models.IntegerField(default=0)
+    bull_weight = models.FloatField(default=0.0)
+    bear_weight = models.FloatField(default=0.0)
+    claude_share = models.FloatField(default=0.0)     # share of major stories read by Claude
+    implied_gap_pct = models.FloatField(null=True, blank=True)
+    gap_call = models.CharField(max_length=8, default="")       # UP / FLAT / DOWN (from implied gap)
+    predict_label = models.CharField(max_length=24, blank=True, default="")
+    predict_conf = models.IntegerField(null=True, blank=True)
+    predict_option = models.CharField(max_length=12, blank=True, default="")
+    read_direction = models.CharField(max_length=8, blank=True, default="")
+    read_text = models.CharField(max_length=300, blank=True, default="")
+    top_stories = models.JSONField(default=list, blank=True)
+
+    # Outcome
+    prev_close = models.FloatField(null=True, blank=True)
+    open_price = models.FloatField(null=True, blank=True)
+    open_gap_pct = models.FloatField(null=True, blank=True)
+    price_1015 = models.FloatField(null=True, blank=True)
+    move_1015_pct = models.FloatField(null=True, blank=True)    # 10:15 vs previous close
+    first_hour_pct = models.FloatField(null=True, blank=True)   # 10:15 vs the open
+    day_close_pct = models.FloatField(null=True, blank=True)
+    gap_call_ok = models.BooleanField(null=True, blank=True)
+    lean_ok = models.BooleanField(null=True, blank=True)
+    gap_error = models.FloatField(null=True, blank=True)        # |implied - actual| in % points
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=STATUS_PENDING, db_index=True)
+    graded_at = models.DateTimeField(null=True, blank=True)
+    notes = models.CharField(max_length=300, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = [("index", "session_date")]
+        ordering = ["-session_date", "index"]
+
+    def __str__(self):
+        return f"{self.index} {self.session_date} lean={self.news_lean} gap={self.implied_gap_pct}"
+
+
+class NewsVerdict(models.Model):
+    """Claude's read of one stored story (marketdata/news_verdict.py).
+
+    Until Claude reads a story it is PENDING and every display path uses the
+    code-core score; once CLAUDE_DONE, Claude's sentiment / score / impact are
+    what the News page, close→open read, position panel and news caution show.
+    Trading engines keep the code score (display-only boundary, 2026-10-11).
+    Reader is claude-cli today, anthropic-api later — same contract.
+    """
+
+    STATUS_PENDING = "PENDING"
+    STATUS_DONE = "CLAUDE_DONE"
+    STATUS_SKIPPED = "SKIPPED"
+    STATUS_STALE = "STALE"
+    STATUS_CHOICES = [
+        (STATUS_PENDING, "Pending — code score in use"),
+        (STATUS_DONE, "Read by Claude"),
+        (STATUS_SKIPPED, "Skipped — not worth a read"),
+        (STATUS_STALE, "Stale — story changed, re-read"),
+    ]
+
+    item = models.OneToOneField("NewsFlowItem", on_delete=models.CASCADE, related_name="verdict")
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default=STATUS_PENDING, db_index=True)
+
+    # Claude's read (empty / null until CLAUDE_DONE)
+    sentiment = models.CharField(max_length=8, blank=True, default="")      # BULLISH / BEARISH / NEUTRAL
+    score = models.FloatField(null=True, blank=True)                          # -5 … +5 for Indian indices
+    impact = models.PositiveSmallIntegerField(null=True, blank=True)          # 0 … 100
+    confidence = models.CharField(max_length=8, blank=True, default="")      # HIGH / MEDIUM / LOW
+    horizon = models.CharField(max_length=12, blank=True, default="")        # INTRADAY / NEXT_OPEN / DAYS / WEEKS
+    market_relevant = models.BooleanField(null=True, blank=True)
+    indices = models.JSONField(default=list, blank=True)
+    sectors = models.JSONField(default=list, blank=True)
+    option_note = models.CharField(max_length=200, blank=True, default="")
+    reason = models.CharField(max_length=300, blank=True, default="")
+
+    # Code-core snapshot when queued (for comparison / audit)
+    code_sentiment = models.CharField(max_length=8, blank=True, default="")
+    code_score = models.FloatField(default=0.0)
+    code_impact = models.IntegerField(default=0)
+    title_hash = models.CharField(max_length=40, blank=True, default="")
+
+    # Provenance
+    reader = models.CharField(max_length=20, blank=True, default="")        # claude-cli / anthropic-api
+    model_name = models.CharField(max_length=80, blank=True, default="")
+    prompt_version = models.CharField(max_length=20, blank=True, default="")
+    batch = models.CharField(max_length=40, blank=True, default="")
+    read_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["status", "-created_at"], name="nverdict_status_created_idx")]
+
+    def __str__(self):
+        return f"{self.status} {self.sentiment or self.code_sentiment} {self.item_id}"
+
+
+class NewsAIBriefing(models.Model):
+    """News AI Intelligence — plain-language EXPLANATION of one stored article.
+
+    This is an *information* layer, NOT a signal engine.  It answers "what does
+    this headline say, is it market-relevant, and what is the possible impact".
+    It deliberately has no foreign key to any signal, order, position or
+    execution model, so it is structurally incapable of influencing trading.
+
+    Every field is either a controlled enum or a bounded string taken from a
+    validated, untrusted model response.  Nothing here is a probability, a
+    score, a threshold or a trading instruction.
+    """
+
+    STATUS_PENDING = "PENDING"
+    STATUS_COMPLETED = "COMPLETED"
+    STATUS_FAILED = "FAILED"
+    STATUS_SKIPPED = "SKIPPED"
+    STATUS_CHOICES = [
+        (STATUS_PENDING, "Pending"),
+        (STATUS_COMPLETED, "Completed"),
+        (STATUS_FAILED, "Failed"),
+        (STATUS_SKIPPED, "Skipped (retries exhausted)"),
+    ]
+
+    item = models.OneToOneField(
+        NewsFlowItem, on_delete=models.CASCADE, related_name="ai_briefing"
+    )
+
+    status = models.CharField(
+        max_length=10, choices=STATUS_CHOICES, default=STATUS_PENDING, db_index=True
+    )
+
+    # ── Controlled classification (never free-form) ───────────────────────────
+    category = models.CharField(max_length=20, default="OTHER", db_index=True)
+    market_relevance = models.CharField(max_length=8, default="UNKNOWN")
+    market_impact = models.CharField(max_length=8, default="UNKNOWN")
+    confidence = models.CharField(max_length=8, default="UNKNOWN")
+    affected_assets = models.JSONField(default=list, blank=True)
+
+    # ── Text ──────────────────────────────────────────────────────────────────
+    # Canonical English summary (the internal representation).
+    summary_en = models.TextField(blank=True, default="")
+    # Short English explanation of the possible market impact.
+    why_it_matters = models.TextField(blank=True, default="")
+    # {"te": "...", "ta": "..."} — user-facing summaries, generated lazily per
+    # requested language. English always falls back to ``summary_en``.
+    localized = models.JSONField(default=dict, blank=True)
+
+    # ── Provenance / operational state ────────────────────────────────────────
+    provider = models.CharField(max_length=40, blank=True, default="")
+    model_name = models.CharField(max_length=120, blank=True, default="")
+    prompt_version = models.CharField(max_length=40, blank=True, default="")
+    attempts = models.PositiveIntegerField(default=0)
+    # Short, redacted failure category only (never raw provider payloads).
+    last_error = models.CharField(max_length=200, blank=True, default="")
+    analyzed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-analyzed_at", "-created_at"]
+        indexes = [
+            models.Index(fields=["status", "-created_at"], name="naib_status_created_idx"),
+        ]
+
+    def __str__(self):
+        return f"{self.category} {self.market_impact} {self.title_headline}"
+
+    @property
+    def title_headline(self) -> str:
+        return (self.item.title if self.item_id and self.item else "")[:80]
+
+    def summary_for(self, lang: str = "en") -> str:
+        """User-facing summary in *lang*, falling back to the English one.
+
+        Never triggers inference — it only reads what is already stored.
+        """
+        code = (lang or "en").strip().lower()[:5]
+        if code and code != "en":
+            value = (self.localized or {}).get(code)
+            if isinstance(value, str) and value.strip():
+                return value.strip()
+        return (self.summary_en or "").strip()
+
+    def has_language(self, lang: str = "en") -> bool:
+        code = (lang or "en").strip().lower()[:5]
+        if code == "en":
+            return bool((self.summary_en or "").strip())
+        return bool(((self.localized or {}).get(code) or "").strip())
+
+
+
+class NewsDigest(models.Model):
+    """NVIDIA-written market digest of ALL market news for one slot, in one
+    language (Telugu first) — for traders who won't read 50 headlines.
+
+    Generated ONCE per (date, slot, lang): a COMPLETED row is never rebuilt.
+    Same contract as NewsAIBriefing — information only: plain-language what
+    happened / likely market effect / what to watch. No orders, no strikes, no
+    probabilities, and no link to any signal or execution model.
+    """
+
+    SLOT_PRE = "PRE_MARKET"
+    SLOT_MID = "MIDDAY"
+    SLOT_POST = "POST_MARKET"
+    SLOT_CHOICES = [(SLOT_PRE, "Pre-market 8:45"), (SLOT_MID, "Midday 12:30"), (SLOT_POST, "Post-market 4:00")]
+    STATUS_CHOICES = [("PENDING", "Pending"), ("COMPLETED", "Completed"), ("FAILED", "Failed")]
+
+    date = models.DateField(db_index=True)
+    slot = models.CharField(max_length=12, choices=SLOT_CHOICES)
+    lang = models.CharField(max_length=5, default="te")
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="PENDING", db_index=True)
+    # {"headline", "overall", "bias", "themes": [{"title", "what", "effect", "direction"}], "watch": [...]}
+    content = models.JSONField(default=dict, blank=True)
+    article_count = models.PositiveIntegerField(default=0)
+    article_titles = models.JSONField(default=list, blank=True)
+    provider = models.CharField(max_length=40, blank=True, default="")
+    model_name = models.CharField(max_length=120, blank=True, default="")
+    attempts = models.PositiveIntegerField(default=0)
+    last_error = models.CharField(max_length=200, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-date", "-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["date", "slot", "lang"], name="news_digest_unique_slot"),
+        ]
+
+    def __str__(self):
+        return f"{self.date} {self.slot} {self.lang} {self.status}"

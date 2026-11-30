@@ -1,5 +1,6 @@
 import { useRealtime } from '../../api/realtime'
 import { useStore } from '../../store'
+import { formatVix, vixStatus, vixTextClass, vixTitle } from '../../lib/vix'
 
 const IDX = ['NIFTY', 'SENSEX'] as const
 
@@ -58,11 +59,11 @@ export function Ticker() {
       {IDX.map((i) => <TickerItem key={i} index={i} />)}
 
       <div className="ml-auto flex items-center gap-3">
-        {data?.vix && data.vix > 0 && (
-          <div className="flex items-center gap-1.5 text-xs text-slate-400">
+        {data && (
+          <div className="flex items-center gap-1.5 text-xs text-slate-400" title={vixTitle(data)} data-vix-status={vixStatus(data)}>
             <span>VIX</span>
-            <span className={`font-mono font-black ${data.vix > 20 ? 'text-[#FF4D6D]' : data.vix < 13 ? 'text-[#00C896]' : 'text-slate-300'}`}>
-              {data.vix.toFixed(2)}
+            <span className={`font-mono font-black ${vixTextClass(data, { high: 'text-[#FF4D6D]', low: 'text-[#00C896]', normal: 'text-slate-300', unavailable: 'text-slate-600' })}`}>
+              {formatVix(data)}
             </span>
           </div>
         )}

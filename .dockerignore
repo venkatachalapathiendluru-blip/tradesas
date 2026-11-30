@@ -1,0 +1,23 @@
+# Never bake secrets, development data or local state into the image (24 Oct 2026).
+.env
+.env.*
+!deploy/env.production.example
+*.sqlite3
+*.sqlite3-*
+db.sqlite3*
+backups/
+logs/
+venv/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+.git/
+node_modules/
+frontend/node_modules/
+staticfiles/
+celerybeat-schedule*
+*.dump
+*.sql.gz
+*.pem
+*.key
+.claude/

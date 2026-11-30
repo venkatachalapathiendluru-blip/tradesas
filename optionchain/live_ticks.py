@@ -7,7 +7,7 @@ import json
 import math
 import threading
 import time
-from typing import Any
+from typing import Any, Optional
 
 CHANNEL_PREFIX = "live-ticks:"
 STATE_PREFIX = "liveprice:"

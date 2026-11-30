@@ -56,6 +56,10 @@ class AIRequest:
     timeout: float | None = None
     request_id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
     structured_output: StructuredOutputSpec | None = None
+    # Reasoning models (e.g. Nemotron 3): None = provider default; False turns
+    # hidden "thinking" off so short tasks don't spend the whole token budget
+    # reasoning and return empty content.
+    enable_thinking: bool | None = None
 
 
 # ── Response ───────────────────────────────────────────────────────────────────

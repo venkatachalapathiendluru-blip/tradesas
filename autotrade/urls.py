@@ -20,6 +20,7 @@ urlpatterns = [
     path("exit/<int:trade_id>/", views.manual_exit, name="exit"),
     path("api/trades/", views.api_trades, name="api_trades"),
     path("open-trades/", views.positions_page, name="positions"),
+    path("orders/", views.orders_page, name="orders"),
     path("api/live-positions/", views.api_live_positions, name="api_live_positions"),
     path("api/position/<int:trade_id>/update-sl/", views.update_sl, name="update_sl"),
     path(
@@ -66,6 +67,9 @@ urlpatterns = [
     # ── Trader Profile ──────────────────────────────────────────────────────
     path("trader-profile/", views.my_account, name="my_account"),
     path("trader-profile/update/", views.account_update, name="account_update"),
+    path("trader-profile/trading-prefs/", views.trading_prefs_update, name="trading_prefs_update"),
+    path("trader-profile/daily-goal/", views.daily_goal_update, name="daily_goal_update"),
+    path("trader-profile/notifications/", views.notifications_update, name="notifications_update"),
     # ── Support / Help ──────────────────────────────────────────────────────
     path("support/", views.contact_us, name="contact_us"),
     path("help/", views.faq, name="faq"),
@@ -104,6 +108,9 @@ urlpatterns = [
     path(
         "api/close-trade/<int:trade_id>/", api_views.close_trade, name="api_close_trade"
     ),
+    # ── Day-end close (10-second cancel popup) ──────────────────────────────
+    path("api/eod-close/status/", views.eod_close_status, name="api_eod_close_status"),
+    path("api/eod-close/cancel/", views.eod_close_cancel, name="api_eod_close_cancel"),
     path("api/pause-all/", api_views.pause_all, name="api_pause_all"),
     path("api/stop-all/", api_views.stop_all, name="api_stop_all"),
     # ── Position popup ──────────────────────────────────────────────────────
@@ -124,6 +131,8 @@ urlpatterns = [
     path("api/pnl-calendar/", api_views.pnl_calendar, name="api_pnl_calendar"),
     # ── Broker ──────────────────────────────────────────────────────────────
     path("api/broker-status/", api_views.broker_status, name="api_broker_status"),
+    path("api/broker-account/", api_views.broker_account, name="api_broker_account"),
+    path("api/broker-exit/", api_views.broker_exit_order, name="api_broker_exit"),
     path(
         "api/broker-refresh-margin/",
         api_views.refresh_margin,
@@ -131,6 +140,7 @@ urlpatterns = [
     ),
     # ── Order history + trade detail ────────────────────────────────────────
     path("api/order-history/", api_views.order_history, name="api_order_history"),
+    path("api/trade-alerts/", api_views.trade_alerts, name="api_trade_alerts"),
     path(
         "api/trade/<int:trade_id>/detail/",
         api_views.trade_detail,
@@ -177,27 +187,11 @@ urlpatterns = [
     path("journal/<int:trade_id>/", views.journal_get, name="journal_get"),
     # ── Trade Explain API ────────────────────────────────────────────────────
     path("trade/<int:trade_id>/explain/", views.trade_explain, name="trade_explain"),
-    # ── Futures Trading ─────────────────────────────────────────────────────
-    path("futures/", views.futures_war_room, name="futures_war_room"),
-    path("api/futures/positions/", views.api_futures_positions, name="api_futures_positions"),
-    path("api/futures/close/<int:pos_id>/", views.api_futures_close, name="api_futures_close"),
-    path("api/futures/deploy/", views.api_futures_deploy, name="api_futures_deploy"),
-    path("api/futures/instruments/", views.api_futures_instruments, name="api_futures_instruments"),
-    # ── Strategy Marketplace (Phase 3) ──────────────────────────────────────
-    path("futures/marketplace/", views.futures_marketplace, name="futures_marketplace"),
-    path("futures/creator/", views.futures_creator_dashboard, name="futures_creator"),
-    path("api/futures/publish/", views.api_futures_publish, name="api_futures_publish"),
-    path("api/futures/subscribe/<int:listing_id>/", views.api_futures_subscribe, name="api_futures_subscribe"),
-    path("api/futures/unsubscribe/<int:sub_id>/", views.api_futures_unsubscribe, name="api_futures_unsubscribe"),
-    # ── Phase 4: PMS Audit / White-Label / Managed Algo ────────────────────
-    path("pms/", views.pms_audit_trail, name="pms_audit"),
+    # ── Phase 4: White-Label ─────────────────────────────────
     path("white-label/", views.white_label_setup, name="white_label"),
-    path("managed-algo/", views.managed_algo_dashboard, name="managed_algo"),
-    # ── Phase 5: Portfolio Optimizer / ML Signal Enhancement ────────────────
-    path("portfolio-optimizer/", views.portfolio_optimizer_view, name="portfolio_optimizer"),
-    path("api/portfolio-optimize/", views.api_portfolio_optimize, name="api_portfolio_optimize"),
     # ── Phase 6: Risk Dashboard + Conditional Orders + Attribution ──────────
     path("risk/", views.risk_dashboard, name="risk_dashboard"),
+    path("health/", views.algo_health, name="algo_health"),
     path("api/risk-summary/", views.api_risk_summary, name="api_risk_summary"),
     path("api/performance-attribution/", views.api_performance_attribution, name="api_performance_attribution"),
     # ── Phase 7: Scalp Scanner + Smart Alerts + API Key Management ──────────

@@ -167,6 +167,7 @@ def compute_scalp_signal(
     frvp: Optional[dict] = None,  # Fixed Range Volume Profile {poc, vah, val}
     atm_delta: float = 0,  # ATM option delta (0-1 scale, absolute)
     atm_gamma: float = 0,  # ATM option gamma
+    vix_available: bool = True,  # False: no current India VIX → VIX not scored
 ) -> dict:
     """
     Compute a safe scalp signal for option buyers.
@@ -204,7 +205,7 @@ def compute_scalp_signal(
                 "Today's morning move already passed. No new entries."
             )
         # else: in morning window, in_win will be True — allowed to continue
-    if vix > 22:
+    if vix_available and vix > 22:
         blocks.append(f"VIX {vix:.1f} too high — premiums unstable for scalping")
     if not in_win:
         cur_time = f"{ist_hour:02d}:{ist_min:02d}"
@@ -216,12 +217,18 @@ def compute_scalp_signal(
             blocks.append(
                 f"Outside scalp windows ({cur_time} IST) — wait for 9:15 AM or 12:00 PM"
             )
-    # Max pain pin risk: DTE≤1 and spot within 1 step of max pain → theta pin, both CE+PE decay
+    # Max pain pin risk: DTE≤1 and spot within 1 step of max pain → theta pin, both CE+PE decay.
+    # Yield to a CONFIRMED 5m breakout: on expiry morning the pin zone is exactly where the
+    # biggest breakouts start, so a strong directional impulse (|pct_5m| >= 0.15) means the
+    # breakout IS happening — let the score model decide, don't hard-block it.
     if dte <= 1 and max_pain and spot and abs(spot - max_pain) <= step:
-        blocks.append(
-            f"Max Pain pin risk: spot ₹{spot:.0f} near max pain {int(max_pain)} — "
-            "market makers defend this level, premium decays toward zero. Wait for breakout."
-        )
+        _pct_5m = _short_term_pct(index)
+        if abs(_pct_5m) < 0.15:
+            blocks.append(
+                f"Max Pain pin risk: spot ₹{spot:.0f} near max pain {int(max_pain)} — "
+                "market makers defend this level, premium decays toward zero. "
+                f"5m momentum {_pct_5m:+.2f}% (<0.15%) — wait for a confirmed breakout."
+            )
 
     if blocks:
         return {
@@ -348,8 +355,11 @@ def compute_scalp_signal(
     else:
         _r("Momentum", True, f"{dir_source} — weak, use small size", 1)
 
-    # 2. VIX calm (max 2 pts)
-    if vix < 14:
+    # 2. VIX calm (max 2 pts) — no current reading scores 0 (the caller's
+    #    default 15.0 used to earn "calm, OK for scalping" +1 on missing data)
+    if not vix_available:
+        _r("VIX", False, "VIX unavailable — not scored", 0)
+    elif vix < 14:
         _r("VIX", True, f"VIX {vix:.1f} — very calm, premium stable", 2)
     elif vix < 18:
         _r("VIX", True, f"VIX {vix:.1f} — calm, OK for scalping", 1)

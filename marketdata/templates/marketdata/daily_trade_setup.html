@@ -19,7 +19,7 @@
 #close-alert { display:none;position:fixed;top:0;left:0;right:0;z-index:8888;padding:11px 20px;text-align:center;font-size:13px;font-weight:700;backdrop-filter:blur(8px);letter-spacing:.3px; }
 #close-alert.warn   { background:rgba(240,194,70,.96);color:#000; }
 #close-alert.danger { background:rgba(220,38,38,.96);color:#fff; }
-#close-alert.closed { background:rgba(18,18,18,.98);color:rgba(255,255,255,.7);border-bottom:1px solid rgba(255,255,255,.08); }
+#close-alert.closed { background:color-mix(in srgb,var(--card,rgb(18,18,18)) 98%,transparent);color:color-mix(in srgb,var(--text,#F8FAFC) 70%,transparent);border-bottom:1px solid var(--border-2,rgba(255,255,255,.08)); }
 .shake { animation:shake .4s ease; }
 
 /* ═══ INDEX TABS ═══════════════════════════════════════════════ */
@@ -27,7 +27,7 @@
 .idx-tab:hover { border-color:var(--blue);color:var(--blue); }
 .idx-tab.active { border-color:var(--blue);color:#fff;background:var(--blue);box-shadow:0 4px 12px rgba(33,150,243,.3); }
 .idx-tab.loading { opacity:.5;pointer-events:none; }
-.tab-spinner { display:inline-block;width:10px;height:10px;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:spin .6s linear infinite;margin-left:4px;vertical-align:middle; }
+.tab-spinner { display:inline-block;width:10px;height:10px;border:2px solid var(--border-3,rgba(255,255,255,.3));border-top-color:#fff;border-radius:50%;animation:spin .6s linear infinite;margin-left:4px;vertical-align:middle; }
 
 /* ═══ LIVE DOT ══════════════════════════════════════════════════ */
 .live-dot { width:7px;height:7px;border-radius:50%;background:#00e676;display:inline-block;margin-right:5px;animation:blink 1.4s infinite; }
@@ -75,7 +75,7 @@
 .trap-card.green  { background:rgba(0,200,83,.06);border-left-color:var(--green); }
 .trap-sev { font-size:9px;font-weight:800;padding:1px 7px;border-radius:6px;letter-spacing:.4px; }
 .trap-sev.HIGH { background:rgba(244,67,54,.2);color:var(--red); }
-.trap-sev.MED  { background:rgba(255,152,0,.18);color:#ff9800; }
+.trap-sev.MED  { background:rgba(255,152,0,.18);color:light-dark(#C2410C,#ff9800); }
 
 /* ═══ PSYCH BADGES ═══════════════════════════════════════════ */
 .psych-row { display:flex;gap:7px;flex-wrap:wrap;margin-bottom:12px; }
@@ -83,19 +83,19 @@
 .psych-badge.green  { background:rgba(0,200,83,.08);border-color:rgba(0,200,83,.25);color:var(--green); }
 .psych-badge.red    { background:rgba(244,67,54,.08);border-color:rgba(244,67,54,.25);color:var(--red); }
 .psych-badge.gold   { background:rgba(240,194,70,.08);border-color:rgba(240,194,70,.25);color:var(--gold); }
-.psych-badge.orange { background:rgba(255,152,0,.08);border-color:rgba(255,152,0,.25);color:#ff9800; }
+.psych-badge.orange { background:rgba(255,152,0,.08);border-color:rgba(255,152,0,.25);color:light-dark(#C2410C,#ff9800); }
 
 /* ═══ STRIKE GRID ════════════════════════════════════════════ */
 .sg-wrap { overflow-x:auto; }
 .sg-table { width:100%;border-collapse:collapse;font-size:13px; }
 .sg-table th { font-size:9px;color:var(--t3);text-transform:uppercase;letter-spacing:.7px;padding:8px 12px;border-bottom:1px solid var(--b);white-space:nowrap; }
-.sg-table td { padding:10px 12px;border-bottom:1px solid rgba(255,255,255,.04);font-family:var(--mono);font-weight:700;white-space:nowrap; }
+.sg-table td { padding:10px 12px;border-bottom:1px solid var(--border,rgba(255,255,255,.04));font-family:var(--mono);font-weight:700;white-space:nowrap; }
 .sg-table tr.atm { background:rgba(33,150,243,.06); }
 .sg-table tr.atm td:nth-child(4) { border-left:3px solid var(--blue);border-right:3px solid var(--blue); }
-.sg-table tr:hover td { background:rgba(255,255,255,.025); }
+.sg-table tr:hover td { background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent); }
 .ce-col { color:var(--green);font-size:15px; }
 .pe-col { color:var(--red);font-size:15px; }
-.delta-ce { color:rgba(0,200,83,.7);font-size:11px; }
+.delta-ce { color:light-dark(#047857,rgba(0,200,83,.7));font-size:11px; }
 .delta-pe { color:rgba(244,67,54,.7);font-size:11px; }
 .strike-cell { color:var(--t1);font-size:14px;text-align:center; }
 .atm-badge { font-size:8px;font-weight:800;background:var(--blue);color:#fff;border-radius:6px;padding:1px 5px;margin-left:5px;vertical-align:middle; }
@@ -105,7 +105,7 @@
 
 /* ═══ BUYER METRICS ROW ══════════════════════════════════════ */
 .buyer-metrics { display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;padding-top:12px;border-top:1px solid var(--b); }
-.bm-chip { background:rgba(255,255,255,.04);border:1px solid var(--b);border-radius:8px;padding:6px 12px;text-align:center;min-width:90px; }
+.bm-chip { background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);border:1px solid var(--b);border-radius:8px;padding:6px 12px;text-align:center;min-width:90px; }
 .bm-lbl { font-size:9px;color:var(--t3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:3px; }
 .bm-val { font-size:13px;font-weight:800;font-family:var(--mono); }
 
@@ -116,10 +116,10 @@
 .plan-card-top { padding:14px 18px 12px;border-bottom:1px solid var(--b); }
 .plan-tag { font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--t3);margin-bottom:5px; }
 .plan-direction { font-size:24px;font-weight:900;font-family:var(--mono);letter-spacing:-.5px;line-height:1; }
-.conf-bar-wrap { height:4px;background:rgba(255,255,255,.08);border-radius:2px;margin-top:8px;overflow:hidden; }
+.conf-bar-wrap { height:4px;background:color-mix(in srgb,var(--text,#FFFFFF) 8%,transparent);border-radius:2px;margin-top:8px;overflow:hidden; }
 .conf-bar { height:100%;border-radius:2px;transition:width .6s; }
 .plan-body { padding:14px 18px; }
-.plan-entry { background:rgba(255,255,255,.04);border-radius:10px;padding:10px 14px;margin-bottom:12px; }
+.plan-entry { background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);border-radius:10px;padding:10px 14px;margin-bottom:12px; }
 .plan-entry-lbl { font-size:9px;color:var(--t3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px; }
 .plan-entry-range { font-size:20px;font-weight:900;font-family:var(--mono);color:var(--t1); }
 .plan-entry-curr { font-size:11px;color:var(--t3);margin-top:2px; }
@@ -131,12 +131,12 @@
 .t1b { background:rgba(0,200,83,.09);border:1px solid rgba(0,200,83,.2); }
 .t1b .tl,.t1b .tv { color:var(--green); }
 .t2b { background:rgba(0,200,83,.05);border:1px solid rgba(0,200,83,.12); }
-.t2b .tl,.t2b .tv { color:#00c853; }
+.t2b .tl,.t2b .tv { color:light-dark(#047857,#00c853); }
 .t3b { background:rgba(0,230,118,.03);border:1px solid rgba(0,230,118,.1); }
-.t3b .tl,.t3b .tv { color:#00e676; }
+.t3b .tl,.t3b .tv { color:light-dark(#047857,#00e676); }
 .slb { background:rgba(244,67,54,.08);border:1px solid rgba(244,67,54,.2); }
 .slb .tl,.slb .tv { color:var(--red); }
-.plan-meta { display:flex;gap:8px;flex-wrap:wrap;padding-top:9px;border-top:1px solid rgba(255,255,255,.06);align-items:center; }
+.plan-meta { display:flex;gap:8px;flex-wrap:wrap;padding-top:9px;border-top:1px solid var(--border,rgba(255,255,255,.06));align-items:center; }
 .rr-badge { font-size:11px;font-weight:700;background:rgba(240,194,70,.1);color:var(--gold);border-radius:7px;padding:3px 9px; }
 .be-chip  { font-size:10px;color:var(--t3); }
 .be-chip b{ color:var(--t1);font-family:var(--mono); }
@@ -157,7 +157,7 @@
 .fut-t1  { background:rgba(0,200,83,.07);border-left:3px solid var(--green); }
 .fut-t2  { background:rgba(0,200,83,.04);border-left:3px solid rgba(0,200,83,.4); }
 .fut-t3  { background:rgba(0,230,118,.03);border-left:3px solid rgba(0,230,118,.3); }
-.fut-rule { font-size:11px;color:var(--t2);line-height:1.9;padding:10px 14px;background:rgba(255,255,255,.025);border-radius:8px;margin-top:12px; }
+.fut-rule { font-size:11px;color:var(--t2);line-height:1.9;padding:10px 14px;background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent);border-radius:8px;margin-top:12px; }
 
 /* ═══ MONDAY CARD ════════════════════════════════════════════ */
 .mon-card { background:linear-gradient(135deg,rgba(33,150,243,.07),rgba(156,39,176,.04));border:1.5px solid rgba(33,150,243,.25);border-radius:14px;padding:18px;margin-bottom:14px; }
@@ -166,7 +166,7 @@
 .mon-badge.bear { background:rgba(244,67,54,.15);color:var(--red); }
 .mon-badge.neutral { background:rgba(240,194,70,.12);color:var(--gold); }
 .mon-stat-grid { display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px;margin-top:12px; }
-.mon-stat { background:rgba(255,255,255,.04);border-radius:9px;padding:9px 10px;text-align:center; }
+.mon-stat { background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);border-radius:9px;padding:9px 10px;text-align:center; }
 .mon-stat-lbl { font-size:9px;color:var(--t3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px; }
 .mon-stat-val { font-size:16px;font-weight:900;font-family:var(--mono); }
 
@@ -204,7 +204,7 @@
         </b>
         {% if dte == 0 %}<span style="color:var(--red);font-weight:700;"> ⚠ EXPIRY TODAY</span>{% endif %}
       </span>
-      <span style="color:#00e676;font-size:10px;font-weight:700;display:flex;align-items:center;">
+      <span style="color:light-dark(#047857,#00e676);font-size:10px;font-weight:700;display:flex;align-items:center;">
         <span class="live-dot"></span><span id="live-ts">LIVE</span>
       </span>
     </div>
@@ -281,7 +281,7 @@
     </div>
     <div style="background:rgba(0,200,83,.05);border:1px solid rgba(0,200,83,.2);border-radius:10px;padding:12px;text-align:center;">
       <div style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--t3);margin-bottom:5px;">Target 2 +{{ short_term.t2_pct }}%</div>
-      <div style="font-size:17px;font-weight:800;font-family:var(--mono);color:#00c853;">₹{{ short_term.t2 }}</div>
+      <div style="font-size:17px;font-weight:800;font-family:var(--mono);color:light-dark(#047857,#00c853);">₹{{ short_term.t2 }}</div>
       <div style="font-size:10px;color:var(--t2);margin-top:3px;">Trail stop → T2</div>
     </div>
     <div style="background:rgba(244,63,94,.07);border:1px solid rgba(244,63,94,.2);border-radius:10px;padding:12px;text-align:center;">
@@ -292,7 +292,7 @@
   </div>
 
   <!-- Execution steps -->
-  <div style="background:rgba(255,255,255,.03);border:1px solid var(--b);border-radius:10px;padding:12px 16px;margin-bottom:12px;">
+  <div style="background:color-mix(in srgb,var(--text,#FFFFFF) 3%,transparent);border:1px solid var(--b);border-radius:10px;padding:12px 16px;margin-bottom:12px;">
     <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--t3);margin-bottom:8px;">How to Execute This Trade</div>
     <div style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--t2);line-height:1.6;">
       {% if short_term.confidence >= 70 %}
@@ -466,7 +466,7 @@
     <!-- 12:30 Mid Check -->
     <div class="t-node">
       <div class="t-dot" id="td3" style="background:#e65100;border-color:#ff9800;"></div>
-      <div class="t-time" style="color:#ff9800;">12:30</div>
+      <div class="t-time" style="color:light-dark(#C2410C,#ff9800);">12:30</div>
       <div class="t-label">Mid<br>Check</div>
     </div>
     <div class="t-line" style="background:linear-gradient(90deg,#ff9800,var(--gold));"></div>
@@ -574,7 +574,7 @@
     </div>
     <div style="text-align:center;background:rgba(0,200,83,.04);border:1px solid rgba(0,200,83,.15);border-radius:9px;padding:10px;">
       <div style="font-size:9px;color:var(--t3);text-transform:uppercase;letter-spacing:.8px;margin-bottom:4px;">T2 +{{ long_term.t2_pct }}%</div>
-      <div style="font-size:16px;font-weight:800;font-family:var(--mono);color:#00c853;">₹{{ long_term.t2 }}</div>
+      <div style="font-size:16px;font-weight:800;font-family:var(--mono);color:light-dark(#047857,#00c853);">₹{{ long_term.t2 }}</div>
     </div>
     <div style="text-align:center;background:rgba(244,63,94,.06);border:1px solid rgba(244,63,94,.2);border-radius:9px;padding:10px;">
       <div style="font-size:9px;color:var(--t3);text-transform:uppercase;letter-spacing:.8px;margin-bottom:4px;">SL –{{ long_term.sl_pct }}%</div>
@@ -837,7 +837,7 @@
       </div>
       <div class="fut-row fut-t2">
         <span class="fut-row-lbl">Target 2</span>
-        <span class="fut-row-val" style="color:#00c853;">+{{ futures_plan.intra_t2_pts }} pts = +₹{{ futures_plan.intra_t2_inr|floatformat:0 }}</span>
+        <span class="fut-row-val" style="color:light-dark(#047857,#00c853);">+{{ futures_plan.intra_t2_pts }} pts = +₹{{ futures_plan.intra_t2_inr|floatformat:0 }}</span>
       </div>
     </div>
     <!-- Swing Futures -->
@@ -856,11 +856,11 @@
       </div>
       <div class="fut-row fut-t2">
         <span class="fut-row-lbl">Target 2</span>
-        <span class="fut-row-val" style="color:#00c853;">+{{ futures_plan.swing_t2_pts }} pts = +₹{{ futures_plan.swing_t2_inr|floatformat:0 }}</span>
+        <span class="fut-row-val" style="color:light-dark(#047857,#00c853);">+{{ futures_plan.swing_t2_pts }} pts = +₹{{ futures_plan.swing_t2_inr|floatformat:0 }}</span>
       </div>
       <div class="fut-row fut-t3">
         <span class="fut-row-lbl">Target 3</span>
-        <span class="fut-row-val" style="color:#00e676;">+{{ futures_plan.swing_t3_pts }} pts = +₹{{ futures_plan.swing_t3_inr|floatformat:0 }}</span>
+        <span class="fut-row-val" style="color:light-dark(#047857,#00e676);">+{{ futures_plan.swing_t3_pts }} pts = +₹{{ futures_plan.swing_t3_inr|floatformat:0 }}</span>
       </div>
     </div>
   </div>
@@ -902,14 +902,14 @@
   </div>
 
   <!-- Range bar -->
-  <div style="background:rgba(255,255,255,.04);border-radius:10px;padding:12px 14px;margin-bottom:12px;">
+  <div style="background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);border-radius:10px;padding:12px 14px;margin-bottom:12px;">
     <div style="font-size:9px;color:var(--t3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;">Monday Expected Range</div>
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
       <div style="text-align:center;">
         <div style="font-size:9px;color:var(--green);">LOW</div>
         <div style="font-size:20px;font-weight:900;font-family:var(--mono);color:var(--green);">{{ monday_pred.expected_low }}</div>
       </div>
-      <div style="flex:1;height:5px;background:linear-gradient(90deg,var(--green),rgba(255,255,255,.15),var(--red));border-radius:3px;min-width:60px;"></div>
+      <div style="flex:1;height:5px;background:linear-gradient(90deg,var(--green),color-mix(in srgb,var(--text,#FFFFFF) 15%,transparent),var(--red));border-radius:3px;min-width:60px;"></div>
       <div style="text-align:center;">
         <div style="font-size:9px;color:var(--red);">HIGH</div>
         <div style="font-size:20px;font-weight:900;font-family:var(--mono);color:var(--red);">{{ monday_pred.expected_high }}</div>
@@ -930,7 +930,7 @@
     <div style="display:flex;gap:16px;margin-top:10px;flex-wrap:wrap;">
       <div><div style="font-size:9px;color:var(--t3);">Entry</div><b style="font-family:var(--mono);font-size:15px;">₹{{ monday_pred.rec_prem }}</b></div>
       <div><div style="font-size:9px;color:var(--green);">T1 +50%</div><b style="font-family:var(--mono);font-size:15px;color:var(--green);">₹{{ monday_pred.t1 }}</b></div>
-      <div><div style="font-size:9px;color:#00c853;">T2 +100%</div><b style="font-family:var(--mono);font-size:15px;color:#00c853;">₹{{ monday_pred.t2 }}</b></div>
+      <div><div style="font-size:9px;color:light-dark(#047857,#00c853);">T2 +100%</div><b style="font-family:var(--mono);font-size:15px;color:light-dark(#047857,#00c853);">₹{{ monday_pred.t2 }}</b></div>
       <div><div style="font-size:9px;color:var(--red);">SL –25%</div><b style="font-family:var(--mono);font-size:15px;color:var(--red);">₹{{ monday_pred.sl }}</b></div>
     </div>
   </div>

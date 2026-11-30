@@ -1,8 +1,8 @@
 """
 P1 Regression Tests — position-reconciler instrument_id normalization.
 
-Validates that broker positions keyed by bare numeric token ("46341") match
-DB trades keyed by pipe format ("NSE_FO|46341"), and vice versa.
+Validates position matching on EXCHANGE|TOKEN identifiers: the exchange is
+kept (NSE_FO|46341 ≠ BSE_FO|46341) and a bare numeric token never matches.
 
 5 cases: MATCH, QTY_MISMATCH, MISSING_BUY_ORDER, DIFFERENT_INSTRUMENT, CROSS_INDEX.
 """
@@ -72,15 +72,17 @@ from autotrade.services.position_reconciler import (
 )
 
 
-# ── CASE 1: MATCH — broker numeric key matches DB pipe-format key ────────────
+# ── CASE 1: MATCH — identifiers keep the exchange (audit B6, 22 Oct 2026) ───
+# Upstox documents positions' instrument_token as "EXCHANGE|TOKEN". The bare
+# numeric token is not unique across exchanges (NSE_FO|46341 vs BSE_FO|46341),
+# so a bare token can't be attributed and never matches — the trade is then
+# "not listed" (Case 2/3: blocked, never read as flat).
 
 class TestMatch:
-    def test_numeric_broker_matches_pipe_db_token(self):
-        """Broker row with bare numeric instrument_token="46341" matches a DB
-        trade whose instrument_token is pipe-format "NSE_FO|46341"."""
+    def test_pipe_broker_matches_pipe_db_token(self):
         broker_rows = [
             {
-                "instrument_token": "46341",
+                "instrument_token": "NSE_FO|46341",
                 "quantity": 65,
                 "product": "I",
                 "average_price": 105.0,
@@ -89,9 +91,9 @@ class TestMatch:
             }
         ]
         parsed = _parse_broker_positions(broker_rows)
-        assert "46341" in parsed
+        assert "NSE_FO|46341" in parsed
 
-        trade = _FakeTrade("NSE_FO|46341", qty=65)
+        trade = _FakeTrade("nse_fo|46341", qty=65)   # case-insensitive
         result = ReconcileResult(user_id=1)
         _reconcile_trade(None, trade, parsed, result)
 
@@ -101,38 +103,45 @@ class TestMatch:
         assert trade.last_reconciled_at is not None
         assert ["last_reconciled_at"] in trade.saved_fields
 
-    def test_pipe_broker_matches_numeric_db_token(self):
-        """Reverse: broker has pipe, DB has numeric — also matches."""
-        broker_rows = [
-            {
-                "instrument_token": "NSE_FO|46341",
-                "quantity": 65,
-                "product": "I",
-                "average_price": 105.0,
-                "last_price": 115.0,
-                "pnl": 0,
-            }
-        ]
-        parsed = _parse_broker_positions(broker_rows)
-        # Normalized: key is "46341" either way
-        assert "46341" in parsed
+    def test_same_token_on_another_exchange_does_not_match(self):
+        """BSE_FO|46341 (a SENSEX contract) is not NSE_FO|46341."""
+        parsed = _parse_broker_positions([
+            {"instrument_token": "BSE_FO|46341", "quantity": 0, "product": "I",
+             "average_price": 0, "last_price": 0, "pnl": 0},
+        ])
+        assert "NSE_FO|46341" not in parsed
+        assert "BSE_FO|46341" in parsed
 
-        trade = _FakeTrade("46341", qty=65)
+        svc = _FakeSvc(order_status="complete")
+        trade = _FakeTrade("NSE_FO|46341", buy_order_id="BUY1")
         result = ReconcileResult(user_id=1)
-        _reconcile_trade(None, trade, parsed, result)
-
+        _reconcile_trade(svc, trade, parsed, result)
+        # The BSE row's quantity 0 must not close the NSE trade.
+        assert trade.status == "OPEN"
         assert result.corrected == 0
-        assert result.alerts == []
-        assert trade.last_reconciled_at is not None
+
+    def test_bare_numeric_broker_token_never_matches(self):
+        parsed = _parse_broker_positions([
+            {"instrument_token": "46341", "quantity": 0, "product": "I",
+             "average_price": 0, "last_price": 0, "pnl": 0},
+        ])
+        assert parsed == {}     # unattributable row dropped, not guessed
+
+        svc = _FakeSvc(order_status="complete")
+        trade = _FakeTrade("NSE_FO|46341", buy_order_id="BUY1")
+        result = ReconcileResult(user_id=1)
+        _reconcile_trade(svc, trade, parsed, result)
+        assert trade.status == "OPEN"
+        assert result.corrected == 0
 
 
-# ── CASE 2: QTY_MISMATCH — broker numeric, DB pipe, different quantities ─────
+# ── CASE 2: QTY_MISMATCH — same contract, different quantities ──────────────
 
 class TestQtyMismatch:
     def test_qty_mismatch_flags_partial_fill(self):
         broker_rows = [
             {
-                "instrument_token": "46341",
+                "instrument_token": "NSE_FO|46341",
                 "quantity": 30,
                 "product": "I",
                 "average_price": 105.0,

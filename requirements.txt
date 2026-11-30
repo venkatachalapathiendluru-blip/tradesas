@@ -48,6 +48,16 @@ scikit-learn>=1.5.0
 # Technical analysis
 ta==0.11.0
 
+# Broker SDKs (autotrade execution adapters)
+dhanhq==2.2.0
+smartapi-python==1.5.5      # Angel One (SmartConnect)
+pyotp==2.10.0               # Angel One TOTP
+logzero==1.7.0              # SmartApi dependency
+breeze-connect==1.0.69      # ICICI Breeze
+# NOTE: fyers-apiv3 hard-pins requests==2.31.0 / websocket-client==1.6.1 (conflicts
+# with the pins above). Install it separately:
+#   pip install --no-deps fyers-apiv3==3.1.18
+
 # Payments
 razorpay==2.0.1
 
@@ -67,6 +77,8 @@ beautifulsoup4==4.12.3
 lxml==5.1.0
 aiohttp>=3.9
 websockets>=14.0  # additional_headers kwarg (extra_headers removed in v14+)
+websocket-client>=1.8,<2  # Upstox v3 feed imports websocket.WebSocketApp
+upstox-python-sdk==2.30.0  # optionchain/upstox_ws.py decodes v3 feed via upstox_client.feeder.proto
 
 # AI providers (Claude + Gemini — both used in master_signal_engine.py)
 anthropic>=0.40.0

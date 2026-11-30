@@ -117,7 +117,9 @@ class EvidencePackage:
 
     def to_dict(self) -> dict:
         """Convert to dictionary for serialization."""
-        return {
+        from mbie.schemas import _serialize
+
+        return _serialize({
             "market_facts": self.market_facts,
             "temporal_evidence": self.temporal_evidence,
             "historical_evidence": self.historical_evidence,
@@ -127,7 +129,7 @@ class EvidencePackage:
             "provenance": self.provenance,
             "timestamp": self.timestamp,
             "index": self.index
-        }
+        })
 
 
 @dataclass(frozen=True)

@@ -36,6 +36,7 @@ class TriggerSpec:
     target_price: float
     confidence: str = "HIGH"
     signal_ref: str = ""
+    target1_price: float | None = None
     fired: bool = False
     armed_at: float = field(default_factory=time.time)
 
@@ -70,6 +71,7 @@ class WSTrigger:
         target_price: float,
         confidence: str = "HIGH",
         signal_ref: str = "",
+        target1_price: float | None = None,
     ) -> None:
         with self._lock:
             self._trigger = TriggerSpec(
@@ -81,6 +83,7 @@ class WSTrigger:
                 entry_hi=entry_hi,
                 sl_price=sl_price,
                 target_price=target_price,
+                target1_price=target1_price,
                 confidence=confidence,
                 signal_ref=signal_ref,
             )
@@ -194,6 +197,23 @@ class WSTrigger:
         """
         t0 = time.perf_counter()
         try:
+            # Re-check the entry gates at FIRE time (21 Oct 2026): the trigger is
+            # armed when the signal passes them, but fires minutes later when the
+            # LTP enters the zone — the window, signal validity, chase and
+            # resistance can all have changed by then.
+            from autotrade.services.buyer_protection import pre_trade_checks
+            from autotrade.tasks import _automated_entry_block, _signal_entry_hi
+
+            why = _automated_entry_block(spec.signal_ref)
+            if not why:
+                ok, why = pre_trade_checks(spec.index, spec.strike, spec.option_type, ltp,
+                                           _signal_entry_hi(spec.signal_ref))
+                why = None if ok else why
+            if why:
+                logger.warning("[WS-TRIGGER] %s %s%s not fired: %s",
+                               spec.index, spec.strike, spec.option_type, why)
+                return
+
             from autotrade.services.fast_orders import _engine
             from autotrade.services.instrument_lookup import get_instrument_key
 
@@ -223,6 +243,7 @@ class WSTrigger:
                     entry_lo=ltp,
                     sl_price=spec.sl_price,
                     target_price=spec.target_price,
+                    target1_price=spec.target1_price,
                     confidence=spec.confidence,
                     signal_ref=spec.signal_ref,
                 )
@@ -267,6 +288,7 @@ def arm_trigger(
     target_price: float,
     confidence: str = "HIGH",
     signal_ref: str = "",
+    target1_price: float | None = None,
 ) -> bool:
     """
     Arm the global WebSocket trigger from signal engine.
@@ -299,5 +321,6 @@ def arm_trigger(
         target_price,
         confidence,
         signal_ref,
+        target1_price,
     )
     return True

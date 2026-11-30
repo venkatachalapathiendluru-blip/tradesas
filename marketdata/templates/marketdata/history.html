@@ -9,7 +9,7 @@
 .mkt-banner.preopen{background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.3);color:var(--warning);}
 .mkt-banner.weekend,.mkt-banner.holiday{background:rgba(59,130,246,.07);border:1px solid rgba(59,130,246,.25);color:var(--info);}
 .mkt-banner.closed{background:rgba(100,116,139,.07);border:1px solid rgba(100,116,139,.2);color:var(--muted-2);}
-.mkt-progress{height:3px;background:rgba(0,0,0,.08);border-radius:2px;overflow:hidden;width:120px;margin-left:auto;}
+.mkt-progress{height:3px;background:color-mix(in srgb,var(--shade-base,#000) 8%,transparent);border-radius:2px;overflow:hidden;width:120px;margin-left:auto;}
 .mkt-progress-fill{height:100%;border-radius:2px;background:var(--success);}
 
 /* ── Stat cards ── */
@@ -55,7 +55,7 @@
 .sc-val.g{color:var(--success)}.sc-val.r{color:var(--danger)}.sc-val.y{color:var(--warning)}.sc-val.bl{color:var(--info)}
 .sc-sub{font-size:11px;color:var(--muted-2);margin-bottom:8px;}
 .sc-sub b{color:var(--acc,var(--info));}
-.sc-prog{height:3px;background:rgba(255,255,255,.06);border-radius:3px;overflow:hidden;margin-bottom:10px;}
+.sc-prog{height:3px;background:color-mix(in srgb,var(--text,#FFFFFF) 6%,transparent);border-radius:3px;overflow:hidden;margin-bottom:10px;}
 [data-theme="light"] .sc-prog{background:rgba(0,0,0,.08);}
 .sc-bar{height:100%;border-radius:3px;transition:width 1.4s cubic-bezier(.4,0,.2,1);}
 
@@ -73,12 +73,12 @@
 .chip.on-g{background:rgba(22,199,132,.08);border-color:var(--success);color:var(--success);}
 .chip.on-r{background:rgba(255,77,109,.08);border-color:var(--danger);color:var(--danger);}
 .chip.on-y{background:rgba(245,165,36,.08);border-color:var(--warning);color:var(--warning);}
-.chip.on-p{background:rgba(139,92,246,.1);border-color:#8b5cf6;color:#8b5cf6;}
+.chip.on-p{background:rgba(139,92,246,.1);border-color:#8b5cf6;color:light-dark(#6D28D9,#8b5cf6);}
 .btn-reset{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 12px;border-radius:20px;font-size:11px;font-weight:700;background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.2);color:var(--danger);cursor:pointer;text-decoration:none;transition:all .15s;}
 .btn-reset:hover{background:rgba(239,68,68,.16);color:var(--danger);}
 
 /* ── Summary row in filter ── */
-.filter-summary{display:flex;align-items:center;gap:14px;padding:8px 12px;background:rgba(255,255,255,.02);border:1px solid var(--border);border-radius:8px;font-size:11px;flex-wrap:wrap;}
+.filter-summary{display:flex;align-items:center;gap:14px;padding:8px 12px;background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent);border:1px solid var(--border);border-radius:8px;font-size:11px;flex-wrap:wrap;}
 [data-theme="light"] .filter-summary{background:rgba(0,0,0,.025);}
 .fs-item{display:flex;align-items:center;gap:5px;}
 .fs-dot{width:6px;height:6px;border-radius:50%;flex-shrink:0;}
@@ -88,17 +88,17 @@
 .hist-head{display:flex;justify-content:space-between;align-items:center;padding:14px 20px;border-bottom:1px solid var(--border);gap:10px;flex-wrap:wrap;}
 .hist-title{font-size:10px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted);display:flex;align-items:center;gap:8px;}
 .row-badge{font-family:var(--mono);font-size:10px;font-weight:700;padding:2px 9px;border-radius:20px;background:rgba(59,130,246,.08);color:var(--info);border:1px solid rgba(59,130,246,.25);}
-.search-bar{display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:8px;padding:5px 10px;}
+.search-bar{display:flex;align-items:center;gap:6px;background:color-mix(in srgb,var(--text,#FFFFFF) 3%,transparent);border:1px solid var(--border);border-radius:8px;padding:5px 10px;}
 [data-theme="light"] .search-bar{background:rgba(0,0,0,.03);}
 .search-bar:focus-within{border-color:var(--info);}
 .search-bar input{background:none;border:none;outline:none;color:var(--text);font-size:11px;width:160px;}
 .search-bar input::placeholder{color:var(--muted-2);}
 
 table.htbl{width:100%;border-collapse:collapse;font-size:12px;}
-table.htbl thead th{background:rgba(4,7,16,.9);padding:10px 14px;text-align:left;white-space:nowrap;font-family:var(--mono);font-size:9px;font-weight:700;color:var(--muted-2);letter-spacing:1.2px;text-transform:uppercase;border-bottom:1px solid var(--border);cursor:pointer;user-select:none;position:sticky;top:0;z-index:10;}
+table.htbl thead th{background:color-mix(in srgb,var(--card,rgb(4,7,16)) 90%,transparent);padding:10px 14px;text-align:left;white-space:nowrap;font-family:var(--mono);font-size:9px;font-weight:700;color:var(--muted-2);letter-spacing:1.2px;text-transform:uppercase;border-bottom:1px solid var(--border);cursor:pointer;user-select:none;position:sticky;top:0;z-index:10;}
 [data-theme="light"] table.htbl thead th{background:#f1f5f9;color:#6b7280;}
 table.htbl thead th:hover{color:var(--info);}
-table.htbl tbody tr{border-bottom:1px solid rgba(255,255,255,.03);transition:background .12s;}
+table.htbl tbody tr{border-bottom:1px solid var(--border,rgba(255,255,255,.03));transition:background .12s;}
 [data-theme="light"] table.htbl tbody tr{border-color:rgba(0,0,0,.05);}
 table.htbl tbody tr:hover{background:rgba(59,130,246,.05);}
 [data-theme="light"] table.htbl tbody tr:hover{background:rgba(27,94,194,.04);box-shadow:inset 3px 0 0 var(--info);}
@@ -113,12 +113,20 @@ table.htbl tr:last-child td{border-bottom:none;}
 .spill{display:inline-flex;align-items:center;gap:3px;padding:3px 10px;border-radius:20px;font-size:9px;font-weight:700;font-family:var(--mono);border:1px solid transparent;}
 .spill.bull{background:rgba(22,199,132,.08);color:var(--success);border-color:rgba(34,197,94,.25);}
 .spill.bear{background:rgba(255,77,109,.08);color:var(--danger);border-color:rgba(239,68,68,.25);}
-.spill.neut{background:rgba(255,255,255,.04);color:var(--muted-2);border-color:var(--border);}
+.spill.neut{background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);color:var(--muted-2);border-color:var(--border);}
 [data-theme="light"] .spill.neut{background:rgba(0,0,0,.04);}
+
+/* Micro-move context: Sentiment label stays directional, magnitude shown muted */
+.micro-note{display:block;font-size:8px;line-height:1.5;color:var(--muted-2);font-weight:600;letter-spacing:.2px;margin-top:2px;}
+/* Classification legend under the table */
+.clf-legend{display:flex;flex-direction:column;gap:5px;margin-top:14px;padding:12px 14px;border:1px solid var(--border);border-radius:10px;background:var(--bg-card);font-size:11px;color:var(--muted);line-height:1.65;}
+[data-theme="light"] .clf-legend{background:rgba(0,0,0,.02);}
+.clf-legend b{color:var(--muted);}
+.clf-legend-title{font-size:10px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--muted-2);}
 
 /* OHLC range bar */
 .rng{width:80px;height:18px;position:relative;display:flex;align-items:center;}
-.rng-bg{position:absolute;left:0;right:0;height:2px;background:rgba(255,255,255,.07);border-radius:2px;}
+.rng-bg{position:absolute;left:0;right:0;height:2px;background:color-mix(in srgb,var(--text,#FFFFFF) 7%,transparent);border-radius:2px;}
 [data-theme="light"] .rng-bg{background:rgba(0,0,0,.1);}
 .rng-body{position:absolute;height:6px;border-radius:2px;}
 .rng-body.up{background:var(--success)}.rng-body.dn{background:var(--danger)}
@@ -128,13 +136,13 @@ table.htbl tr:last-child td{border-bottom:none;}
 .gap-pill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:4px;font-size:9.5px;font-weight:700;font-family:var(--mono);}
 .gap-pill.up{background:rgba(22,199,132,.08);color:var(--success);}
 .gap-pill.dn{background:rgba(255,77,109,.08);color:var(--danger);}
-.gap-pill.flat{background:rgba(255,255,255,.05);color:var(--muted-2);}
+.gap-pill.flat{background:color-mix(in srgb,var(--text,#FFFFFF) 5%,transparent);color:var(--muted-2);}
 [data-theme="light"] .gap-pill.flat{background:rgba(0,0,0,.05);}
 
 .fdi-wrap{display:flex;flex-direction:column;gap:3px;min-width:110px;}
 .fdi-row{display:flex;align-items:center;gap:4px;}
 .fdi-lbl{font-family:var(--mono);font-size:9px;color:var(--muted-2);width:20px;flex-shrink:0;}
-.fdi-trk{flex:1;height:3px;background:rgba(255,255,255,.06);border-radius:2px;overflow:hidden;}
+.fdi-trk{flex:1;height:3px;background:color-mix(in srgb,var(--text,#FFFFFF) 6%,transparent);border-radius:2px;overflow:hidden;}
 [data-theme="light"] .fdi-trk{background:rgba(0,0,0,.08);}
 .fdi-fill{height:100%;border-radius:2px;}
 .fdi-val{font-family:var(--mono);font-size:9px;font-weight:600;width:46px;text-align:right;}
@@ -143,7 +151,7 @@ table.htbl tr:last-child td{border-bottom:none;}
 
 /* ── Action buttons ── */
 .act-grp{display:flex;gap:4px;flex-wrap:nowrap;}
-.act-btn{display:inline-flex;align-items:center;gap:3px;padding:3px 8px;border-radius:6px;font-size:9.5px;font-weight:700;background:rgba(255,255,255,.03);border:1px solid var(--border);color:var(--muted-2);cursor:pointer;transition:all .15s;white-space:nowrap;}
+.act-btn{display:inline-flex;align-items:center;gap:3px;padding:3px 8px;border-radius:6px;font-size:9.5px;font-weight:700;background:color-mix(in srgb,var(--text,#FFFFFF) 3%,transparent);border:1px solid var(--border);color:var(--muted-2);cursor:pointer;transition:all .15s;white-space:nowrap;}
 [data-theme="light"] .act-btn{background:rgba(0,0,0,.03);color:#6b7280;}
 .act-btn:hover,.act-btn.active{color:var(--info);border-color:var(--info);background:rgba(59,130,246,.08);}
 .act-btn i{font-size:11px;}
@@ -152,7 +160,7 @@ table.htbl tr:last-child td{border-bottom:none;}
 /* ── Accordion rows ── */
 .acc-row td{padding:0;}
 .acc-cell{padding:0!important;}
-.acc-body{padding:14px 18px;background:rgba(0,0,0,.15);border-top:1px solid var(--border);font-size:12px;}
+.acc-body{padding:14px 18px;background:color-mix(in srgb,var(--shade-base,#000) 15%,transparent);border-top:1px solid var(--border);font-size:12px;}
 [data-theme="light"] .acc-body{background:rgba(0,0,0,.025);}
 .acc-loading{text-align:center;padding:20px;color:var(--muted-2);}
 @keyframes spin{to{transform:rotate(360deg)}}.spinning{animation:spin .8s linear infinite;display:inline-block;}
@@ -163,13 +171,13 @@ table.htbl tr:last-child td{border-bottom:none;}
 .sum-panel{position:relative;z-index:1;width:min(460px,95vw);height:100vh;background:var(--bg-card);border-left:1px solid var(--border);overflow-y:auto;display:flex;flex-direction:column;box-shadow:-20px 0 60px rgba(0,0,0,.4);}
 .sum-head{position:sticky;top:0;background:var(--bg-card);z-index:2;padding:14px 18px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;}
 .sum-head h3{font-size:14px;font-weight:700;margin:0;color:var(--text);}
-.sum-close{background:rgba(255,255,255,.06);border:1px solid var(--border);color:var(--muted);width:28px;height:28px;border-radius:7px;cursor:pointer;display:flex;align-items:center;justify-content:center;}
+.sum-close{background:color-mix(in srgb,var(--text,#FFFFFF) 6%,transparent);border:1px solid var(--border);color:var(--muted);width:28px;height:28px;border-radius:7px;cursor:pointer;display:flex;align-items:center;justify-content:center;}
 [data-theme="light"] .sum-close{background:rgba(0,0,0,.04);}
 .sum-body{padding:16px 18px;flex:1;}
-.sum-section{background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-bottom:12px;}
+.sum-section{background:color-mix(in srgb,var(--text,#FFFFFF) 3%,transparent);border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-bottom:12px;}
 [data-theme="light"] .sum-section{background:rgba(0,0,0,.025);}
 .sum-label{font-size:9px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted-2);margin-bottom:6px;}
-.sum-kv{display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.04);font-size:12px;}
+.sum-kv{display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid var(--border,rgba(255,255,255,.04));font-size:12px;}
 [data-theme="light"] .sum-kv{border-color:rgba(0,0,0,.05);}
 .sum-kv:last-child{border:none;}
 .sum-key{color:var(--muted-2);font-size:11px;}
@@ -181,7 +189,7 @@ table.htbl tr:last-child td{border-bottom:none;}
 .pgbar{display:flex;justify-content:space-between;align-items:center;padding:12px 20px;border-top:1px solid var(--border);flex-wrap:wrap;gap:8px;}
 .pginfo{font-size:11px;color:var(--muted-2);font-family:var(--mono);}
 .pglinks{display:flex;gap:3px;}
-.pga{width:28px;height:28px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;font-family:var(--mono);color:var(--muted);background:rgba(255,255,255,.03);border:1px solid var(--border);cursor:pointer;text-decoration:none;transition:all .15s;}
+.pga{width:28px;height:28px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;font-family:var(--mono);color:var(--muted);background:color-mix(in srgb,var(--text,#FFFFFF) 3%,transparent);border:1px solid var(--border);cursor:pointer;text-decoration:none;transition:all .15s;}
 [data-theme="light"] .pga{background:rgba(0,0,0,.03);}
 .pga:hover{border-color:var(--info);color:var(--info);background:rgba(59,130,246,.08);}
 .pga.cur{background:var(--info);color:#fff;border-color:var(--info);}
@@ -197,7 +205,7 @@ table.htbl tr:last-child td{border-bottom:none;}
 .move-bars{display:flex;flex-direction:column;gap:2px;width:100%;}
 .move-bar-row{display:flex;align-items:center;gap:4px;}
 .move-bar-lbl{font-family:var(--mono);font-size:8px;color:var(--muted-2);width:24px;flex-shrink:0;}
-.move-bar-trk{flex:1;height:3px;background:rgba(255,255,255,.05);border-radius:2px;overflow:hidden;min-width:50px;}
+.move-bar-trk{flex:1;height:3px;background:color-mix(in srgb,var(--text,#FFFFFF) 5%,transparent);border-radius:2px;overflow:hidden;min-width:50px;}
 [data-theme="light"] .move-bar-trk{background:rgba(0,0,0,.08);}
 .move-bar-fill{height:100%;border-radius:2px;transition:width .8s ease;}
 
@@ -222,9 +230,6 @@ table.htbl tr:last-child td{border-bottom:none;}
 }
 [data-theme="light"] .pi-panel [style*="rgba(255,255,255,.05)"] {
   border-top-color: rgba(0,0,0,.1) !important;
-}
-[data-theme="light"] #topSection [style*="rgba(255,255,255,.06)"] {
-  background: rgba(0,0,0,.06) !important;
 }
 [data-theme="light"] .move-bar-trk,
 [data-theme="light"] .fdi-trk {
@@ -368,7 +373,7 @@ table.htbl tr:last-child td{border-bottom:none;}
   right: -5px;
   transform: translateY(-50%);
   border: 5px solid transparent;
-  border-left-color: #1e293b;
+  border-left-color: var(--border-2,#1e293b);
 }
 [data-theme="light"] .fab-daily .fab-tip { background: #0f172a; }
 [data-theme="light"] .fab-daily .fab-tip::after { border-left-color: #0f172a; }
@@ -377,6 +382,128 @@ table.htbl tr:last-child td{border-bottom:none;}
   0%, 100% { box-shadow: 0 4px 20px rgba(59,130,246,.5), 0 0 0 0 rgba(99,102,241,.4); }
   60% { box-shadow: 0 4px 20px rgba(59,130,246,.5), 0 0 0 10px rgba(99,102,241,.0); }
 }
+
+/* ── Option-buyer playbook ── */
+.pb{background:var(--card);border:1px solid var(--border-2);border-radius:16px;padding:18px;margin-bottom:16px;box-shadow:var(--shadow-sm)}
+.pb .up{color:var(--green)} .pb .dn{color:var(--red)}
+.pb-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.pb-kicker{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--blue)}
+.pb-title{font-size:19px;font-weight:800;letter-spacing:-.015em;margin:3px 0 2px}
+.pb-sub{font-size:13px;color:var(--text-3);max-width:760px}
+.pb-periods{display:inline-flex;background:var(--bg-sub);border:1px solid var(--border-2);border-radius:10px;padding:3px}
+.pb-periods a{font-size:12.5px;font-weight:600;color:var(--text-3);padding:5px 14px;border-radius:8px}
+.pb-periods a.on{background:var(--card);color:var(--text);box-shadow:var(--shadow-sm)}
+.pb-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.pb-kpi{background:var(--bg-sub);border:1px solid var(--border);border-radius:12px;padding:11px 13px;border-top:3px solid var(--blue)}
+.pb-kpi.good{border-top-color:var(--green)} .pb-kpi.bad{border-top-color:var(--red)}
+.pb-l{display:block;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--text-3)}
+.pb-kpi b{display:block;font-family:var(--mono);font-size:22px;font-weight:800;margin:4px 0 2px;color:var(--text)}
+.pb-kpi b em{font-style:normal;font-size:12px;font-weight:600;color:var(--text-3)}
+.pb-kpi.good b{color:var(--green)} .pb-kpi.bad b{color:var(--red)}
+.pb-kpi small{font-size:11.5px;color:var(--text-3)}
+.pb-grid{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:14px}
+.pb-card{border:1px solid var(--border-2);border-radius:12px;padding:14px;min-width:0;overflow-x:auto}
+.ds{margin-bottom:16px}
+.ds-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:10px 0}
+.ds-kpi{border:1px solid var(--border-2);border-radius:10px;padding:8px 10px;min-width:0}
+.ds-kpi span{display:block;font-size:10px;color:var(--muted-2);text-transform:uppercase;letter-spacing:.5px}
+.ds-kpi b{font-family:var(--mono);font-size:16px;color:var(--text)}
+.ds-kpi small{display:block;font-size:10px;color:var(--muted-2)}
+.ds-lines{margin:0 0 10px 18px;padding:0;font-size:12px;color:var(--text);line-height:1.6}
+.ds-recent{display:flex;flex-wrap:wrap;gap:6px}
+.ds-recent a{display:flex;flex-direction:column;align-items:center;min-width:74px;padding:6px 8px;border-radius:8px;border:1px solid var(--border-2);text-decoration:none;font-size:10px;color:var(--muted)}
+.ds-recent a b{font-family:var(--mono);font-size:12px}
+.ds-recent a.CE b{color:var(--green)} .ds-recent a.PE b{color:var(--red)} .ds-recent a.FLAT b{color:var(--muted)}
+.pb-card-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;font-size:13px;font-weight:700;color:var(--text)}
+.pb-card-h>span:first-child{margin-right:auto}
+.pb-muted{font-size:11.5px;font-weight:500;color:var(--text-3)}
+.pb-tag{font-size:11px;font-weight:700;padding:2px 9px;border-radius:999px}
+.pb-tag.good{background:var(--green-bg);color:var(--green)} .pb-tag.bad{background:var(--red-bg);color:var(--red)}
+.pb-wd{width:100%;border-collapse:collapse;font-size:13px}
+.pb-wd th{font-size:10.5px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--text-3);text-align:left;padding:6px 8px;border-bottom:1px solid var(--border-2);background:none}
+.pb-wd td{padding:8px;border-bottom:1px solid var(--border);vertical-align:middle;color:var(--text-2)}
+.pb-wd tr:last-child td{border-bottom:none}
+.pb-wd td a{font-weight:700;color:var(--text)} .pb-wd td a:hover{color:var(--blue)}
+.pb-wd .num{font-family:var(--mono);text-align:right}
+.pb-wd tr.best td{background:var(--green-bg)} .pb-wd tr.worst td{background:var(--red-bg)}
+.pb-exp{margin-left:6px;font-size:10px;font-weight:700;padding:1px 6px;border-radius:5px;background:var(--amber-bg);color:var(--amber)}
+.pb-split{display:flex;height:8px;border-radius:4px;overflow:hidden;min-width:90px;background:var(--bg-sub)}
+.pb-split .ce{background:var(--green)} .pb-split .pe{background:var(--red)} .pb-split .fl{background:var(--border-3)}
+.pb-wday td:nth-child(5){display:flex;align-items:center;gap:8px;justify-content:flex-end}
+.pb-rng{flex:1;height:6px;border-radius:3px;background:var(--bg-sub);min-width:50px}
+.pb-rng span{display:block;height:100%;border-radius:3px;background:var(--blue)}
+.pb-exp-cmp{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.pb-exp-cmp>div{background:var(--bg-sub);border-radius:10px;padding:9px 11px;font-size:12.5px;color:var(--text-2)}
+.pb-exp-cmp b{font-family:var(--mono);font-size:15px;color:var(--text)}
+.pb-exp-cmp small{color:var(--text-3)}
+.pb-dist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.pb-dist li{display:grid;grid-template-columns:118px 1fr 72px;align-items:center;gap:10px;font-size:12.5px}
+.pb-dl{color:var(--text-2);font-family:var(--mono);font-size:12px}
+.pb-db{height:14px;border-radius:4px;background:var(--bg-sub);overflow:hidden}
+.pb-db span{display:block;height:100%;border-radius:4px}
+.pb-dist li.bull .pb-db span{background:var(--green)} .pb-dist li.bear .pb-db span{background:var(--red)} .pb-dist li.neut .pb-db span{background:var(--border-3)}
+.pb-dist li.neut .pb-dl{font-weight:700;color:var(--text)}
+.pb-dv{font-family:var(--mono);text-align:right;color:var(--text)} .pb-dv small{color:var(--text-3);font-size:11px}
+.pb-note{font-size:12px;color:var(--text-3);margin-top:10px;line-height:1.5}
+.pb-foot{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px dashed var(--border-2);font-size:12.5px;color:var(--text-3)}
+.pb-foot i{color:var(--amber)} .pb-foot span{flex:1;min-width:220px}
+.pb-foot a{font-weight:600;color:var(--blue);white-space:nowrap}
+.pb-top{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:14px;margin-bottom:14px}
+.pb-row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;margin-top:14px}
+.pb-n{font-family:var(--mono);font-size:11px;font-weight:600;color:var(--text-3)}
+.pb-big{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.pb-big>div{flex:1;min-width:120px;background:var(--bg-sub);border-radius:10px;padding:9px 11px}
+.pb-big b{display:block;font-family:var(--mono);font-size:22px;font-weight:800;color:var(--text);margin:3px 0 1px}
+.pb-big b.good{color:var(--green)} .pb-big b.bad{color:var(--red)}
+.pb-big small{font-size:11px;color:var(--text-3)}
+.pb-verdict{font-size:12.5px;line-height:1.5;color:var(--text-2);border-left:3px solid var(--blue);padding:2px 0 2px 10px;margin:8px 0 0}
+.pb-like{border-top:3px solid var(--blue)}
+.pb-like.thin{border-top-color:var(--border-3)}
+.pb-warn{font-size:11.5px;font-weight:600;color:var(--amber);margin-top:6px}
+.pb-vx tr.cur td{background:var(--blue-bg)}
+.pb-vx td:first-child{font-weight:700;color:var(--text);white-space:nowrap}
+.pb-vx .pb-tag{margin-left:6px}
+.pb-tag.now{background:var(--blue-bg);color:var(--blue)}
+.pb-mini{display:flex;flex-direction:column;gap:8px}
+.pb-mini>div{background:var(--bg-sub);border-radius:10px;padding:9px 11px;font-size:12.5px;color:var(--text-2);line-height:1.55}
+.pb-mini .pb-l{margin-bottom:2px}
+.pb-mini b{font-family:var(--mono);color:var(--text)}
+details.clf-legend{display:block;margin:0 0 12px}
+details.clf-legend>span{display:block;margin-top:6px;font-size:12px;line-height:1.55;color:var(--text-2)}
+details.clf-legend summary{cursor:pointer;font-size:11px}
+@media (max-width:1200px){.pb-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.pb-grid,.pb-top,.pb-row2{grid-template-columns:1fr}}
+@media (max-width:640px){.pb{padding:14px}.pb-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.pb-exp-cmp{grid-template-columns:1fr}.pb-big>div{min-width:0}.pb-periods{max-width:100%;overflow-x:auto}
+  .pb-wday th:nth-child(4),.pb-wday td:nth-child(4),.pb-wday th:nth-child(2),.pb-wday td:nth-child(2){display:none}.pb-dist li{grid-template-columns:96px 1fr 60px}}
+
+/* ── Session table: readable header, compact rows ── */
+#histTbl thead th{background:var(--card-2)!important;color:var(--text-3)!important;font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;border-bottom:1px solid var(--border-2)!important;text-shadow:none!important}
+#histTbl thead th[onclick]{cursor:pointer}
+#histTbl thead th[onclick]:hover{color:var(--blue)!important}
+#histTbl .move-bars{display:none}                 /* NET/EFF repeat the % Chg and Range columns */
+#histTbl td{padding-top:9px;padding-bottom:9px}
+#histTbl thead th[onclick] .srt-i{font-size:8px;opacity:.4}
+/* Today's live candle: still moving, so it is shown but muted and excluded from the stats */
+#histTbl tr.prov>td{opacity:.72}
+#histTbl tr.prov{background:var(--blue-bg)}
+.prov-tag{display:inline-flex;align-items:center;gap:4px;margin-top:3px;padding:1px 6px;border-radius:4px;font-size:8px;font-weight:800;letter-spacing:.5px;background:var(--blue-bg);color:var(--blue);border:1px solid var(--border-2)}
+.prov-tag i{width:5px;height:5px;border-radius:50%;background:var(--blue);display:inline-block}
+.gap-pill small{font-size:8.5px;opacity:.8;margin-left:3px}
+.beat{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:20px;padding:0 6px;border-radius:5px;font-size:11px;font-weight:800;font-family:var(--mono)}
+.beat.y{background:var(--green-bg);color:var(--green)} .beat.n{background:var(--red-bg);color:var(--red)} .beat.na{color:var(--text-3)}
+.tbl-note{font-size:10px;font-weight:500;color:var(--text-3);letter-spacing:0;text-transform:none}
+.live-badge{display:inline-flex;align-items:center;gap:5px;margin-top:6px;padding:2px 9px;border-radius:20px;background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.3);font-size:9px;font-weight:700;color:var(--success)}
+.live-badge i{width:6px;height:6px;border-radius:50%;background:var(--success);animation:pulse 1.4s infinite;display:inline-block}
+.prov-note{font-size:10.5px;color:var(--text-3);margin-top:4px}
+/* Summary drawer: day's signals */
+.sum-sig{width:100%;border-collapse:collapse;font-size:11px}
+.sum-sig th{font-size:9px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--text-3);text-align:left;padding:4px 5px;border-bottom:1px solid var(--border-2)}
+.sum-sig td{padding:6px 5px;border-bottom:1px solid var(--border);font-family:var(--mono);vertical-align:top}
+.sum-sig tr:last-child td{border-bottom:none}
+.oc{display:inline-block;padding:1px 7px;border-radius:999px;font-size:9.5px;font-weight:700;font-family:var(--sans,inherit);white-space:nowrap}
+.oc.win{background:var(--green-bg);color:var(--green)} .oc.loss{background:var(--red-bg);color:var(--red)}
+.oc.neut{background:var(--bg-sub);color:var(--text-3);border:1px solid var(--border-2)} .oc.open{background:var(--blue-bg);color:var(--blue)}
+.sum-sig-wrap{overflow-x:auto}
+.sum-note{font-size:11px;color:var(--text-3);line-height:1.5;margin-top:6px}
 {% endblock %}
 
 {% block content %}
@@ -408,40 +535,39 @@ table.htbl tr:last-child td{border-bottom:none;}
     <h1 style="font-size:22px;font-weight:800;margin:0;letter-spacing:-.3px;">{{ index }} Session History</h1>
     <div style="font-size:11px;color:var(--muted-2);margin-top:4px;">
       <span style="color:var(--success);font-weight:700;"><i class="bi bi-database-fill-check" style="font-size:9px;margin-right:3px;"></i>{{ f_total }} Sessions</span>
-      &nbsp;·&nbsp;<span style="color:var(--success);">{{ f_bull }} Bull</span>
-      &nbsp;·&nbsp;<span style="color:var(--danger);">{{ f_bear }} Bear</span>
-      &nbsp;·&nbsp;<span style="color:var(--warning);">{{ f_neut }} Neutral</span>
+      &nbsp;·&nbsp;<span style="color:var(--success);" title="Sessions that closed above the previous close">{{ f_bull }} up closes</span>
+      &nbsp;·&nbsp;<span style="color:var(--danger);" title="Sessions that closed below the previous close">{{ f_bear }} down closes</span>
       {% if last_alltime_date %}&nbsp;·&nbsp;<span>Last: {{ last_alltime_date|date:"d M Y" }}</span>{% endif %}
       {% if f_is_filtered %}
       &nbsp;·&nbsp;<span style="color:var(--warning);font-weight:700;"><i class="bi bi-funnel-fill" style="font-size:9px;margin-right:2px;"></i>Filtered</span>
       {% endif %}
     </div>
+    {% if market_open %}<span class="live-badge" id="liveMarketDot"><i></i>LIVE · {% if request.user.is_staff %}auto sync{% else %}auto refresh{% endif %} 5 min</span>{% endif %}
+    {% if provisional_date %}<div class="prov-note"><i class="bi bi-info-circle"></i> {{ provisional_date|date:"d M" }} is today's live, still-forming candle — shown in the table, left out of every statistic until the close.</div>{% endif %}
   </div>
   <div class="page-hdr-right">
     <!-- Index switcher -->
-    <div style="display:flex;gap:3px;background:rgba(255,255,255,.04);border:1px solid var(--border);border-radius:9px;padding:3px;">
-      <a href="?index=NIFTY{% if filter_option != 'all' %}&filter={{ filter_option }}{% endif %}{% if trend_filter != 'all' %}&sentiment={{ trend_filter }}{% endif %}{% if date_from %}&date_from={{ date_from }}{% endif %}{% if date_to %}&date_to={{ date_to }}{% endif %}"
+    <div style="display:flex;gap:3px;background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);border:1px solid var(--border);border-radius:9px;padding:3px;">
+      <a href="?index=NIFTY{% if filter_option != 'all' %}&filter={{ filter_option }}{% endif %}{{ day_qs }}{% if trend_filter != 'all' %}&sentiment={{ trend_filter }}{% endif %}{% if date_from %}&date_from={{ date_from }}{% endif %}{% if date_to %}&date_to={{ date_to }}{% endif %}"
          style="padding:5px 12px;border-radius:7px;font-size:11px;font-weight:700;text-decoration:none;
          {% if index == 'NIFTY' %}background:var(--info);color:#fff;{% else %}color:var(--muted);{% endif %}">NIFTY</a>
-      <a href="?index=SENSEX{% if filter_option != 'all' %}&filter={{ filter_option }}{% endif %}{% if trend_filter != 'all' %}&sentiment={{ trend_filter }}{% endif %}{% if date_from %}&date_from={{ date_from }}{% endif %}{% if date_to %}&date_to={{ date_to }}{% endif %}"
+      <a href="?index=SENSEX{% if filter_option != 'all' %}&filter={{ filter_option }}{% endif %}{{ day_qs }}{% if trend_filter != 'all' %}&sentiment={{ trend_filter }}{% endif %}{% if date_from %}&date_from={{ date_from }}{% endif %}{% if date_to %}&date_to={{ date_to }}{% endif %}"
          style="padding:5px 12px;border-radius:7px;font-size:11px;font-weight:700;text-decoration:none;
          {% if index == 'SENSEX' %}background:var(--info);color:#fff;{% else %}color:var(--muted);{% endif %}">SENSEX</a>
-      <a href="?index=BANKNIFTY{% if filter_option != 'all' %}&filter={{ filter_option }}{% endif %}{% if trend_filter != 'all' %}&sentiment={{ trend_filter }}{% endif %}{% if date_from %}&date_from={{ date_from }}{% endif %}{% if date_to %}&date_to={{ date_to }}{% endif %}"
+      <a href="?index=BANKNIFTY{% if filter_option != 'all' %}&filter={{ filter_option }}{% endif %}{{ day_qs }}{% if trend_filter != 'all' %}&sentiment={{ trend_filter }}{% endif %}{% if date_from %}&date_from={{ date_from }}{% endif %}{% if date_to %}&date_to={{ date_to }}{% endif %}"
          style="padding:5px 12px;border-radius:7px;font-size:11px;font-weight:700;text-decoration:none;
          {% if index == 'BANKNIFTY' %}background:var(--info);color:#fff;{% else %}color:var(--muted);{% endif %}">BANKNIFTY</a>
     </div>
+    <!-- Opening Candle Intelligence -->
+    <a href="/marketdata/history/?index={{ index }}&filter=30d" title="First 1M/3M/5M/15M candles of the last 30 sessions and what followed" style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:8px;font-size:11px;font-weight:700;text-decoration:none;background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);border:1px solid var(--border);color:var(--muted);">
+      <i class="bi bi-hourglass-top"></i> Opening Candles
+    </a>
     <!-- Filter toggle -->
     <button id="filterToggleBtn" onclick="toggleFilters()" style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer;
-      {% if f_is_filtered %}background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.4);color:var(--warning);{% else %}background:rgba(255,255,255,.04);border:1px solid var(--border);color:var(--muted);{% endif %}">
+      {% if f_is_filtered %}background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.4);color:var(--warning);{% else %}background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);border:1px solid var(--border);color:var(--muted);{% endif %}">
       <i class="bi bi-funnel{% if f_is_filtered %}-fill{% endif %}" id="filterIcon"></i>
       Filters
-      {% if f_is_filtered %}
-        {% with active_count=0 %}
-        <span class="filter-active-badge">
-          {% if filter_option != 'all' %}1{% elif date_from or date_to %}1{% elif trend_filter != 'all' %}1{% else %}·{% endif %}
-        </span>
-        {% endwith %}
-      {% endif %}
+      {% if active_filter_count %}<span class="filter-active-badge">{{ active_filter_count }}</span>{% elif f_is_filtered %}<span class="filter-active-badge">·</span>{% endif %}
     </button>
     <!-- Reset (only visible when filter active) -->
     {% if f_is_filtered %}
@@ -450,10 +576,11 @@ table.htbl tr:last-child td{border-bottom:none;}
     </a>
     {% endif %}
     <!-- Export -->
-    <button onclick="exportCSV()" style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:8px;background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.25);color:var(--success);font-size:11px;font-weight:700;cursor:pointer;">
-      <i class="bi bi-download"></i> <span>Export</span>
-    </button>
-    <!-- Sync -->
+    <a href="?{% if base_qs %}{{ base_qs }}{% else %}index={{ index }}{% endif %}&export=csv" title="Download every session matching the current filters (all pages) as CSV" style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:8px;background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.25);color:var(--success);font-size:11px;font-weight:700;text-decoration:none;">
+      <i class="bi bi-download"></i> <span>Export CSV</span>
+    </a>
+    {% if request.user.is_staff %}
+    <!-- Sync (staff only: it writes market data) -->
     <form id="syncForm" onsubmit="return false;" style="display:contents;">
       {% csrf_token %}
       <button type="button" id="syncBtn" onclick="doSync('{{ index }}')" style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:8px;background:var(--info);color:#fff;font-size:11px;font-weight:700;cursor:pointer;border:none;">
@@ -461,42 +588,199 @@ table.htbl tr:last-child td{border-bottom:none;}
       </button>
     </form>
     <!-- Fetch 15Y History -->
-    <button type="button" id="backfillBtn" onclick="doBackfill('{{ index }}')" title="Download up to 15 years of daily OHLCV data" style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:8px;background:rgba(139,92,246,.12);border:1px solid rgba(139,92,246,.35);color:#a78bfa;font-size:11px;font-weight:700;cursor:pointer;">
+    <button type="button" id="backfillBtn" onclick="doBackfill('{{ index }}')" title="Download up to 15 years of daily OHLCV data" style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:8px;background:rgba(139,92,246,.12);border:1px solid rgba(139,92,246,.35);color:light-dark(#6D28D9,#a78bfa);font-size:11px;font-weight:700;cursor:pointer;">
       <i class="bi bi-database-fill-down" id="backfillIcon"></i> <span id="backfillLabel">Fetch 15Y</span>
     </button>
     <!-- Backfill progress bar (hidden until active) -->
     <div id="backfillProgress" style="display:none;align-items:center;gap:8px;width:100%;">
-      <div style="flex:1;height:5px;background:rgba(255,255,255,.06);border-radius:3px;overflow:hidden;">
+      <div style="flex:1;height:5px;background:color-mix(in srgb,var(--text,#FFFFFF) 6%,transparent);border-radius:3px;overflow:hidden;">
         <div id="backfillBar" style="height:100%;width:0%;background:linear-gradient(90deg,#8b5cf6,#a78bfa);border-radius:3px;transition:width .4s ease;"></div>
       </div>
-      <span id="backfillMsg" style="font-size:10px;color:#a78bfa;white-space:nowrap;font-family:var(--mono);">0%</span>
+      <span id="backfillMsg" style="font-size:10px;color:light-dark(#6D28D9,#a78bfa);white-space:nowrap;font-family:var(--mono);">0%</span>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- ── Option-buyer playbook (period view; sentiment/pattern filters don't apply here) ── -->
+{% if buyer %}
+<section class="pb">
+  <div class="pb-head">
+    <div>
+      <div class="pb-kicker">Option-buyer playbook · historical context, not a trade signal</div>
+      <h2 class="pb-title">How {{ index }} has moved{% if day %} on {{ day_name }}s{% endif %} — and whether that was enough for buyers</h2>
+      <p class="pb-sub">{{ buyer.sessions }} completed sessions in this period. “Moved enough” means the close finished more than ±0.3% from the previous close — a move that matters, not proof a bought option made money. The VIX-implied move below is the closer check on whether buyers got paid.</p>
+    </div>
+    <div class="pb-periods" role="group" aria-label="Period">
+      {% for p, lbl in pb_periods %}<a href="?index={{ index }}&filter={{ p }}{% if trend_filter and trend_filter != 'all' %}&sentiment={{ trend_filter }}{% endif %}{{ day_qs }}" class="{% if filter_option == p %}on{% endif %}">{{ lbl }}</a>{% endfor %}
     </div>
   </div>
-</div>
 
-<!-- ── Context strip: unique data not shown in Pattern Intelligence ── -->
-<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;padding:9px 16px;background:var(--bg-card);border:1px solid var(--border);border-radius:12px;font-size:11px;">
-  <span style="font-size:9px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted-2);">{{ filter_option|upper|default:"ALL TIME" }} · {{ f_total }} sessions</span>
-  <span style="width:1px;height:14px;background:var(--border);"></span>
-  <span style="color:var(--muted-2);">Avg CE move <b style="color:var(--success);font-family:var(--mono);">+{{ f_avg_ce }}%</b></span>
-  <span style="color:var(--muted-2);">Avg PE move <b style="color:var(--danger);font-family:var(--mono);">-{{ f_avg_pe }}%</b></span>
-  <span style="color:var(--muted-2);">Avg range <b style="color:var(--muted);font-family:var(--mono);">{{ f_avg_rng|floatformat:0 }} pts</b></span>
-  <span style="color:var(--muted-2);">Trend Eff <b style="color:var(--info);font-family:var(--mono);">{{ f_avg_efficiency }}%</b></span>
-  {% if last_alltime_date %}<span style="margin-left:auto;font-size:9px;color:var(--muted-2);">Last record <b style="color:var(--muted);">{{ last_alltime_date|date:"d M Y" }}</b></span>{% endif %}
-</div>
+  {% if buyer.implied or buyer.today_context %}
+  <div class="pb-top">
+    {% if buyer.implied %}{% with im=buyer.implied %}
+    <div class="pb-card">
+      <div class="pb-card-h"><span>Did buyers get paid? <span class="pb-muted">actual move vs VIX-implied move</span></span><span class="pb-n">n={{ im.n }}</span></div>
+      {% if im.n %}
+      <div class="pb-big">
+        <div title="Share of sessions whose high–low range reached the VIX-implied one-day move">
+          <span class="pb-l">Range reached implied</span>
+          <b class="{% if im.range_beat_pct >= 60 %}good{% elif im.range_beat_pct < 45 %}bad{% endif %}">{{ im.range_beat_pct }}%</b>
+          <small>of {{ im.n }} sessions</small>
+        </div>
+        <div title="Share of sessions whose close-to-close move was at least the VIX-implied one-day move">
+          <span class="pb-l">Close beat implied</span>
+          <b class="{% if im.close_beat_pct >= 50 %}good{% elif im.close_beat_pct < 30 %}bad{% endif %}">{{ im.close_beat_pct }}%</b>
+          <small>of {{ im.n }} sessions</small>
+        </div>
+        <div>
+          <span class="pb-l">Implied vs actual</span>
+          <b>±{{ im.avg_implied_pts }}</b>
+          <small>avg implied · avg range {{ im.avg_range_pts }} pts</small>
+        </div>
+      </div>
+      {% if im.verdict %}<p class="pb-verdict">{{ im.verdict }}</p>{% endif %}
+      <p class="pb-note">Implied 1-day move = previous close × VIX ÷ √252 — roughly what option prices already expect. Premium is priced for that move, so a buyer needs the index to travel at least that far; days that fall short tend to lose to time decay.</p>
+      {% else %}
+      <p class="pb-note">No sessions in this period have a stored VIX, so the implied move can't be measured.</p>
+      {% endif %}
+    </div>
+    {% endwith %}{% endif %}
 
-<!-- Historical context is not an executable option entry. Live option inputs belong to the chain/war room. -->
-<div style="display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:16px;padding:11px 14px;background:rgba(245,158,11,.07);border:1px solid rgba(245,158,11,.25);border-radius:12px;">
-  <i class="bi bi-shield-check" style="color:var(--warning);font-size:15px;margin-top:1px;"></i>
-  <div style="flex:1;min-width:220px;">
-    <div style="font-size:11px;font-weight:800;color:var(--warning);">Historical context only</div>
-    <div style="font-size:10px;line-height:1.5;color:var(--muted);margin-top:2px;">Index history can show direction and regime patterns. It does not confirm an option entry, premium, spread, IV, liquidity, or expiry risk.</div>
+    {% if buyer.today_context %}{% with tc=buyer.today_context %}
+    <div class="pb-card pb-like{% if not tc.enough %} thin{% endif %}">
+      <div class="pb-card-h"><span>Days like today</span><span class="pb-n">n={{ tc.n }}</span></div>
+      {% if tc.label %}<div class="pb-muted" style="margin:-4px 0 10px">{{ tc.label }}</div>{% endif %}
+      {% if tc.n %}
+      <div class="pb-big">
+        <div><span class="pb-l">Moved enough</span><b>{{ tc.tradable_pct }}%</b><small>beyond ±0.3% · n={{ tc.n }}</small></div>
+        <div><span class="pb-l">Range reached implied</span><b>{% if tc.range_beat_pct is not None %}{{ tc.range_beat_pct }}%{% else %}—{% endif %}</b><small>n={{ tc.n }}</small></div>
+      </div>
+      {% endif %}
+      {% if not tc.enough %}<div class="pb-warn"><i class="bi bi-exclamation-triangle"></i> Too few cases (n={{ tc.n }}, need 30+) — treat these numbers as anecdote, not a pattern.</div>{% endif %}
+      {% if tc.note %}<p class="pb-note">{{ tc.note }}</p>{% endif %}
+    </div>
+    {% endwith %}{% endif %}
   </div>
-  <a href="/option-chain/?index={{ index }}" style="display:inline-flex;align-items:center;gap:5px;padding:6px 10px;border-radius:7px;background:rgba(59,130,246,.12);border:1px solid rgba(59,130,246,.35);color:var(--info);font-size:10px;font-weight:800;text-decoration:none;white-space:nowrap;">
-    <i class="bi bi-grid-3x3-gap"></i> Check option chain
-  </a>
-</div>
+  {% endif %}
 
+  <div class="pb-kpis">
+    <div class="pb-kpi {% if buyer.tradable_pct >= 65 %}good{% elif buyer.tradable_pct < 50 %}bad{% endif %}" title="Sessions whose close finished more than ±0.3% from the previous close">
+      <span class="pb-l">Moved enough</span><b>{{ buyer.tradable_pct }}%</b><small>{{ buyer.flat_pct }}% flat — theta days · n={{ buyer.sessions }}</small>
+    </div>
+    <div class="pb-kpi" title="Average high–low range; median in brackets">
+      <span class="pb-l">Avg day range</span><b>{{ buyer.avg_range }} <em>pts</em></b><small>median {{ buyer.median_range }} pts</small>
+    </div>
+    <div class="pb-kpi" title="Average absolute close-to-close move">
+      <span class="pb-l">Avg close move</span><b>{{ buyer.avg_move }} <em>pts</em></b><small>up days +{{ f_avg_ce }}% · down days −{{ f_avg_pe }}%</small>
+    </div>
+    <div class="pb-kpi" title="Sessions whose high–low range was at least 1% of price">
+      <span class="pb-l">Wide-range days (≥1%)</span><b>{{ buyer.big_range_pct }}%</b><small>{{ buyer.trend_pct }}% clean trend days</small>
+    </div>
+    <div class="pb-kpi" title="Open at least 0.3% away from the previous close">
+      <span class="pb-l">Gap opens (±0.3%)</span><b>{{ buyer.gap_pct }}%</b><small><span class="up">▲ {{ buyer.gap_up_pct }}%</span> · <span class="dn">▼ {{ buyer.gap_dn_pct }}%</span></small>
+    </div>
+  </div>
+
+  {% if buyer.vix_regimes %}
+  <div class="pb-card" style="margin-bottom:14px">
+    <div class="pb-card-h"><span>By VIX level <span class="pb-muted">higher VIX = pricier premium, so the move has to be bigger</span></span></div>
+    <table class="pb-wd pb-vx no-vb">
+      <thead><tr><th>India VIX</th><th class="num">Sessions</th><th class="num">Moved enough</th><th class="num">Avg range</th><th class="num">Range ≥ implied</th><th class="num">Close ≥ implied</th></tr></thead>
+      <tbody>
+      {% for v in buyer.vix_regimes %}
+        <tr class="{% if v.is_current %}cur{% endif %}">
+          <td>{{ v.label }}{% if v.is_current %}<span class="pb-tag now">Now</span>{% endif %}</td>
+          <td class="num">{{ v.n }}</td>
+          {% if v.n %}
+          <td class="num"><b>{{ v.tradable_pct }}%</b></td>
+          <td class="num">{{ v.avg_range }}</td>
+          <td class="num">{% if v.range_beat_pct is not None %}{{ v.range_beat_pct }}%{% else %}—{% endif %}</td>
+          <td class="num">{% if v.close_beat_pct is not None %}{{ v.close_beat_pct }}%{% else %}—{% endif %}</td>
+          {% else %}
+          <td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td>
+          {% endif %}
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <p class="pb-note">Each row only counts sessions with a stored VIX. Rows with few sessions (small n) can swing a lot — read them as rough context.</p>
+  </div>
+  {% endif %}
+
+  <div class="pb-grid">
+    <div class="pb-card">
+      <div class="pb-card-h"><span>By weekday</span>{% if buyer.best_day %}<span class="pb-tag good">Moved most: {{ buyer.best_day }}</span>{% endif %}{% if buyer.worst_day %}<span class="pb-tag bad">Moved least: {{ buyer.worst_day }}</span>{% endif %}</div>
+      <table class="pb-wd pb-wday no-vb">
+        <thead><tr><th>Day</th><th>Sessions</th><th>Moved enough</th><th>Up / Down / Flat</th><th>Avg range</th><th>Avg move</th></tr></thead>
+        <tbody>
+        {% for w in buyer.by_weekday %}
+          <tr class="{% if w.is_best %}best{% elif w.is_worst %}worst{% endif %}">
+            <td><a href="?index={{ index }}&filter={{ filter_option }}&day={{ w.slug }}{% if qs_keep_range %}&{{ qs_keep_range }}{% endif %}" title="Show every {{ w.name }} session in this period">{{ w.name }}</a>{% if w.is_expiry_day %}<span class="pb-exp">Expiry</span>{% endif %}</td>
+            <td class="num">{{ w.sessions }}</td>
+            <td class="num"><b>{{ w.tradable_pct }}%</b></td>
+            <td><div class="pb-split" title="Up {{ w.ce_pct }}% · Down {{ w.pe_pct }}% · Flat {{ w.flat_pct }}%"><span class="ce" style="width:{{ w.ce_pct }}%"></span><span class="pe" style="width:{{ w.pe_pct }}%"></span><span class="fl" style="width:{{ w.flat_pct }}%"></span></div></td>
+            <td><div class="pb-rng"><span style="width:{{ w.range_bar }}%"></span></div><span class="num">{{ w.avg_range }}</span></td>
+            <td class="num">{{ w.avg_move }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      <p class="pb-note">{% if buyer.min_sessions_note %}{{ buyer.min_sessions_note }}{% else %}A day is only flagged when it has enough sessions and differs clearly from the period average.{% endif %}</p>
+      <div class="pb-exp-cmp">
+        <div><span class="pb-l">{{ buyer.expiry_label|default:"Expiry days" }}</span><b>{{ buyer.expiry.tradable_pct }}%</b> moved enough · range {{ buyer.expiry.avg_range }} · move {{ buyer.expiry.avg_move }} <small>(n={{ buyer.expiry.sessions }})</small></div>
+        <div><span class="pb-l">Other days</span><b>{{ buyer.non_expiry.tradable_pct }}%</b> moved enough · range {{ buyer.non_expiry.avg_range }} · move {{ buyer.non_expiry.avg_move }} <small>(n={{ buyer.non_expiry.sessions }})</small></div>
+      </div>
+    </div>
+
+    <div class="pb-card">
+      <div class="pb-card-h"><span>How big are daily moves?</span><span class="pb-muted">close-to-close % · n={{ buyer.sessions }}</span></div>
+      <ul class="pb-dist">
+        {% for d in buyer.distribution %}
+        <li class="{{ d.tone }}"><span class="pb-dl">{{ d.label }}</span><span class="pb-db"><span style="width:{{ d.bar }}%"></span></span><span class="pb-dv">{{ d.count }} <small>{{ d.pct }}%</small></span></li>
+        {% endfor %}
+      </ul>
+      <p class="pb-note">Flat days (±0.3%) are where option buyers usually lose to time decay.</p>
+    </div>
+  </div>
+
+  {% if buyer.gap_follow or buyer.after_big_move %}
+  <div class="pb-row2">
+    {% if buyer.gap_follow %}{% with gu=buyer.gap_follow.up gd=buyer.gap_follow.down %}
+    <div class="pb-card">
+      <div class="pb-card-h"><span>After a gap open <span class="pb-muted">open ≥0.3% from previous close</span></span></div>
+      <div class="pb-mini">
+        <div><span class="pb-l"><span class="up">▲</span> Gap up · n={{ gu.n|default:0 }}</span>
+          {% if gu.n %}Kept going (closed above open) <b>{{ gu.continued_pct }}%</b> · filled the gap <b>{{ gu.filled_pct }}%</b> · avg gap <b>+{{ gu.avg_gap_pts }}</b> pts{% else %}No gap-up opens in this period.{% endif %}</div>
+        <div><span class="pb-l"><span class="dn">▼</span> Gap down · n={{ gd.n|default:0 }}</span>
+          {% if gd.n %}Kept going (closed below open) <b>{{ gd.continued_pct }}%</b> · filled the gap <b>{{ gd.filled_pct }}%</b> · avg gap <b>{{ gd.avg_gap_pts }}</b> pts{% else %}No gap-down opens in this period.{% endif %}</div>
+      </div>
+      <p class="pb-note">“Filled” = price traded back to the previous close during the day. Chasing a gap that often fills is how buyers get trapped.</p>
+    </div>
+    {% endwith %}{% endif %}
+
+    {% if buyer.after_big_move %}{% with bu=buyer.after_big_move.up bd=buyer.after_big_move.down %}
+    <div class="pb-card">
+      <div class="pb-card-h"><span>The day after a big move <span class="pb-muted">close ≥1% from previous close</span></span></div>
+      <div class="pb-mini">
+        <div><span class="pb-l"><span class="up">▲</span> After a ≥1% up day · n={{ bu.n|default:0 }}</span>
+          {% if bu.n %}Next day up again <b>{{ bu.next_same_pct }}%</b> · reversed <b>{{ bu.next_reverse_pct }}%</b> · range <b>{{ bu.next_range_ratio }}×</b> the period average{% else %}No ≥1% up days in this period.{% endif %}</div>
+        <div><span class="pb-l"><span class="dn">▼</span> After a ≥1% down day · n={{ bd.n|default:0 }}</span>
+          {% if bd.n %}Next day down again <b>{{ bd.next_same_pct }}%</b> · reversed <b>{{ bd.next_reverse_pct }}%</b> · range <b>{{ bd.next_range_ratio }}×</b> the period average{% else %}No ≥1% down days in this period.{% endif %}</div>
+      </div>
+      <p class="pb-note">A range above 1× means the next session usually still had room to move; the direction split shows whether it tended to continue or snap back.</p>
+    </div>
+    {% endwith %}{% endif %}
+  </div>
+  {% endif %}
+
+  <div class="pb-foot">
+    <i class="bi bi-shield-check"></i>
+    <span>Historical context only — it shows how the index has behaved, not whether a specific option entry, premium, IV or liquidity is right today.</span>
+    <a href="/option-chain/?index={{ index }}">Check live option chain <i class="bi bi-arrow-right"></i></a>
+  </div>
+</section>
+{% endif %}
 <!-- ── 15-Year Interactive Chart ── -->
 <style>
 .hc-wrap{background:var(--bg-card);border:1px solid var(--border);border-radius:16px;padding:18px;margin-bottom:16px;}
@@ -513,17 +797,17 @@ table.htbl tr:last-child td{border-bottom:none;}
 .hc-kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:12px;}
 @media(max-width:700px){.hc-kpis{grid-template-columns:repeat(3,1fr);}}
 @media(max-width:420px){.hc-kpis{grid-template-columns:repeat(2,1fr);}}
-.hc-kpi{background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:10px;padding:10px 12px;}
+.hc-kpi{background:color-mix(in srgb,var(--text,#FFFFFF) 3%,transparent);border:1px solid var(--border);border-radius:10px;padding:10px 12px;}
 .hc-kpi-lbl{font-size:9px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--muted-2);margin-bottom:4px;}
 .hc-kpi-val{font-size:17px;font-weight:800;font-family:var(--mono);}
 .hc-kpi-sub{font-size:9px;color:var(--muted-2);margin-top:2px;}
 /* Annual returns heatmap */
-.hc-returns{background:rgba(255,255,255,.02);border:1px solid var(--border);border-radius:12px;padding:14px;margin-top:12px;}
+.hc-returns{background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent);border:1px solid var(--border);border-radius:12px;padding:14px;margin-top:12px;}
 .hc-returns-title{font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--muted-2);margin-bottom:10px;}
 .hc-years-grid{display:flex;flex-direction:column;gap:5px;}
 .hc-year-row{display:flex;align-items:center;gap:6px;}
 .hc-year-lbl{font-size:10px;font-weight:700;font-family:var(--mono);color:var(--muted);width:38px;flex-shrink:0;}
-.hc-year-bar-wrap{flex:1;height:22px;background:rgba(255,255,255,.04);border-radius:4px;overflow:hidden;position:relative;}
+.hc-year-bar-wrap{flex:1;height:22px;background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);border-radius:4px;overflow:hidden;position:relative;}
 .hc-year-bar{height:100%;border-radius:4px;transition:width .6s ease;}
 .hc-year-bar.up{background:linear-gradient(90deg,rgba(34,197,94,.5),rgba(34,197,94,.8));}
 .hc-year-bar.dn{background:linear-gradient(90deg,rgba(239,68,68,.5),rgba(239,68,68,.8));}
@@ -755,35 +1039,36 @@ table.htbl tr:last-child td{border-bottom:none;}
     </div>
     <div>
       <div style="font-size:13px;font-weight:800;color:var(--text);">Pattern Intelligence</div>
-      <div style="font-size:10px;color:var(--muted-2);">{% if f_is_filtered %}{{ f_total }} filtered sessions{% else %}{{ f_total }} sessions · all records{% endif %} · {{ total_streaks }} streak runs</div>
+      <div style="font-size:10px;color:var(--muted-2);">{% if f_is_filtered %}{{ f_total }} filtered sessions{% else %}{{ f_total }} sessions · all records{% endif %} · streak odds use full history ({{ total_streaks }} runs)</div>
     </div>
     <!-- Fullscreen toggle -->
     <button onclick="togglePIFullscreen()" id="piFsBtn" title="Full screen"
-      style="margin-left:auto;padding:5px 10px;border-radius:7px;background:rgba(255,255,255,.04);border:1px solid var(--border);color:var(--muted);font-size:11px;cursor:pointer;display:flex;align-items:center;gap:5px;">
+      style="margin-left:auto;padding:5px 10px;border-radius:7px;background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);border:1px solid var(--border);color:var(--muted);font-size:11px;cursor:pointer;display:flex;align-items:center;gap:5px;">
       <i class="bi bi-fullscreen" id="piFsIcon"></i><span id="piFsTxt" style="font-size:10px;">Full Screen</span>
     </button>
     <!-- Today prediction badge -->
-    <div style="margin-left:auto;padding:8px 18px;border-radius:12px;text-align:center;
+    <div class="pi-today-badge" style="margin-left:auto;padding:8px 18px;border-radius:12px;text-align:center;
       {% if today_dir == 'BULLISH' %}background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.3);
       {% elif today_dir == 'BEARISH' %}background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.3);
       {% else %}background:rgba(100,116,139,.1);border:1px solid rgba(100,116,139,.25);{% endif %}">
       <div style="font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;
-        {% if today_dir == 'BULLISH' %}color:rgba(34,197,94,.7);{% elif today_dir == 'BEARISH' %}color:rgba(239,68,68,.7);{% else %}color:var(--muted-2);{% endif %}">Historical Bias</div>
+        {% if today_dir == 'BULLISH' %}color:light-dark(#15803D,rgba(34,197,94,.7));{% elif today_dir == 'BEARISH' %}color:light-dark(#B91C1C,rgba(239,68,68,.7));{% else %}color:var(--muted-2);{% endif %}">Streak lean</div>
       <div style="font-size:17px;font-weight:900;line-height:1.2;
         {% if today_dir == 'BULLISH' %}color:var(--success);{% elif today_dir == 'BEARISH' %}color:var(--danger);{% else %}color:var(--muted);{% endif %}">
         {% if today_dir == 'BULLISH' %}▲ BULLISH{% elif today_dir == 'BEARISH' %}▼ BEARISH{% else %}→ NEUTRAL{% endif %}
       </div>
       <div style="font-size:10px;font-weight:700;margin-top:2px;
         {% if today_dir == 'BULLISH' %}color:var(--success);{% elif today_dir == 'BEARISH' %}color:var(--danger);{% else %}color:var(--muted-2);{% endif %}">
-        {{ today_conf }}% historical confidence
+        {% if today_dir == 'NEUTRAL' %}no edge · coin flip{% else %}{{ today_conf }}% of past cases{% endif %}
       </div>
+      <div style="font-size:9px;color:var(--muted-2);margin-top:2px;">context, not a signal</div>
     </div>
   </div>
 
   <!-- 3 count cards -->
-  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px;">
+  <div class="pi-count-grid" style="margin-bottom:14px;">
     <div style="background:rgba(34,197,94,.06);border:1px solid rgba(34,197,94,.18);border-radius:10px;padding:10px 14px;">
-      <div style="font-size:9px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:rgba(34,197,94,.65);">Bullish Days (pts +)</div>
+      <div style="font-size:9px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:light-dark(#15803D,rgba(34,197,94,.65));">Bullish Days (pts +)</div>
       <div style="display:flex;align-items:baseline;gap:5px;margin-top:4px;">
         <span style="font-size:28px;font-weight:900;font-family:var(--mono);color:var(--success);line-height:1;">{{ f_bull }}</span>
         <span style="font-size:11px;color:var(--muted-2);">{{ f_bull_pct }}%</span>
@@ -791,12 +1076,12 @@ table.htbl tr:last-child td{border-bottom:none;}
       <div style="font-size:10px;color:var(--muted-2);margin-top:5px;">
         Avg pts <b style="color:var(--success);">+{{ f_avg_ce_pts }}</b> &nbsp;·&nbsp; Avg move <b style="color:var(--success);">+{{ f_avg_ce }}%</b>
       </div>
-      <div style="height:3px;border-radius:2px;background:rgba(255,255,255,.06);margin-top:8px;overflow:hidden;">
+      <div style="height:3px;border-radius:2px;background:color-mix(in srgb,var(--text,#FFFFFF) 6%,transparent);margin-top:8px;overflow:hidden;">
         <div style="height:100%;border-radius:2px;background:var(--success);width:{{ f_bull_pct }}%;"></div>
       </div>
     </div>
     <div style="background:rgba(239,68,68,.06);border:1px solid rgba(239,68,68,.18);border-radius:10px;padding:10px 14px;">
-      <div style="font-size:9px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:rgba(239,68,68,.65);">Bearish Days (pts -)</div>
+      <div style="font-size:9px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:light-dark(#B91C1C,rgba(239,68,68,.65));">Bearish Days (pts -)</div>
       <div style="display:flex;align-items:baseline;gap:5px;margin-top:4px;">
         <span style="font-size:28px;font-weight:900;font-family:var(--mono);color:var(--danger);line-height:1;">{{ f_bear }}</span>
         <span style="font-size:11px;color:var(--muted-2);">{{ f_bear_pct }}%</span>
@@ -804,12 +1089,12 @@ table.htbl tr:last-child td{border-bottom:none;}
       <div style="font-size:10px;color:var(--muted-2);margin-top:5px;">
         Avg pts <b style="color:var(--danger);">-{{ f_avg_pe_pts }}</b> &nbsp;·&nbsp; Avg move <b style="color:var(--danger);">-{{ f_avg_pe }}%</b>
       </div>
-      <div style="height:3px;border-radius:2px;background:rgba(255,255,255,.06);margin-top:8px;overflow:hidden;">
+      <div style="height:3px;border-radius:2px;background:color-mix(in srgb,var(--text,#FFFFFF) 6%,transparent);margin-top:8px;overflow:hidden;">
         <div style="height:100%;border-radius:2px;background:var(--danger);width:{{ f_bear_pct }}%;"></div>
       </div>
     </div>
     <div style="background:rgba(100,116,139,.06);border:1px solid rgba(100,116,139,.18);border-radius:10px;padding:10px 14px;">
-      <div style="font-size:9px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:rgba(100,116,139,.7);">Neutral Days (pts 0)</div>
+      <div style="font-size:9px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:light-dark(#64748B,rgba(100,116,139,.7));">Neutral Days (pts 0)</div>
       <div style="display:flex;align-items:baseline;gap:5px;margin-top:4px;">
         <span style="font-size:28px;font-weight:900;font-family:var(--mono);color:var(--muted);line-height:1;">{{ f_neut }}</span>
         <span style="font-size:11px;color:var(--muted-2);">{{ f_neut_pct }}%</span>
@@ -817,7 +1102,7 @@ table.htbl tr:last-child td{border-bottom:none;}
       <div style="font-size:10px;color:var(--muted-2);margin-top:5px;">
         Avg range <b style="color:var(--muted);">{{ f_avg_rng }} pts</b>
       </div>
-      <div style="height:3px;border-radius:2px;background:rgba(255,255,255,.06);margin-top:8px;overflow:hidden;">
+      <div style="height:3px;border-radius:2px;background:color-mix(in srgb,var(--text,#FFFFFF) 6%,transparent);margin-top:8px;overflow:hidden;">
         <div style="height:100%;border-radius:2px;background:var(--muted-2);width:{{ f_neut_pct }}%;"></div>
       </div>
     </div>
@@ -826,7 +1111,7 @@ table.htbl tr:last-child td{border-bottom:none;}
   <!-- Bias bar -->
   <div style="display:flex;align-items:center;gap:8px;margin-bottom:16px;">
     <span style="font-size:9px;color:var(--success);font-weight:700;white-space:nowrap;">▲ {{ f_bull_pct }}%</span>
-    <div style="flex:1;height:7px;border-radius:4px;overflow:hidden;background:rgba(255,255,255,.04);display:flex;">
+    <div style="flex:1;height:7px;border-radius:4px;overflow:hidden;background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);display:flex;">
       <div style="height:100%;background:linear-gradient(90deg,#16a34a,#22c55e);width:{{ f_bull_pct }}%;transition:width .5s;"></div>
       <div style="height:100%;background:rgba(100,116,139,.4);width:{{ f_neut_pct }}%;transition:width .5s;"></div>
       <div style="height:100%;background:linear-gradient(90deg,#ef4444,#dc2626);width:{{ f_bear_pct }}%;transition:width .5s;"></div>
@@ -838,7 +1123,7 @@ table.htbl tr:last-child td{border-bottom:none;}
   <div class="pi-streak-grid" style="margin-bottom:14px;">
     <!-- Bull streak -->
     <div style="background:rgba(34,197,94,.04);border:1px solid rgba(34,197,94,.2);border-radius:12px;padding:14px;">
-      <div style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:rgba(34,197,94,.65);margin-bottom:10px;">▲ Bullish Streak Pattern</div>
+      <div style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:light-dark(#15803D,rgba(34,197,94,.65));margin-bottom:10px;">▲ Bullish Streak Pattern</div>
       <div style="display:flex;gap:6px;margin-bottom:10px;">
         <div style="flex:1;text-align:center;padding:8px 4px;background:rgba(34,197,94,.07);border-radius:8px;">
           <div style="font-size:24px;font-weight:900;font-family:var(--mono);color:var(--success);line-height:1;">{{ avg_bull_streak }}</div>
@@ -853,17 +1138,17 @@ table.htbl tr:last-child td{border-bottom:none;}
         </a>
         <div style="flex:1;text-align:center;padding:8px 4px;background:rgba(34,197,94,.07);border-radius:8px;">
           <div style="font-size:24px;font-weight:900;font-family:var(--mono);color:var(--success);line-height:1;">{{ bull_continues_pct }}<span style="font-size:12px;">%</span></div>
-          <div style="font-size:9px;color:var(--muted-2);margin-top:3px;">Continues</div>
+          <div style="font-size:9px;color:var(--muted-2);margin-top:3px;" title="Next trading day went the same way">Next day same</div>
         </div>
       </div>
-      {% if max_bull_label %}<div style="font-size:9px;color:rgba(34,197,94,.6);margin-bottom:7px;"><i class="bi bi-calendar3" style="font-size:8px;"></i> Max: {{ max_bull_label }}</div>{% endif %}
+      {% if max_bull_label %}<div style="font-size:9px;color:light-dark(#15803D,rgba(34,197,94,.6));margin-bottom:7px;"><i class="bi bi-calendar3" style="font-size:8px;"></i> Max: {{ max_bull_label }}</div>{% endif %}
       <div style="display:flex;justify-content:space-between;font-size:10px;padding-top:8px;border-top:1px solid rgba(34,197,94,.1);">
-        <span style="color:var(--muted-2);">Reverses bear</span><b style="color:var(--danger);">{{ bull_reverses_pct }}%</b>
+        <span style="color:var(--muted-2);" title="After a bullish day, the next day closed lower">Next day bearish</span><b style="color:var(--danger);">{{ bull_reverses_pct }}%</b>
       </div>
     </div>
     <!-- Bear streak -->
     <div style="background:rgba(239,68,68,.04);border:1px solid rgba(239,68,68,.2);border-radius:12px;padding:14px;">
-      <div style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:rgba(239,68,68,.65);margin-bottom:10px;">▼ Bearish Streak Pattern</div>
+      <div style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:light-dark(#B91C1C,rgba(239,68,68,.65));margin-bottom:10px;">▼ Bearish Streak Pattern</div>
       <div style="display:flex;gap:6px;margin-bottom:10px;">
         <div style="flex:1;text-align:center;padding:8px 4px;background:rgba(239,68,68,.07);border-radius:8px;">
           <div style="font-size:24px;font-weight:900;font-family:var(--mono);color:var(--danger);line-height:1;">{{ avg_bear_streak }}</div>
@@ -878,12 +1163,12 @@ table.htbl tr:last-child td{border-bottom:none;}
         </a>
         <div style="flex:1;text-align:center;padding:8px 4px;background:rgba(239,68,68,.07);border-radius:8px;">
           <div style="font-size:24px;font-weight:900;font-family:var(--mono);color:var(--danger);line-height:1;">{{ bear_continues_pct }}<span style="font-size:12px;">%</span></div>
-          <div style="font-size:9px;color:var(--muted-2);margin-top:3px;">Continues</div>
+          <div style="font-size:9px;color:var(--muted-2);margin-top:3px;" title="Next trading day went the same way">Next day same</div>
         </div>
       </div>
-      {% if max_bear_label %}<div style="font-size:9px;color:rgba(239,68,68,.6);margin-bottom:7px;"><i class="bi bi-calendar3" style="font-size:8px;"></i> Max: {{ max_bear_label }}</div>{% endif %}
+      {% if max_bear_label %}<div style="font-size:9px;color:light-dark(#B91C1C,rgba(239,68,68,.6));margin-bottom:7px;"><i class="bi bi-calendar3" style="font-size:8px;"></i> Max: {{ max_bear_label }}</div>{% endif %}
       <div style="display:flex;justify-content:space-between;font-size:10px;padding-top:8px;border-top:1px solid rgba(239,68,68,.1);">
-        <span style="color:var(--muted-2);">Reverses bull</span><b style="color:var(--success);">{{ bear_reverses_pct }}%</b>
+        <span style="color:var(--muted-2);" title="After a bearish day, the next day closed higher">Next day bullish</span><b style="color:var(--success);">{{ bear_reverses_pct }}%</b>
       </div>
     </div>
   </div>
@@ -913,11 +1198,11 @@ table.htbl tr:last-child td{border-bottom:none;}
       {% if today_dir == 'BULLISH' %}background:rgba(34,197,94,.15);color:var(--success);
       {% elif today_dir == 'BEARISH' %}background:rgba(239,68,68,.15);color:var(--danger);
       {% else %}background:rgba(100,116,139,.1);color:var(--muted);{% endif %}">
-      {% if today_dir == 'BULLISH' %}CE bias{% elif today_dir == 'BEARISH' %}PE bias{% else %}WAIT{% endif %}
+      {% if today_dir == 'BULLISH' %}Up lean{% elif today_dir == 'BEARISH' %}Down lean{% else %}No edge{% endif %}
     </div>
   </div>
 
-  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:rgba(255,255,255,.02);">
+  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent);">
     <span style="font-size:9px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:var(--muted-2);margin-right:2px;">Buyer confirmation</span>
     <span style="font-size:10px;color:var(--muted);"><i class="bi bi-circle" style="color:var(--warning);"></i> Live spot direction</span>
     <span style="font-size:10px;color:var(--muted);"><i class="bi bi-circle" style="color:var(--warning);"></i> ATM premium + spread</span>
@@ -944,7 +1229,7 @@ table.htbl tr:last-child td{border-bottom:none;}
           </div>
           <!-- Net point move over the run -->
           <div style="font-size:9px;font-weight:800;font-family:var(--mono);margin-bottom:4px;
-            {% if s.dir == 'bull' %}color:rgba(34,197,94,.85);{% elif s.dir == 'bear' %}color:rgba(239,68,68,.85);{% else %}color:var(--muted-2);{% endif %}">
+            {% if s.dir == 'bull' %}color:light-dark(#15803D,rgba(34,197,94,.85));{% elif s.dir == 'bear' %}color:light-dark(#B91C1C,rgba(239,68,68,.85));{% else %}color:var(--muted-2);{% endif %}">
             {{ s.pts_label }}
           </div>
           <!-- Bar -->
@@ -958,19 +1243,20 @@ table.htbl tr:last-child td{border-bottom:none;}
           </div>
           <!-- Date label below bar -->
           <div style="font-size:8px;font-weight:600;text-align:center;margin-top:5px;line-height:1.3;
-            {% if s.dir == 'bull' %}color:rgba(34,197,94,.75);{% elif s.dir == 'bear' %}color:rgba(239,68,68,.75);{% else %}color:var(--muted-2);{% endif %}">
+            {% if s.dir == 'bull' %}color:light-dark(#15803D,rgba(34,197,94,.75));{% elif s.dir == 'bear' %}color:light-dark(#B91C1C,rgba(239,68,68,.75));{% else %}color:var(--muted-2);{% endif %}">
             {% if s.days == 1 %}
               {{ s.date_label }}
             {% else %}
               {{ s.date_label|truncatechars:14 }}
-            {% endif %}
-          </div>
+{% endif %}
+</div>
+
         </div>
         {% endfor %}
       </div>
     </div>
     <!-- Legend -->
-    <div style="display:flex;gap:14px;margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,.05);">
+    <div style="display:flex;gap:14px;margin-top:8px;padding-top:8px;border-top:1px solid var(--border,rgba(255,255,255,.05));">
       <span style="font-size:9px;color:var(--success);display:flex;align-items:center;gap:4px;"><span style="width:10px;height:10px;border-radius:2px;background:rgba(34,197,94,.3);display:inline-block;"></span>Bullish run</span>
       <span style="font-size:9px;color:var(--danger);display:flex;align-items:center;gap:4px;"><span style="width:10px;height:10px;border-radius:2px;background:rgba(239,68,68,.3);display:inline-block;"></span>Bearish run</span>
       <span style="font-size:9px;color:var(--muted-2);display:flex;align-items:center;gap:4px;"><span style="width:10px;height:10px;border-radius:2px;background:rgba(100,116,139,.2);display:inline-block;"></span>Neutral</span>
@@ -981,132 +1267,11 @@ table.htbl tr:last-child td{border-bottom:none;}
 
 </div>
 
-{% if top_bull_days or top_bear_days %}
-<div id="topSection" style="display:none;">
-<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:18px;">
-
-  <!-- TOP BULLISH DAYS -->
-  <div style="background:rgba(34,197,94,.05);border:1px solid rgba(34,197,94,.2);border-radius:14px;overflow:hidden;">
-    <div style="display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid rgba(34,197,94,.15);background:rgba(34,197,94,.07);">
-      <span style="width:28px;height:28px;border-radius:8px;background:rgba(34,197,94,.18);display:flex;align-items:center;justify-content:center;font-size:14px;">📈</span>
-      <div>
-        <div style="font-size:10px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--success);">Top Bullish Days</div>
-        <div style="font-size:10px;color:var(--muted-2);margin-top:1px;">Biggest BUY CE moves · {{ filter_option|upper }}</div>
-      </div>
-      <span style="margin-left:auto;padding:3px 10px;border-radius:20px;font-size:10px;font-weight:700;background:rgba(34,197,94,.12);color:var(--success);border:1px solid rgba(34,197,94,.25);">{{ bullish_days }} days</span>
-    </div>
-    <div style="padding:10px 14px;">
-      {% if top_bull_days %}
-      {% for rec in top_bull_days %}
-      <div style="display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:9px;margin-bottom:5px;background:rgba(34,197,94,.04);border:1px solid rgba(34,197,94,.1);">
-        <div style="flex-shrink:0;width:36px;height:36px;border-radius:8px;background:rgba(34,197,94,.12);display:flex;flex-direction:column;align-items:center;justify-content:center;">
-          <div style="font-size:12px;font-weight:900;color:var(--success);line-height:1;font-family:var(--mono);">{{ rec.date|date:"d" }}</div>
-          <div style="font-size:8px;color:rgba(34,197,94,.7);font-weight:700;">{{ rec.date|date:"M" }}</div>
-        </div>
-        <div style="flex:1;min-width:0;">
-          <div style="font-size:12px;font-weight:700;color:var(--text);">{{ rec.date|date:"d M Y" }} <span style="font-size:9px;color:var(--muted-2);">{{ rec.date|date:"l" }}</span></div>
-          <div style="display:flex;align-items:center;gap:6px;margin-top:3px;">
-            <div style="flex:1;height:4px;border-radius:3px;background:rgba(255,255,255,.06);overflow:hidden;">
-              <div style="height:100%;border-radius:3px;background:var(--success);width:{{ rec.snip_bar }}%;"></div>
-            </div>
-            <span style="font-size:11px;font-weight:900;font-family:var(--mono);color:var(--success);min-width:44px;text-align:right;">+{{ rec.snip_pc }}%</span>
-          </div>
-        </div>
-        <div style="text-align:right;flex-shrink:0;">
-          <div style="font-size:12px;font-weight:800;font-family:var(--mono);color:var(--text);">{{ rec.close }}</div>
-          <div style="font-size:9px;color:var(--muted-2);">Close</div>
-        </div>
-      </div>
-      {% endfor %}
-      {% else %}
-      <div style="text-align:center;padding:20px;color:var(--muted-2);font-size:11px;"><i class="bi bi-database-slash" style="font-size:20px;display:block;margin-bottom:6px;opacity:.3;"></i>No bullish days found</div>
-      {% endif %}
-    </div>
-    <!-- Bull summary footer -->
-    <div style="padding:8px 16px;border-top:1px solid rgba(34,197,94,.1);display:flex;gap:16px;font-size:10px;">
-      <span style="color:var(--muted-2);">Avg CE move: <b style="color:var(--success);">+{{ avg_ce_move }}%</b></span>
-      <span style="color:var(--muted-2);">Bull days: <b style="color:var(--success);">{{ bullish_percent }}%</b></span>
-    </div>
-  </div>
-
-  <!-- TOP BEARISH DAYS -->
-  <div style="background:rgba(239,68,68,.05);border:1px solid rgba(239,68,68,.2);border-radius:14px;overflow:hidden;">
-    <div style="display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid rgba(239,68,68,.15);background:rgba(239,68,68,.07);">
-      <span style="width:28px;height:28px;border-radius:8px;background:rgba(239,68,68,.18);display:flex;align-items:center;justify-content:center;font-size:14px;">📉</span>
-      <div>
-        <div style="font-size:10px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--danger);">Top Bearish Days</div>
-        <div style="font-size:10px;color:var(--muted-2);margin-top:1px;">Biggest BUY PE moves · {{ filter_option|upper }}</div>
-      </div>
-      <span style="margin-left:auto;padding:3px 10px;border-radius:20px;font-size:10px;font-weight:700;background:rgba(239,68,68,.1);color:var(--danger);border:1px solid rgba(239,68,68,.25);">{{ bearish_days }} days</span>
-    </div>
-    <div style="padding:10px 14px;">
-      {% if top_bear_days %}
-      {% for rec in top_bear_days %}
-      <div style="display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:9px;margin-bottom:5px;background:rgba(239,68,68,.04);border:1px solid rgba(239,68,68,.1);">
-        <div style="flex-shrink:0;width:36px;height:36px;border-radius:8px;background:rgba(239,68,68,.12);display:flex;flex-direction:column;align-items:center;justify-content:center;">
-          <div style="font-size:12px;font-weight:900;color:var(--danger);line-height:1;font-family:var(--mono);">{{ rec.date|date:"d" }}</div>
-          <div style="font-size:8px;color:rgba(239,68,68,.7);font-weight:700;">{{ rec.date|date:"M" }}</div>
-        </div>
-        <div style="flex:1;min-width:0;">
-          <div style="font-size:12px;font-weight:700;color:var(--text);">{{ rec.date|date:"d M Y" }} <span style="font-size:9px;color:var(--muted-2);">{{ rec.date|date:"l" }}</span></div>
-          <div style="display:flex;align-items:center;gap:6px;margin-top:3px;">
-            <div style="flex:1;height:4px;border-radius:3px;background:rgba(255,255,255,.06);overflow:hidden;">
-              <div style="height:100%;border-radius:3px;background:var(--danger);width:{{ rec.snip_bar }}%;"></div>
-            </div>
-            <span style="font-size:11px;font-weight:900;font-family:var(--mono);color:var(--danger);min-width:44px;text-align:right;">{{ rec.snip_pc }}%</span>
-          </div>
-        </div>
-        <div style="text-align:right;flex-shrink:0;">
-          <div style="font-size:12px;font-weight:800;font-family:var(--mono);color:var(--text);">{{ rec.close }}</div>
-          <div style="font-size:9px;color:var(--muted-2);">Close</div>
-        </div>
-      </div>
-      {% endfor %}
-      {% else %}
-      <div style="text-align:center;padding:20px;color:var(--muted-2);font-size:11px;"><i class="bi bi-database-slash" style="font-size:20px;display:block;margin-bottom:6px;opacity:.3;"></i>No bearish days found</div>
-      {% endif %}
-    </div>
-    <!-- Bear summary footer -->
-    <div style="padding:8px 16px;border-top:1px solid rgba(239,68,68,.1);display:flex;gap:16px;font-size:10px;">
-      <span style="color:var(--muted-2);">Avg PE move: <b style="color:var(--danger);">-{{ avg_pe_move }}%</b></span>
-      <span style="color:var(--muted-2);">Bear days: <b style="color:var(--danger);">{{ bearish_percent }}%</b></span>
-    </div>
-  </div>
-
-</div>
-
-<!-- Current streak pill -->
-{% if current_streak.count >= 2 %}
-<div style="display:flex;align-items:center;gap:10px;padding:10px 16px;border-radius:10px;margin-bottom:14px;
-  {% if current_streak.type == 'bull' %}background:rgba(34,197,94,.07);border:1px solid rgba(34,197,94,.2);
-  {% elif current_streak.type == 'bear' %}background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.2);
-  {% else %}background:rgba(100,116,139,.06);border:1px solid rgba(100,116,139,.2);{% endif %}">
-  <span style="font-size:18px;">{% if current_streak.type == 'bull' %}🔥{% elif current_streak.type == 'bear' %}❄️{% else %}➡️{% endif %}</span>
-  <div>
-    <div style="font-size:12px;font-weight:800;
-      {% if current_streak.type == 'bull' %}color:var(--success);{% elif current_streak.type == 'bear' %}color:var(--danger);{% else %}color:var(--muted);{% endif %}">
-      {{ current_streak.count }}-Day
-      {% if current_streak.type == 'bull' %}Bullish Streak{% elif current_streak.type == 'bear' %}Bearish Streak{% else %}Neutral Streak{% endif %}
-    </div>
-    <div style="font-size:10px;color:var(--muted-2);margin-top:1px;">
-      {% if current_streak.type == 'bull' %}Market has been consistently bullish — CE bias holds.
-      {% elif current_streak.type == 'bear' %}Market has been consistently bearish — PE bias holds.
-      {% else %}Market ranging — no clear directional bias.{% endif %}
-    </div>
-  </div>
-  <span style="margin-left:auto;font-size:22px;font-weight:900;font-family:var(--mono);
-    {% if current_streak.type == 'bull' %}color:var(--success);{% elif current_streak.type == 'bear' %}color:var(--danger);{% else %}color:var(--muted-2);{% endif %}">
-    {{ current_streak.count }}
-  </span>
-</div>
-{% endif %}
-</div><!-- end #topSection -->
-{% endif %}
 
 <!-- ── Filter panel ── -->
 <div class="filter-section {% if filter_option != 'all' or trend_filter != 'all' or date_from or date_to %}open{% endif %}" id="filterPanel">
   <div class="filter-summary">
-    <span style="font-size:9px;font-weight:700;color:var(--muted-2);text-transform:uppercase;letter-spacing:1px;margin-right:4px;">Summary</span>
+    <span style="font-size:9px;font-weight:700;color:var(--muted-2);text-transform:uppercase;letter-spacing:1px;margin-right:4px;" title="Direction only: any close above / below the previous close, however small. The playbook and weekday card use a ±0.3% deadband instead, so their up/down/flat counts differ.">Summary · direction, any size</span>
     <span class="fs-item"><span class="fs-dot" style="background:var(--success);"></span><span style="color:var(--muted-2);">Bull</span><b style="color:var(--success);font-family:var(--mono);">{{ f_bull }}</b></span>
     <span class="fs-item"><span class="fs-dot" style="background:var(--danger);"></span><span style="color:var(--muted-2);">Bear</span><b style="color:var(--danger);font-family:var(--mono);">{{ f_bear }}</b></span>
     <span class="fs-item"><span class="fs-dot" style="background:var(--warning);"></span><span style="color:var(--muted-2);">Neut</span><b style="color:var(--warning);font-family:var(--mono);">{{ f_neut }}</b></span>
@@ -1114,27 +1279,28 @@ table.htbl tr:last-child td{border-bottom:none;}
   </div>
   <div class="filter-row">
     <span class="fr-label"><i class="bi bi-calendar3"></i> Period</span>
-    <a href="?index={{ index }}" class="chip {% if filter_option == 'all' and trend_filter == 'all' and not date_from and not date_to %}on-bl{% endif %}">All Time</a>
-    <a href="?index={{ index }}&filter=today" class="chip {% if filter_option == 'today' %}on-p{% endif %}">Today</a>
-    <a href="?index={{ index }}&filter=yesterday" class="chip {% if filter_option == 'yesterday' %}on-p{% endif %}">Yesterday</a>
-    <a href="?index={{ index }}&filter=week" class="chip {% if filter_option == 'week' %}on-p{% endif %}">This Week</a>
-    <a href="?index={{ index }}&filter=month" class="chip {% if filter_option == 'month' %}on-p{% endif %}">This Month</a>
-    <a href="?index={{ index }}&filter=3months" class="chip {% if filter_option == '3months' %}on-p{% endif %}">3 Months</a>
-    <a href="?index={{ index }}&filter=6months" class="chip {% if filter_option == '6months' %}on-p{% endif %}">6 Months</a>
-    <a href="?index={{ index }}&filter=1year" class="chip {% if filter_option == '1year' %}on-g{% endif %}"><i class="bi bi-calendar-range" style="font-size:9px;"></i> 1 Year</a>
+    <a href="?index={{ index }}{% if day %}&filter=all{{ day_qs }}{% endif %}" class="chip {% if filter_option == 'all' and trend_filter == 'all' and not date_from and not date_to %}on-bl{% endif %}">All Time</a>
+    <a href="?index={{ index }}&filter=today{% if trend_filter != 'all' %}&sentiment={{ trend_filter }}{% endif %}{{ day_qs }}" class="chip {% if filter_option == 'today' %}on-p{% endif %}">Today</a>
+    <a href="?index={{ index }}&filter=yesterday{% if trend_filter != 'all' %}&sentiment={{ trend_filter }}{% endif %}{{ day_qs }}" title="The previous trading session in the data (skips weekends and holidays)" class="chip {% if filter_option == 'yesterday' %}on-p{% endif %}">Prev Session</a>
+    <a href="?index={{ index }}&filter=week{% if trend_filter != 'all' %}&sentiment={{ trend_filter }}{% endif %}{{ day_qs }}" class="chip {% if filter_option == 'week' %}on-p{% endif %}">This Week</a>
+    <a href="?index={{ index }}&filter=month{% if trend_filter != 'all' %}&sentiment={{ trend_filter }}{% endif %}{{ day_qs }}" class="chip {% if filter_option == 'month' %}on-p{% endif %}">This Month</a>
+    <a href="?index={{ index }}&filter=3months{% if trend_filter != 'all' %}&sentiment={{ trend_filter }}{% endif %}{{ day_qs }}" class="chip {% if filter_option == '3months' %}on-p{% endif %}">3 Months</a>
+    <a href="?index={{ index }}&filter=6months{% if trend_filter != 'all' %}&sentiment={{ trend_filter }}{% endif %}{{ day_qs }}" class="chip {% if filter_option == '6months' %}on-p{% endif %}">6 Months</a>
+    <a href="?index={{ index }}&filter=1year{% if trend_filter != 'all' %}&sentiment={{ trend_filter }}{% endif %}{{ day_qs }}" class="chip {% if filter_option == '1year' %}on-g{% endif %}"><i class="bi bi-calendar-range" style="font-size:9px;"></i> 1 Year</a>
   </div>
   <!-- Date range row -->
   <form method="get" action="" id="dateRangeForm">
     <input type="hidden" name="index" value="{{ index }}">
     {% if trend_filter != 'all' %}<input type="hidden" name="sentiment" value="{{ trend_filter }}">{% endif %}
+    {% if day %}<input type="hidden" name="day" value="{{ day }}">{% endif %}
     <div class="filter-row dr-row" style="gap:8px;align-items:center;">
       <span class="fr-label"><i class="bi bi-calendar-range"></i> Date Range</span>
       <label style="font-size:10px;color:var(--muted-2);white-space:nowrap;">From</label>
       <input type="date" name="date_from" id="dateFrom" value="{{ date_from }}"
-        style="padding:4px 10px;border-radius:7px;background:rgba(255,255,255,.05);border:1px solid var(--border);color:var(--text);font-size:11px;font-family:var(--mono);outline:none;cursor:pointer;">
+        style="padding:4px 10px;border-radius:7px;background:color-mix(in srgb,var(--text,#FFFFFF) 5%,transparent);border:1px solid var(--border);color:var(--text);font-size:11px;font-family:var(--mono);outline:none;cursor:pointer;">
       <label style="font-size:10px;color:var(--muted-2);white-space:nowrap;">To</label>
       <input type="date" name="date_to" id="dateTo" value="{{ date_to }}"
-        style="padding:4px 10px;border-radius:7px;background:rgba(255,255,255,.05);border:1px solid var(--border);color:var(--text);font-size:11px;font-family:var(--mono);outline:none;cursor:pointer;">
+        style="padding:4px 10px;border-radius:7px;background:color-mix(in srgb,var(--text,#FFFFFF) 5%,transparent);border:1px solid var(--border);color:var(--text);font-size:11px;font-family:var(--mono);outline:none;cursor:pointer;">
       <button type="submit"
         style="padding:4px 14px;border-radius:7px;background:var(--info);color:#fff;font-size:11px;font-weight:700;border:none;cursor:pointer;">Apply</button>
       {% if date_from or date_to %}
@@ -1144,20 +1310,51 @@ table.htbl tr:last-child td{border-bottom:none;}
   </form>
   <div class="filter-row">
     <span class="fr-label"><i class="bi bi-activity"></i> Sentiment</span>
-    <a href="?index={{ index }}&filter={{ filter_option }}{% if date_from %}&date_from={{ date_from }}{% endif %}{% if date_to %}&date_to={{ date_to }}{% endif %}" class="chip {% if trend_filter == 'all' %}on-bl{% endif %}">All</a>
-    <a href="?index={{ index }}&filter={{ filter_option }}&sentiment=bullish{% if date_from %}&date_from={{ date_from }}{% endif %}{% if date_to %}&date_to={{ date_to }}{% endif %}" class="chip {% if trend_filter == 'bullish' %}on-g{% endif %}"><i class="bi bi-caret-up-fill" style="font-size:9px;"></i> Bullish</a>
-    <a href="?index={{ index }}&filter={{ filter_option }}&sentiment=bearish{% if date_from %}&date_from={{ date_from }}{% endif %}{% if date_to %}&date_to={{ date_to }}{% endif %}" class="chip {% if trend_filter == 'bearish' %}on-r{% endif %}"><i class="bi bi-caret-down-fill" style="font-size:9px;"></i> Bearish</a>
-    <a href="?index={{ index }}&filter={{ filter_option }}&sentiment=neutral{% if date_from %}&date_from={{ date_from }}{% endif %}{% if date_to %}&date_to={{ date_to }}{% endif %}" class="chip {% if trend_filter == 'neutral' %}on-y{% endif %}"><i class="bi bi-dash"></i> Neutral</a>
+    <a href="?index={{ index }}&filter={{ filter_option }}{% if date_from %}&date_from={{ date_from }}{% endif %}{% if date_to %}&date_to={{ date_to }}{% endif %}{{ day_qs }}" class="chip {% if trend_filter == 'all' %}on-bl{% endif %}">All</a>
+    <a href="?index={{ index }}&filter={{ filter_option }}&sentiment=bullish{% if date_from %}&date_from={{ date_from }}{% endif %}{% if date_to %}&date_to={{ date_to }}{% endif %}{{ day_qs }}" class="chip {% if trend_filter == 'bullish' %}on-g{% endif %}"><i class="bi bi-caret-up-fill" style="font-size:9px;"></i> Bullish</a>
+    <a href="?index={{ index }}&filter={{ filter_option }}&sentiment=bearish{% if date_from %}&date_from={{ date_from }}{% endif %}{% if date_to %}&date_to={{ date_to }}{% endif %}{{ day_qs }}" class="chip {% if trend_filter == 'bearish' %}on-r{% endif %}"><i class="bi bi-caret-down-fill" style="font-size:9px;"></i> Bearish</a>
+    <a href="?index={{ index }}&filter={{ filter_option }}&sentiment=neutral{% if date_from %}&date_from={{ date_from }}{% endif %}{% if date_to %}&date_to={{ date_to }}{% endif %}{{ day_qs }}" class="chip {% if trend_filter == 'neutral' %}on-y{% endif %}"><i class="bi bi-dash"></i> Neutral</a>
     <div style="width:1px;height:18px;background:var(--border);margin:0 2px;"></div>
     <a href="?index={{ index }}" class="btn-reset"><i class="bi bi-x-circle-fill"></i> Reset</a>
   </div>
   <div class="filter-row">
     <span class="fr-label"><i class="bi bi-calendar-week"></i> Weekday</span>
-    {% for day in weekdays %}
-    <a href="?index={{ index }}&filter={{ day|lower }}{% if trend_filter != 'all' %}&sentiment={{ trend_filter }}{% endif %}" class="chip {% if filter_option == day|lower %}on-p{% endif %}">{{ day }}</a>
+    <a href="?index={{ index }}&filter={{ filter_option }}{% if qs_keep_range %}&{{ qs_keep_range }}{% endif %}" class="chip {% if not day %}on-bl{% endif %}">All days</a>
+    {% for wd in weekdays %}
+    <a href="?index={{ index }}&filter={{ filter_option }}&day={{ wd|lower }}{% if qs_keep_range %}&{{ qs_keep_range }}{% endif %}" title="Every {{ wd }} in the selected period, all on one page" class="chip {% if day == wd|lower %}on-p{% endif %}">{{ wd }}</a>
     {% endfor %}
   </div>
 </div>
+
+{% if day_story %}{% with ds=day_story %}
+<!-- ── Weekday story: what happened on every <day> in the period (option-buyer view) ── -->
+<section class="pb ds" id="dayStory">
+  <div class="pb-card-h"><span>What happens on {{ ds.day }}s · {{ index }}</span>{% if ds.few %}<span class="pb-tag bad">Small sample</span>{% endif %}<span class="pb-n">n={{ ds.n }}{% if ds.expiry_n %} · {{ ds.expiry_n }} expiry{% endif %}</span></div>
+  <ul class="ds-lines">{% for l in ds.lines %}<li>{{ l }}</li>{% endfor %}</ul>
+  <div class="ds-kpis">
+    <div class="ds-kpi"><span>Closed up / down</span><b><span class="up">{{ ds.up_pct }}%</span> / <span class="dn">{{ ds.down_pct }}%</span></b><small>{{ ds.up_n }} up · {{ ds.down_n }} down · {{ ds.flat_n }} flat (±0.3%)</small></div>
+    <div class="ds-kpi"><span>Avg up day / down day</span><b><span class="up">+{{ ds.avg_up_pct }}%</span> / <span class="dn">{{ ds.avg_down_pct }}%</span></b><small>avg move {{ ds.avg_move }} pts</small></div>
+    <div class="ds-kpi"><span>Day range</span><b>{{ ds.avg_range }} pts</b><small>median {{ ds.median_range }} pts</small></div>
+    <div class="ds-kpi"><span>Range ≥ VIX-implied</span><b>{{ ds.range_beat_pct }}%</b><small>close beat it {{ ds.close_beat_pct }}% · n={{ ds.beat_n }}</small></div>
+    <div class="ds-kpi"><span>Gap at open (±0.3%)</span><b><span class="up">▲{{ ds.gap_up_pct }}%</span> <span class="dn">▼{{ ds.gap_down_pct }}%</span></b><small>share of sessions gapping up / down</small></div>
+    <div class="ds-kpi"><span>After an up prev. session</span><b><span class="up">{{ ds.after_up.up_pct }}%</span> / <span class="dn">{{ ds.after_up.down_pct }}%</span></b><small>rose / fell · n={{ ds.after_up.n }}{% if ds.after_up.few %} (few){% endif %}</small></div>
+    <div class="ds-kpi"><span>After a down prev. session</span><b><span class="up">{{ ds.after_down.up_pct }}%</span> / <span class="dn">{{ ds.after_down.down_pct }}%</span></b><small>rose / fell · n={{ ds.after_down.n }}{% if ds.after_down.few %} (few){% endif %}</small></div>
+    <div class="ds-kpi"><span>Biggest up / down</span><b><span class="up">+{{ ds.biggest_up.pct }}%</span> / <span class="dn">{{ ds.biggest_down.pct }}%</span></b><small>{{ ds.biggest_up.date|date:"d M y" }} · {{ ds.biggest_down.date|date:"d M y" }}</small></div>
+  </div>
+  <div class="pb-card-h" style="margin:4px 0 6px;font-size:12px"><span>Last {{ ds.recent|length }} {{ ds.day }}s</span></div>
+  <div class="ds-recent">{% for r in ds.recent %}<a href="#d-{{ r.date|date:'Y-m-d' }}" class="{{ r.type }}" title="{{ r.date|date:'d M Y' }} · range {{ r.range }} pts{% if r.expiry %} · expiry{% endif %}"><span>{{ r.date|date:"d M y" }}{% if r.expiry %} · E{% endif %}</span><b>{% if r.pct > 0 %}+{% endif %}{{ r.pct }}%</b><span>{{ r.range }} pts</span></a>{% endfor %}</div>
+  <p class="pb-note" style="margin-top:8px">History, not a forecast: up/down uses the ±0.3% deadband; "VIX-implied" = prev close × VIX ÷ √252, the move an ATM option roughly prices for one day. A bought option also loses time value, so a day must beat this to pay.</p>
+</section>
+{% endwith %}{% endif %}
+
+<!-- ── Classification legend: Session Move vs Sentiment ── -->
+<details class="clf-legend">
+  <summary class="clf-legend-title">How sessions are classified</summary>
+  <span><b>Session Move</b> = net % change vs the previous trading-day close. Above the <b>±0.3%</b> deadband → <span class="spill bull">CE DAY</span> / <span class="spill bear">PE DAY</span> (the side that move favoured — a description of what happened, not a signal); inside it → <span class="spill neut">SIDEWAYS</span> (move too small to matter).</span>
+  <span><b>Beat VIX</b> = did the day's high–low range reach the VIX-implied 1-day move (prev close × VIX ÷ √252)? <b style="color:var(--green)">✓</b> yes · <b style="color:var(--red)">✗</b> no · — no VIX stored.</span>
+  <span><b>Sentiment</b> = raw net direction — sign of the close-vs-previous-close change, <b>no magnitude filter</b>. A −0.03% day is therefore <span class="spill bear">▼ Bearish</span> <i>and</i> <span class="spill neut">SIDEWAYS</span>: direction says down, but there is no tradable move. <span class="micro-note">&lt;0.3% net move</span> marks those flat sessions explicitly.</span>
+  <span style="color:var(--muted-2);font-size:10px;">Classification v{{ session_class_version }} · recomputed live from OHLC on every page load (nothing persisted/backfilled).</span>
+</details>
 
 <!-- ── History table ── -->
 <div class="hist-panel">
@@ -1166,33 +1363,34 @@ table.htbl tr:last-child td{border-bottom:none;}
       <i class="bi bi-table" style="color:var(--info);font-size:13px;"></i>
       Session Records
       <span class="row-badge" id="rowBadge">{{ records|length }} rows</span>
-      {% if filter_option != 'all' or trend_filter != 'all' %}<span style="font-size:10px;color:var(--warning);font-weight:700;"><i class="bi bi-funnel-fill" style="font-size:9px;"></i> Filtered</span>{% endif %}
+      {% if filter_option != 'all' or trend_filter != 'all' or date_from or date_to %}<span style="font-size:10px;color:var(--warning);font-weight:700;"><i class="bi bi-funnel-fill" style="font-size:9px;"></i> Filtered</span>{% endif %}
+      <span class="tbl-note">{% if day %}every {{ day_name }} in this period is on this page{% else %}column sort &amp; search apply to this page only — type a weekday to see all of them{% endif %}</span>
     </div>
     <div style="display:flex;gap:7px;align-items:center;">
       <div class="search-bar">
         <i class="bi bi-search" style="color:var(--muted-2);font-size:11px;"></i>
-        <input type="text" id="srch" placeholder="Search date, sentiment, PCR…">
+        <input type="text" id="srch" placeholder="Search page · Monday ↵ = all Mondays" title="Filters the rows on this page. Type a weekday (e.g. Monday) and press Enter to list every session of that day in the selected period.">
       </div>
-      <button onclick="exportCSV()" style="display:inline-flex;align-items:center;gap:4px;padding:5px 12px;border-radius:7px;background:rgba(255,255,255,.04);border:1px solid var(--border);color:var(--muted);font-size:11px;font-weight:700;cursor:pointer;">
+      <a href="?{% if base_qs %}{{ base_qs }}{% else %}index={{ index }}{% endif %}&export=csv" title="All filtered sessions, every page" style="display:inline-flex;align-items:center;gap:4px;padding:5px 12px;border-radius:7px;background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);border:1px solid var(--border);color:var(--muted);font-size:11px;font-weight:700;text-decoration:none;">
         <i class="bi bi-file-earmark-arrow-down"></i> CSV
-      </button>
+      </a>
     </div>
   </div>
 
   <div style="overflow-x:auto;">
-    <table class="htbl" id="histTbl">
+    <table class="htbl no-vb" id="histTbl">
       <thead>
         <tr>
-          <th onclick="srt(0)">Date <i class="bi bi-arrow-down-up" style="font-size:8px;opacity:.4;"></i></th>
-          <th>Session Move</th>
-          <th onclick="srt(1)">Close <i class="bi bi-arrow-down-up" style="font-size:8px;opacity:.4;"></i></th>
+          <th onclick="srt(0)">Date <i class="bi bi-arrow-down-up srt-i"></i></th>
+          <th title="Session direction = % change vs previous trading-day close. |move| &gt; 0.3% → CE DAY / PE DAY, else SIDEWAYS. Describes what happened — not a signal.">Session Move</th>
+          <th onclick="srt(2)">Close <i class="bi bi-arrow-down-up srt-i"></i></th>
           <th>OHLC</th>
-          <th>Gap</th>
-          <th onclick="srt(4)">Δ Pts <i class="bi bi-arrow-down-up" style="font-size:8px;opacity:.4;"></i></th>
-          <th>% Chg</th>
-          <th>Range%</th>
-          <th>VIX</th>
-          <th onclick="srt(7)">PCR <i class="bi bi-arrow-down-up" style="font-size:8px;opacity:.4;"></i></th>
+          <th onclick="srt(4)" title="Open vs previous close. Coloured when beyond ±0.3%.">Gap <i class="bi bi-arrow-down-up srt-i"></i></th>
+          <th onclick="srt(5)">Δ Pts <i class="bi bi-arrow-down-up srt-i"></i></th>
+          <th onclick="srt(6)">% Chg <i class="bi bi-arrow-down-up srt-i"></i></th>
+          <th onclick="srt(7)">Range% <i class="bi bi-arrow-down-up srt-i"></i></th>
+          <th onclick="srt(8)">VIX <i class="bi bi-arrow-down-up srt-i"></i></th>
+          <th title="Did the high–low range reach the VIX-implied 1-day move?">Beat VIX</th>
           <th>Sentiment</th>
           <th>FII / DII</th>
           <th>Actions</th>
@@ -1200,17 +1398,18 @@ table.htbl tr:last-child td{border-bottom:none;}
       </thead>
       <tbody id="tbody">
         {% for rec in records %}
-        <tr class="drow" data-s="{{ rec.final_decision|lower }}" id="row-{{ rec.id }}">
-          <td class="c-date">
-            {{ rec.date|date:"d M Y" }}
+        <tr class="drow{% if rec.is_provisional %} prov{% endif %}" data-s="{{ rec.final_decision|lower }}" id="row-{{ rec.id }}">
+          <td class="c-date" data-sort="{{ rec.date|date:'Y-m-d' }}">
+            <span id="d-{{ rec.date|date:'Y-m-d' }}"></span>{{ rec.date|date:"d M Y" }}
             <small>{{ rec.date|date:"l" }}</small>
-            {% if rec.is_expiry_week %}<span class="exp-badge">EXP</span>{% endif %}
+            {% if rec.is_expiry_week %}<span class="exp-badge" title="Index expiry day">EXP</span>{% endif %}
+            {% if rec.is_provisional %}<span class="prov-tag" title="Today's candle is still forming; it is excluded from all statistics"><i></i>LIVE · provisional</span>{% endif %}
           </td>
           <!-- SESSION MOVE -->
           <td class="move-cell">
             {% if rec.session_type == 'CE' %}
             <div class="move-tag ce">
-              <i class="bi bi-arrow-up-circle-fill" style="font-size:11px;"></i> BUY CE
+              <i class="bi bi-arrow-up-circle-fill" style="font-size:11px;"></i> CE DAY
             </div>
             <div class="move-pct-line">
               <span style="color:var(--success);">+{{ rec.pct_change }}%</span>
@@ -1219,7 +1418,7 @@ table.htbl tr:last-child td{border-bottom:none;}
             </div>
             {% elif rec.session_type == 'PE' %}
             <div class="move-tag pe">
-              <i class="bi bi-arrow-down-circle-fill" style="font-size:11px;"></i> BUY PE
+              <i class="bi bi-arrow-down-circle-fill" style="font-size:11px;"></i> PE DAY
             </div>
             <div class="move-pct-line">
               <span style="color:var(--danger);">{{ rec.pct_change }}%</span>
@@ -1255,7 +1454,7 @@ table.htbl tr:last-child td{border-bottom:none;}
               {{ rec.trend_quality }} {{ rec.trend_efficiency }}%
             </span>
           </td>
-          <td class="c-cls">
+          <td class="c-cls" data-sort="{{ rec.close }}">
             {{ rec.close }}
             <small style="display:block;font-size:9px;color:var(--muted-2);font-weight:400;">O: {{ rec.open }}</small>
           </td>
@@ -1266,47 +1465,52 @@ table.htbl tr:last-child td{border-bottom:none;}
             </div>
             <div style="font-family:var(--mono);font-size:8px;color:var(--muted-2);margin-top:2px;">H:{{ rec.high }} L:{{ rec.low }}</div>
           </td>
-          <td>
-            {% if rec.gap_pts is not None %}
-              {% if rec.gap_pts > 5 %}<span class="gap-pill up">▲ +{{ rec.gap_pts|floatformat:0 }}</span>
-              {% elif rec.gap_pts < -5 %}<span class="gap-pill dn">▼ {{ rec.gap_pts|floatformat:0 }}</span>
-              {% else %}<span class="gap-pill flat">≈ {{ rec.gap_pts|floatformat:0 }}</span>
+          <td data-sort="{% if rec.gap_pct is not None %}{{ rec.gap_pct }}{% endif %}">
+            {% if rec.gap_pct is not None %}
+              {% if rec.gap_pct >= 0.3 %}<span class="gap-pill up">▲ +{{ rec.gap_pts|floatformat:0 }}<small>+{{ rec.gap_pct|floatformat:2 }}%</small></span>
+              {% elif rec.gap_pct <= -0.3 %}<span class="gap-pill dn">▼ {{ rec.gap_pts|floatformat:0 }}<small>{{ rec.gap_pct|floatformat:2 }}%</small></span>
+              {% else %}<span class="gap-pill flat">≈ {{ rec.gap_pts|floatformat:0 }}<small>{{ rec.gap_pct|floatformat:2 }}%</small></span>
               {% endif %}
+            {% elif rec.gap_pts is not None %}<span class="gap-pill flat">{{ rec.gap_pts|floatformat:0 }}</span>
             {% else %}<span style="color:var(--muted-2);">—</span>{% endif %}
           </td>
-          <td class="c-dlt {% if rec.points >= 0 %}up{% else %}dn{% endif %}">
+          <td class="c-dlt {% if rec.points >= 0 %}up{% else %}dn{% endif %}" data-sort="{{ rec.points }}">
             {% if rec.points >= 0 %}▲ +{% else %}▼ {% endif %}{{ rec.points }}
           </td>
-          <td style="font-size:11px;font-weight:600;color:{% if rec.pct_change and rec.pct_change >= 0 %}var(--success){% elif rec.pct_change %}var(--danger){% else %}var(--muted-2){% endif %};">
+          <td data-sort="{{ rec.pct_change|default_if_none:'' }}" style="font-size:11px;font-weight:600;color:{% if rec.pct_change and rec.pct_change >= 0 %}var(--success){% elif rec.pct_change %}var(--danger){% else %}var(--muted-2){% endif %};">
             {% if rec.pct_change %}{% if rec.pct_change >= 0 %}+{% endif %}{{ rec.pct_change }}%{% else %}—{% endif %}
           </td>
-          <td style="font-size:11px;color:var(--muted);">
+          <td data-sort="{{ rec.day_range_pct|default_if_none:'' }}" style="font-size:11px;color:var(--muted);">
             {% if rec.day_range_pct %}{{ rec.day_range_pct }}%{% else %}—{% endif %}
           </td>
-          <td style="font-size:11px;font-weight:700;
+          <td data-sort="{{ rec.vix|default_if_none:'' }}" style="font-size:11px;font-weight:700;
             {% if rec.vix %}{% if rec.vix <= 14 %}color:var(--success){% elif rec.vix <= 20 %}color:var(--warning){% else %}color:var(--danger){% endif %}{% else %}color:var(--muted-2){% endif %};">
             {% if rec.vix %}{{ rec.vix }}{% else %}—{% endif %}
           </td>
-          <td style="font-family:var(--mono);font-size:11px;font-weight:700;
-            {% if rec.pcr > 1.2 %}color:var(--danger){% elif rec.pcr < 0.8 and rec.pcr > 0 %}color:var(--success){% else %}color:var(--warning){% endif %};">
-            {% if rec.pcr %}{{ rec.pcr }}{% else %}—{% endif %}
-          </td>
           <td>
-            {% if rec.final_decision == 'Bullish' %}<span class="spill bull">▲ Bullish</span>
-            {% elif rec.final_decision == 'Bearish' %}<span class="spill bear">▼ Bearish</span>
+            {% if rec.beat_implied is True %}<span class="beat y" title="Range {{ rec.range_pts|floatformat:0 }} pts ≥ VIX-implied ±{{ rec.implied_move|floatformat:0 }} pts">✓</span>
+            {% elif rec.beat_implied is False %}<span class="beat n" title="Range {{ rec.range_pts|floatformat:0 }} pts &lt; VIX-implied ±{{ rec.implied_move|floatformat:0 }} pts">✗</span>
+            {% else %}<span class="beat na" title="No VIX stored for this day">—</span>{% endif %}
+          </td>
+          <td style="text-align:left;">
+            {% if rec.final_decision == 'Bullish' %}<span class="spill bull"{% if rec.micro_move %} title="Bullish = close closed above previous close. |move| &lt; 0.3% → flat session, Session Move = SIDEWAYS."{% endif %}>▲ Bullish</span>
+            {% elif rec.final_decision == 'Bearish' %}<span class="spill bear"{% if rec.micro_move %} title="Bearish = close closed below previous close. |move| &lt; 0.3% → flat session, Session Move = SIDEWAYS."{% endif %}>▼ Bearish</span>
             {% else %}<span class="spill neut">— Neutral</span>{% endif %}
+            {% if rec.micro_move %}
+            <small class="micro-note">&lt;0.3% net move</small>
+            {% endif %}
           </td>
           <td>
             <div class="fdi-wrap">
               <div class="fdi-row">
                 <span class="fdi-lbl">FII</span>
                 <div class="fdi-trk"><div class="fdi-fill" style="width:{{ rec.fii_percent }}%;background:{% if rec.fii_net > 0 %}var(--success){% else %}var(--danger){% endif %};"></div></div>
-                <span class="fdi-val" style="color:{% if rec.fii_net > 0 %}var(--success){% else %}var(--danger){% endif %};">{{ rec.fii_net|floatformat:0 }}</span>
+                <span class="fdi-val" style="color:{% if rec.fii_net > 0 %}var(--success){% else %}var(--danger){% endif %};">{% if rec.has_flow_data %}{{ rec.fii_net|floatformat:0 }}{% else %}—{% endif %}</span>
               </div>
               <div class="fdi-row">
                 <span class="fdi-lbl">DII</span>
                 <div class="fdi-trk"><div class="fdi-fill" style="width:{{ rec.dii_percent }}%;background:{% if rec.dii_net > 0 %}var(--info){% else %}var(--danger){% endif %};"></div></div>
-                <span class="fdi-val" style="color:{% if rec.dii_net > 0 %}var(--info){% else %}var(--danger){% endif %};">{{ rec.dii_net|floatformat:0 }}</span>
+                <span class="fdi-val" style="color:{% if rec.dii_net > 0 %}var(--info){% else %}var(--danger){% endif %};">{% if rec.has_flow_data %}{{ rec.dii_net|floatformat:0 }}{% else %}—{% endif %}</span>
               </div>
             </div>
           </td>
@@ -1315,12 +1519,14 @@ table.htbl tr:last-child td{border-bottom:none;}
               <button class="act-btn" title="Summary" onclick="openSummary('{{ rec.date|date:'Y-m-d' }}','{{ index }}')">
                 <i class="bi bi-file-text"></i><span>Summary</span>
               </button>
+              {% if rec.has_intraday %}
               <button class="act-btn act-1h" title="1H chart" onclick="toggleAccordion({{ rec.id }},'hourly',this)">
                 <i class="bi bi-clock"></i><span>1H</span>
               </button>
               <button class="act-btn act-30m" title="30M chart" onclick="toggleAccordion({{ rec.id }},'m30',this)">
                 <i class="bi bi-clock-history"></i><span>30M</span>
               </button>
+              {% endif %}
             </div>
           </td>
         </tr>
@@ -1334,7 +1540,7 @@ table.htbl tr:last-child td{border-bottom:none;}
         <tr>
           <td colspan="13" style="text-align:center;padding:40px;color:var(--muted-2);">
             <i class="bi bi-database-slash" style="font-size:28px;display:block;margin-bottom:10px;opacity:.3;"></i>
-            No session records found. Run <b>Sync</b> to fetch data.
+            No session records match these filters.{% if request.user.is_staff %} Run <b>Sync</b> to fetch data.{% endif %}
           </td>
         </tr>
         {% endfor %}
@@ -1348,19 +1554,19 @@ table.htbl tr:last-child td{border-bottom:none;}
     <div class="pginfo">Page {{ records.number }} of {{ records.paginator.num_pages }} · {{ f_total }} sessions{% if f_is_filtered %} (filtered){% endif %}</div>
     <div class="pglinks">
       {% if records.has_previous %}
-      <a class="pga" href="?index={{ index }}&page={{ records.previous_page_number }}{% if filter_option != 'all' %}&filter={{ filter_option }}{% endif %}{% if trend_filter != 'all' %}&sentiment={{ trend_filter }}{% endif %}">‹</a>
+      <a class="pga" href="?{% if base_qs %}{{ base_qs }}{% else %}index={{ index }}{% endif %}&page={{ records.previous_page_number }}">‹</a>
       {% endif %}
       {% for p in records.paginator.page_range %}
         {% if p == records.number %}
         <span class="pga cur">{{ p }}</span>
         {% elif p == 1 or p == records.paginator.num_pages or p == records.number|add:"-1" or p == records.number|add:"1" %}
-        <a class="pga" href="?index={{ index }}&page={{ p }}{% if filter_option != 'all' %}&filter={{ filter_option }}{% endif %}{% if trend_filter != 'all' %}&sentiment={{ trend_filter }}{% endif %}">{{ p }}</a>
+        <a class="pga" href="?{% if base_qs %}{{ base_qs }}{% else %}index={{ index }}{% endif %}&page={{ p }}">{{ p }}</a>
         {% elif p == records.number|add:"-2" or p == records.number|add:"2" %}
         <span class="pga" style="pointer-events:none;opacity:.4;">…</span>
         {% endif %}
       {% endfor %}
       {% if records.has_next %}
-      <a class="pga" href="?index={{ index }}&page={{ records.next_page_number }}{% if filter_option != 'all' %}&filter={{ filter_option }}{% endif %}{% if trend_filter != 'all' %}&sentiment={{ trend_filter }}{% endif %}">›</a>
+      <a class="pga" href="?{% if base_qs %}{{ base_qs }}{% else %}index={{ index }}{% endif %}&page={{ records.next_page_number }}">›</a>
       {% endif %}
     </div>
   </div>
@@ -1392,17 +1598,11 @@ table.htbl tr:last-child td{border-bottom:none;}
 {% block extra_js %}
 <script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
 <script>
-/* ── Counter animation ── */
-document.querySelectorAll('.cnt').forEach(el=>{
-  const t=parseInt(el.dataset.t||0); let s=0;
-  const step=Math.max(1,Math.ceil(t/40));
-  const iv=setInterval(()=>{ s=Math.min(s+step,t); el.textContent=s; if(s>=t)clearInterval(iv); },30);
-});
-
-/* ── Progress bars ── */
-setTimeout(()=>{
-  document.querySelectorAll('.sc-bar').forEach(b=>{ b.style.width=b.dataset.w+'%'; });
-},200);
+const MARKET_OPEN={% if market_open %}true{% else %}false{% endif %};
+const IS_STAFF={% if request.user.is_staff %}true{% else %}false{% endif %};
+function esc(v){
+  return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
 
 /* ── OHLC range bars ── */
 document.querySelectorAll('.rng').forEach(el=>{
@@ -1437,13 +1637,6 @@ function toggleFilters(){
     },30);
   }
 }
-function toggleTopSection(){
-  const s=document.getElementById('topSection');
-  const ic=document.getElementById('topToggleIcon');
-  const visible=s.style.display==='block';
-  s.style.display=visible?'none':'block';
-  ic.style.transform=visible?'rotate(0deg)':'rotate(180deg)';
-}
 var _piFs=false;
 function togglePIFullscreen(){
   const p=document.getElementById('piPanel');
@@ -1466,6 +1659,18 @@ document.addEventListener('keydown',function(e){if(e.key==='Escape'&&_piFs)toggl
 
 /* ── Table search ── */
 const srch=document.getElementById('srch');
+/* A weekday name + Enter switches to the server-side weekday filter, so it
+   lists every such session in the period — not just the ones on this page. */
+if(srch) srch.addEventListener('keydown',function(e){
+  if(e.key!=='Enter') return;
+  const q=this.value.trim().toLowerCase();
+  const day=['monday','tuesday','wednesday','thursday','friday'].find(d=>q.length>=3&&d.startsWith(q));
+  if(!day) return;
+  const u=new URL(location.href);
+  u.searchParams.set('day',day); u.searchParams.delete('page');
+  if(['monday','tuesday','wednesday','thursday','friday'].includes(u.searchParams.get('filter'))) u.searchParams.set('filter','all');
+  location.href=u.toString();
+});
 if(srch) srch.addEventListener('input',function(){
   const q=this.value.toLowerCase();
   let vis=0;
@@ -1480,49 +1685,25 @@ if(srch) srch.addEventListener('input',function(){
   if(rb) rb.textContent=vis+' rows';
 });
 
-/* ── Table sort ── */
+/* ── Table sort (this page only; cells carry data-sort with ISO date / raw number) ── */
 let _sortDir={};
 function srt(col){
   const tb=document.getElementById('tbody');
   const rows=[...tb.querySelectorAll('.drow')];
-  _sortDir[col]=!_sortDir[col];
+  const asc=_sortDir[col]=!_sortDir[col];
+  const key=r=>{const c=r.cells[col];return c?(c.dataset.sort!==undefined?c.dataset.sort:c.textContent.trim()):'';};
   rows.sort((a,b)=>{
-    const av=a.cells[col]?.textContent.trim()||'';
-    const bv=b.cells[col]?.textContent.trim()||'';
-    const an=parseFloat(av.replace(/[^\d.-]/g,''));
-    const bn=parseFloat(bv.replace(/[^\d.-]/g,''));
-    const cmp=isNaN(an)||isNaN(bn)?av.localeCompare(bv):an-bn;
-    return _sortDir[col]?cmp:-cmp;
+    const av=key(a),bv=key(b);
+    if(av===''||bv==='') return av===bv?0:(av===''?1:-1);  // blanks always last
+    const an=Number(av),bn=Number(bv);
+    const cmp=(!isNaN(an)&&!isNaN(bn))?an-bn:av.localeCompare(bv);
+    return asc?cmp:-cmp;
   });
   rows.forEach(r=>{
     const accRow=document.getElementById('acc-'+r.id.replace('row-',''));
     tb.appendChild(r);
     if(accRow) tb.appendChild(accRow);
   });
-}
-
-/* ── CSV Export ── */
-function exportCSV(){
-  const rows=[['Date','Day','Close','Delta','%Change','VIX','PCR','Sentiment','FII','DII']];
-  document.querySelectorAll('.drow').forEach(r=>{
-    if(r.style.display==='none')return;
-    const c=r.cells;
-    rows.push([
-      c[0]?.childNodes[0]?.textContent?.trim()||'',
-      c[0]?.querySelector('small')?.textContent?.trim()||'',
-      c[1]?.textContent.trim(),
-      c[4]?.textContent.trim(),
-      c[5]?.textContent.trim(),
-      c[7]?.textContent.trim(),
-      c[8]?.textContent.trim(),
-      c[9]?.textContent.trim(),
-      '','',
-    ]);
-  });
-  const csv=rows.map(r=>r.map(v=>'"'+String(v||'').replace(/"/g,'""')+'"').join(',')).join('\n');
-  const a=document.createElement('a');
-  a.href='data:text/csv;charset=utf-8,﻿'+encodeURIComponent(csv);
-  a.download='{{ index }}_history.csv'; a.click();
 }
 
 /* ── Accordion ── */
@@ -1547,101 +1728,126 @@ function toggleAccordion(recId,interval,btn){
   accRow.style.display='table-row';
   _activeAcc={id:recId,interval,btn};
   accBody.innerHTML='<div class="acc-loading"><i class="bi bi-arrow-clockwise spinning"></i> Loading '+interval.toUpperCase()+' data…</div>';
-  fetch('/marketdata/accordion/'+recId+'/'+interval+'/')
+  fetch('/marketdata/accordion/'+recId+'/'+interval+'/?v=2')  // ?v=2: skip browsers' cached 301 from the old redirect
     .then(r=>r.text()).then(html=>{accBody.innerHTML=html;})
     .catch(()=>{accBody.innerHTML='<div class="acc-loading" style="color:var(--danger);">Failed to load.</div>';});
 }
 
 /* ── Summary panel ── */
+let _sumOpen=false;
 function openSummary(dateStr,index){
   const modal=document.getElementById('sumModal');
   const body=document.getElementById('sumBody');
-  const title=document.getElementById('sumTitle');
-  title.textContent=index+' — '+dateStr;
+  document.getElementById('sumTitle').textContent=index+' — '+dateStr;
   body.innerHTML='<div class="sum-spinner"><i class="bi bi-arrow-clockwise spinning" style="font-size:24px;"></i></div>';
   modal.style.display='flex';
   document.body.style.overflow='hidden';
-  fetch('/marketdata/summary_api?date='+dateStr+'&index='+index)
-    .then(r=>r.json()).then(data=>renderSummary(data,body))
+  _sumOpen=true;
+  fetch('/marketdata/summary_api?date='+encodeURIComponent(dateStr)+'&index='+encodeURIComponent(index),{headers:{'Accept':'application/json'}})
+    .then(r=>{if(!r.ok) throw new Error(r.status); return r.json();})
+    .then(data=>renderSummary(data,body))
     .catch(()=>{body.innerHTML='<div class="sum-spinner" style="color:var(--danger);">Failed to load summary.</div>';});
 }
 function closeSummary(){
   document.getElementById('sumModal').style.display='none';
   document.body.style.overflow='';
+  _sumOpen=false;
 }
+document.addEventListener('keydown',function(e){if(e.key==='Escape'&&_sumOpen)closeSummary();});
+
+const OUTCOME_CLS={WIN_T2:'win',WIN_T1:'win',LOSS:'loss',EXPIRED:'neut',PENDING:'open'};
 function renderSummary(d,body){
-  const fmt=n=>Number(n||0).toLocaleString('en-IN',{maximumFractionDigits:0});
-  const biasClr=b=>b==='Bullish'?'var(--success)':b==='Bearish'?'var(--danger)':'var(--warning)';
-  const tp=d.trade_plan||{}; const pv=d.pivot||{};
+  const num=v=>v!==null&&v!==undefined&&v!==''&&!isNaN(Number(v));
+  const fmt=(n,dp)=>num(n)?Number(n).toLocaleString('en-IN',{maximumFractionDigits:dp||0}):'—';
+  const kv=(k,v,cls)=>`<div class="sum-kv"><span class="sum-key">${esc(k)}</span><span class="sum-val ${cls||''}">${v}</span></div>`;
+  const bias=d.overall_bias;
+  const biasClr=bias==='Bullish'?'var(--success)':bias==='Bearish'?'var(--danger)':'var(--warning)';
+  const chg=Number(d.change||0);
   let h='';
-  h+=`<div style="border-radius:10px;padding:12px 14px;margin-bottom:12px;border:1.5px solid ${biasClr(d.overall_bias)};background:${biasClr(d.overall_bias)}18;">
-    <div style="font-size:9px;color:var(--muted-2);text-transform:uppercase;letter-spacing:1px;margin-bottom:4px;">Overall Bias</div>
-    <div style="font-size:20px;font-weight:900;color:${biasClr(d.overall_bias)};">${d.overall_bias==='Bullish'?'📈 Bullish':d.overall_bias==='Bearish'?'📉 Bearish':'⚖ Neutral'}</div>
+  h+=`<div class="sum-section" style="border-color:${biasClr};">
+    <div class="sum-label">Day close</div>
+    <div style="font-size:18px;font-weight:900;color:${biasClr};">${bias==='Bullish'?'▲ Closed up':bias==='Bearish'?'▼ Closed down':'→ Flat'}</div>
     <div style="font-size:12px;color:var(--muted);margin-top:5px;">
-      Spot <b>₹${fmt(d.spot)}</b>
-      &nbsp;<span style="color:${(d.change||0)>=0?'var(--success)':'var(--danger)'};">${(d.change||0)>=0?'+':''}${d.change||0}</span>
-      &nbsp;·&nbsp;VIX <b>${d.vix||'—'}</b>&nbsp;·&nbsp;PCR <b>${d.pcr||'—'}</b>
+      Spot <b>${fmt(d.spot)}</b>
+      &nbsp;<span style="color:${chg>=0?'var(--success)':'var(--danger)'};">${chg>=0?'+':''}${fmt(chg,2)}${num(d.pct_change)?' ('+(Number(d.pct_change)>=0?'+':'')+esc(d.pct_change)+'%)':''}</span>
+      ${d.is_expiry?'&nbsp;<span class="exp-badge">EXPIRY DAY</span>':''}
     </div></div>`;
-  if(tp&&tp.direction){
-    const dc=tp.direction==='CE'?'var(--success)':tp.direction==='PE'?'var(--danger)':'var(--warning)';
-    h+=`<div class="sum-section" style="border-color:${dc};background:${dc}0d;margin-bottom:12px;">
-      <div style="font-size:9px;color:var(--muted-2);text-transform:uppercase;margin-bottom:4px;">Trade Signal</div>
-      <div style="font-size:18px;font-weight:900;color:${dc};">${tp.direction==='WAIT'?'⏸ WAIT':'BUY '+tp.direction}</div>
-      ${tp.direction!=='WAIT'?`<div style="font-size:22px;font-weight:900;color:var(--text);">${tp.primary_strike||''}</div>
-      <div style="display:flex;gap:7px;margin-top:8px;flex-wrap:wrap;">
-        <span style="padding:3px 9px;border-radius:6px;background:rgba(34,197,94,.14);color:var(--success);font-size:11px;font-weight:700;border:1px solid rgba(34,197,94,.3);">T1 ₹${tp.t1||'—'}</span>
-        <span style="padding:3px 9px;border-radius:6px;background:rgba(34,197,94,.22);color:#16a34a;font-size:11px;font-weight:700;border:1px solid rgba(34,197,94,.5);">T2 ₹${tp.t2||'—'}</span>
-        <span style="padding:3px 9px;border-radius:6px;background:rgba(239,68,68,.14);color:var(--danger);font-size:11px;font-weight:700;border:1px solid rgba(239,68,68,.3);">SL ₹${tp.sl||'—'}</span>
-      </div>`:''}
-      ${tp.trigger?`<div style="margin-top:8px;font-size:11px;color:var(--muted);border-left:3px solid var(--info);padding-left:8px;">▶ ${tp.trigger}</div>`:''}
+
+  /* Implied move vs what actually happened */
+  const imp=num(d.implied_move)?d.implied_move:d.vix_daily_move;
+  if(num(imp)||num(d.day_range)){
+    const beat=d.beat_implied===true?'<span class="beat y">✓ reached</span>':d.beat_implied===false?'<span class="beat n">✗ fell short</span>':'<span class="beat na">—</span>';
+    h+=`<div class="sum-section"><div class="sum-label">Move vs VIX-implied</div>
+      ${kv('VIX-implied 1-day move',num(imp)?'±'+fmt(imp)+' pts':'—')}
+      ${kv('Actual high–low range',num(d.day_range)?fmt(d.day_range)+' pts':'—')}
+      ${kv('Range reached implied?',beat)}
     </div>`;
   }
-  const vixC=d.vix?d.vix<=14?'var(--success)':d.vix<=20?'var(--warning)':'var(--danger)':'var(--muted-2)';
-  const pcrC=d.pcr?d.pcr>1.2?'var(--danger)':d.pcr<0.8?'var(--success)':'var(--warning)':'var(--muted-2)';
-  h+=`<div class="sum-section" style="margin-bottom:12px;"><div class="sum-label">Market Context</div>
-    <div class="sum-kv"><span class="sum-key">India VIX</span><span class="sum-val" style="color:${vixC};">${d.vix||'—'} · ${d.vix_state||''}</span></div>
-    <div class="sum-kv"><span class="sum-key">PCR</span><span class="sum-val" style="color:${pcrC};">${d.pcr||'—'} · ${d.pcr_label||''}</span></div>
-    <div class="sum-kv"><span class="sum-key">FII Net</span><span class="sum-val ${(d.fii_net||0)>=0?'up':'dn'};">${fmt(d.fii_net||0)} Cr</span></div>
-    <div class="sum-kv"><span class="sum-key">DII Net</span><span class="sum-val ${(d.dii_net||0)>=0?'up':'dn'};">${fmt(d.dii_net||0)} Cr</span></div>
-    <div class="sum-kv"><span class="sum-key">ATM Strike</span><span class="sum-val">${d.atm||'—'}</span></div>
-    <div class="sum-kv"><span class="sum-key">Expiry</span><span class="sum-val">${d.expiry_date||'—'} (${d.dte||'—'}d)</span></div>
+
+  /* Signals the platform actually issued that day (no reconstructed plans) */
+  const sigs=Array.isArray(d.signals)?d.signals:[];
+  h+=`<div class="sum-section"><div class="sum-label">Signals issued that day</div>`;
+  if(sigs.length){
+    h+='<div class="sum-sig-wrap"><table class="sum-sig"><thead><tr><th>Time</th><th>Signal</th><th>Entry · SL · T1/T2</th><th>Result</th></tr></thead><tbody>';
+    sigs.forEach(s=>{
+      const dirC=s.direction==='CE'?'var(--success)':s.direction==='PE'?'var(--danger)':'var(--muted-2)';
+      const oc=OUTCOME_CLS[s.outcome]||'neut';
+      const pnl=num(s.pnl_pct)?`<div style="margin-top:3px;color:${Number(s.pnl_pct)>=0?'var(--success)':'var(--danger)'};">${Number(s.pnl_pct)>=0?'+':''}${fmt(s.pnl_pct,1)}%</div>`:'';
+      h+=`<tr>
+        <td>${esc(s.time||'—')}</td>
+        <td><b style="color:${dirC};">${esc(s.direction||'—')}</b> ${esc(s.strike||'')}${s.confidence?`<div style="color:var(--muted-2);font-size:9.5px;">${esc(s.confidence)}</div>`:''}</td>
+        <td>${fmt(s.entry_lo,1)}–${fmt(s.entry_hi,1)}<div style="color:var(--muted-2);font-size:9.5px;">SL ${fmt(s.stop_loss,1)} · ${fmt(s.target1,1)}/${fmt(s.target2,1)}</div></td>
+        <td><span class="oc ${oc}">${esc(s.outcome_label||s.outcome||'—')}</span>${pnl}</td>
+      </tr>`;
+    });
+    h+='</tbody></table></div>';
+  } else {
+    h+=`<div class="sum-note">${esc(d.signals_note||'No signals were issued for this index on this day.')}</div>`;
+  }
+  h+='</div>';
+
+  const vix=num(d.vix)?Number(d.vix):null;
+  const vixC=vix===null?'var(--muted-2)':vix<=14?'var(--success)':vix<=20?'var(--warning)':'var(--danger)';
+  const fiiOk=num(d.fii_net)&&Number(d.fii_net)!==0, diiOk=num(d.dii_net)&&Number(d.dii_net)!==0;
+  h+=`<div class="sum-section"><div class="sum-label">Market context</div>
+    ${kv('India VIX',`<span style="color:${vixC};">${vix===null?'—':esc(d.vix)}${vix!==null&&d.vix_state?' · '+esc(d.vix_state):''}</span>`)}
+    ${kv('PCR',num(d.pcr)&&Number(d.pcr)>0?esc(d.pcr):'—')}
+    ${kv('FII net',fiiOk?fmt(d.fii_net)+' Cr':'—',fiiOk?(Number(d.fii_net)>=0?'up':'dn'):'')}
+    ${kv('DII net',diiOk?fmt(d.dii_net)+' Cr':'—',diiOk?(Number(d.dii_net)>=0?'up':'dn'):'')}
+    ${kv('ATM strike',num(d.atm)?esc(d.atm):'—')}
+    ${kv('Expiry',d.expiry_date?esc(d.expiry_date)+(num(d.dte)?' · '+(Number(d.dte)===0?'expiry day':esc(d.dte)+' DTE'):''):'—')}
   </div>`;
-  if(pv&&pv.pivot){
-    h+=`<div class="sum-section"><div class="sum-label">Pivot Levels</div>
-      <div class="sum-kv"><span class="sum-key">Pivot</span><span class="sum-val bl">${pv.pivot||'—'}</span></div>
-      <div class="sum-kv"><span class="sum-key">R1 / R2</span><span class="sum-val up">${pv.r1||'—'} / ${pv.r2||'—'}</span></div>
-      <div class="sum-kv"><span class="sum-key">S1 / S2</span><span class="sum-val dn">${pv.s1||'—'} / ${pv.s2||'—'}</span></div>
+
+  const pv=d.pivot||{};
+  if(num(pv.P)){
+    h+=`<div class="sum-section"><div class="sum-label">Pivot levels <span style="text-transform:none;letter-spacing:0;">(from this day's H/L/C — for the next session)</span></div>
+      ${kv('Pivot',fmt(pv.P))}
+      ${kv('R1 / R2',fmt(pv.R1)+' / '+fmt(pv.R2),'up')}
+      ${kv('S1 / S2',fmt(pv.S1)+' / '+fmt(pv.S2),'dn')}
     </div>`;
   }
+  h+='<div class="sum-note"><i class="bi bi-shield-check"></i> Historical record — not a recommendation for today.</div>';
   body.innerHTML=h;
 }
 
-/* ── Market hours helper ── */
-function isMarketOpenIST(){
-  const now=new Date();
-  // Convert UTC to IST (UTC+5:30)
-  const ist=new Date(now.getTime()+(5.5*60*60*1000));
-  const day=ist.getUTCDay(); // 0=Sun,6=Sat
-  if(day===0||day===6) return false;
-  const mins=ist.getUTCHours()*60+ist.getUTCMinutes();
-  return mins>=9*60+0 && mins<=15*60+35;
-}
-
-/* Label the Sync button based on market status */
+/* Label the Sync button based on market status (server-decided) */
 (function labelSyncBtn(){
-  const lbl=document.querySelector('#syncBtn span');
+  const btn=document.getElementById('syncBtn');
+  const lbl=btn&&btn.querySelector('span');
   if(!lbl) return;
-  if(isMarketOpenIST()){
+  if(MARKET_OPEN){
     lbl.textContent='Live Update';
-    document.getElementById('syncBtn').title='Market is open — fetches today\'s data only (fast)';
+    btn.title='Market is open — fetches today\'s data only (fast)';
   } else {
     lbl.textContent='Full Sync';
-    document.getElementById('syncBtn').title='Market closed — fetches last 730 days';
+    btn.title='Market closed — fetches last 730 days';
   }
 })();
 
 /* ── Sync ── */
 function doSync(index, silent){
+  if(window.historySyncRunning) return;
+  window.historySyncRunning=true;
   const btn=document.getElementById('syncBtn');
   const icon=document.getElementById('syncIcon');
   if(!silent){
@@ -1650,26 +1856,35 @@ function doSync(index, silent){
   }
   const csrfEl=document.querySelector('[name=csrfmiddlewaretoken]');
   const csrf=csrfEl?csrfEl.value:'';
-  fetch('/marketdata/sync-all/',{method:'POST',headers:{'X-CSRFToken':csrf,'Content-Type':'application/x-www-form-urlencoded'},body:'update_data=1'})
-    .then(r=>r.json()).then(d=>{
+  fetch(location.pathname+location.search,{method:'POST',headers:{'X-CSRFToken':csrf,'Content-Type':'application/x-www-form-urlencoded'},body:'update_data=1'})
+    .then(r=>{if(!r.ok) throw new Error('Refresh request failed ('+r.status+')'); return r.json();}).then(d=>{
       const jobId=d.job_id;
+      if(!jobId) throw new Error('Refresh did not start');
       const poll=setInterval(()=>{
         fetch('/marketdata/sync-status/?job_id='+jobId)
           .then(r=>r.json()).then(s=>{
             if(s.state==='done'||s.state==='error'){
               clearInterval(poll);
+              window.historySyncRunning=false;
+              if(s.state==='error'){
+                if(icon) icon.className='bi bi-exclamation-triangle-fill';
+                if(btn){btn.disabled=false;btn.style.opacity='1';btn.title=s.result||'Refresh failed';}
+                if(!silent) alert('History refresh failed: '+(s.result||'Unknown error'));
+                return;
+              }
               if(!silent){
                 if(icon) icon.className='bi bi-check-circle-fill';
-                if(btn){btn.disabled=false;btn.style.opacity='1';}
+                if(btn){btn.disabled=false;btn.style.opacity='1';btn.title=s.result||'Refresh complete';}
                 setTimeout(()=>location.reload(),800);
               } else {
                 // Silent refresh: just reload to show new data
                 location.reload();
               }
             }
-          }).catch(()=>clearInterval(poll));
+          }).catch(()=>{clearInterval(poll);window.historySyncRunning=false;if(btn){btn.disabled=false;btn.style.opacity='1';}});
       },2000);
     }).catch(()=>{
+      window.historySyncRunning=false;
       if(!silent){
         if(icon) icon.className='bi bi-x-circle-fill';
         if(btn){btn.disabled=false;btn.style.opacity='1';}
@@ -1677,19 +1892,19 @@ function doSync(index, silent){
     });
 }
 
-/* ── Auto-refresh during live market hours (every 5 min) ── */
+/* ── Auto-refresh while the market is open (every 5 min) ──
+   Staff trigger a silent data sync; everyone else just reloads. Never while the
+   reader is busy (drawer/accordion/fullscreen open) or the tab is hidden. */
 (function autoRefreshMarket(){
-  if(!isMarketOpenIST()) return;
-  // Show live indicator in page header
-  const hdr=document.querySelector('.page-hdr-left');
-  if(hdr){
-    const dot=document.createElement('span');
-    dot.id='liveMarketDot';
-    dot.innerHTML='<span style="display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:20px;background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.3);font-size:9px;font-weight:700;color:var(--success);"><span style="width:6px;height:6px;border-radius:50%;background:var(--success);animation:pulse 1.4s infinite;display:inline-block;"></span>LIVE</span>';
-    hdr.appendChild(dot);
-  }
-  // Auto-sync every 5 minutes silently
-  setInterval(()=>doSync('{{ index }}', true), 5*60*1000);
+  if(!MARKET_OPEN) return;
+  let last=Date.now();
+  setInterval(()=>{
+    if(Date.now()-last<5*60*1000) return;
+    if(document.hidden||_sumOpen||_activeAcc||_piFs||window.historySyncRunning) return;
+    last=Date.now();
+    if(IS_STAFF) doSync('{{ index }}',true);
+    else location.reload();
+  },15000);
 })();
 
 /* ── 15-Year Bulk Backfill ── */

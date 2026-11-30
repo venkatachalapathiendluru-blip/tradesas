@@ -4,6 +4,7 @@ import { ThetaWarnBanner } from '../components/trading/ExpiryBadge'
 import { ProDeskRail } from '../components/trading/ProDeskRail'
 import { DataQualityBadge } from '../components/trading/DataQualityBadge'
 import { useStore } from '../store'
+import { formatVix, vixTextClass } from '../lib/vix'
 
 export function Signals() {
   const { index } = useStore()
@@ -32,7 +33,7 @@ export function Signals() {
 
           <div className="grid grid-cols-3 gap-2 mt-3">
             {[
-              { label: 'VIX', value: data.vix.toFixed(2), color: data.vix > 20 ? 'text-red-400' : data.vix < 13 ? 'text-green-400' : 'text-slate-200' },
+              { label: 'VIX', value: formatVix(data), color: vixTextClass(data) },
               { label: 'PCR', value: data.pcr.toFixed(2), color: 'text-slate-200' },
               { label: 'ATM', value: data.atm.toLocaleString(), color: 'text-blue-300' },
             ].map(({ label, value, color }) => (

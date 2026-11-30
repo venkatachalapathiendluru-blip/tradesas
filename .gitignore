@@ -104,7 +104,8 @@ analytics/orderflow_validation.db
 *.tmp
 .cache/
 .antigravitycli/
-.claude/
+.claude/*
+!.claude/skills/
 .codex/
 .agents/
 .playwright-mcp/
@@ -115,6 +116,8 @@ staticfiles/
 
 # Logs directory contents (keep dir, not logs)
 logs/*.log
+logs/*.log.*
+logs/.logrotate.state
 backups/
 
 # Playwright MCP screenshots (auto-generated test artifacts)
@@ -130,3 +133,17 @@ page_home.txt
 *.sqlite3
 *.sqlite
 *.db
+
+# Checked-in MBIE test snapshot (recorded 5m bars/tape for 2026-09-22..25)
+!tests/fixtures/*.sqlite3
+# price-action shadow-test records (runtime data)
+logs/*.jsonl
+
+# Production env (real secrets)
+.env.prod
+
+# Dated report folders (logs/signal_quality/, logs/YYYY-MM-DD/)
+logs/*/
+
+# Runtime logs
+logs/

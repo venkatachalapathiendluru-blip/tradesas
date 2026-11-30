@@ -1,0 +1,29 @@
+{% comment %}
+Option-buyer trade plan strip — concrete numbers behind the news verdict.
+Context: tp (dict from marketdata.news_engine.build_option_trade_plan).
+Rendered for the initial page AND re-rendered by news_board_ajax (innerHTML).
+Never shows for a WAIT verdict (tp is None then).
+{% endcomment %}
+{% if tp %}
+<div class="nw-tp" data-source="{{ tp.source }}" data-side="{{ tp.side }}">
+  <div class="nw-tp-head">
+    <span class="nw-l">Plan · {{ tp.side }} @ {{ tp.atm }} <span class="nw-muted">ATM · {{ tp.dte }}d · exp {{ tp.expiry_date|date:"d M" }}</span></span>
+    <span class="nw-tp-tag {% if tp.source == 'live' %}ok{% else %}warn{% endif %}">{% if tp.source == 'live' %}LIVE PREMIUM{% else %}EST ~ off-hours{% endif %}</span>
+  </div>
+  <div class="nw-tp-grid">
+    <div><span class="nw-l">Strike</span><b>{{ tp.atm }}</b></div>
+    <div><span class="nw-l">Premium</span><b>₹{{ tp.premium }}</b></div>
+    <div><span class="nw-l">Entry</span><b>₹{{ tp.entry_lo }}–{{ tp.entry_hi }}</b></div>
+    <div><span class="nw-l">SL −25%</span><b class="dn">₹{{ tp.stop_loss }}</b></div>
+    <div><span class="nw-l">T1 +35%</span><b class="up">₹{{ tp.target1 }}</b></div>
+    <div><span class="nw-l">T2 +65%</span><b class="up">₹{{ tp.target2 }}</b></div>
+  </div>
+  <div class="nw-tp-rows">
+    <div><span>Capital / lot</span><b>₹{{ tp.capital_lot }}</b></div>
+    <div><span>Risk / lot</span><b class="dn">−₹{{ tp.risk_lot }}</b></div>
+    <div><span>T1 reward / lot</span><b class="up">+₹{{ tp.t1_gain_lot }}</b></div>
+    <div><span>R:R</span><b>1:{{ tp.rr }}</b></div>
+  </div>
+  <p class="nw-tp-note">{{ tp.note }}</p>
+</div>
+{% endif %}

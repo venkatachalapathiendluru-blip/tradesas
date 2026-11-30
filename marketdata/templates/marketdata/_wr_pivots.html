@@ -1,0 +1,20 @@
+{% comment %}Today's pivot levels — from the last completed session, so valid before the open too.
+Included in the Market context strip (live) or the off-hours "Valid now" card.{% endcomment %}
+  <div class="ctx-sec ctx-pivots" title="Classic floor pivots from the last completed session. 'Reached' = share of sessions whose range touched that level ({{ pivot_stats.days|default:'—' }} sessions of {{ index }} history).">
+    <div class="ctx-head"><span class="ctx-lbl">Today's pivot levels</span>{% if pivot %}<span class="ctx-note">from {{ pivot.date|date:"d M" }} · H {{ pivot.high|floatformat:0 }} · L {{ pivot.low|floatformat:0 }} · C {{ pivot.close|floatformat:0 }}</span>{% endif %}</div>
+    {% if pivot %}
+    <div class="lvl-strip">
+      <div class="lv res"><span class="ll">R2 · stretch</span><span class="lv">{{ pivot.R2|floatformat:0 }}</span>{% if pivot_stats.touch_R2 %}<span class="lh">reached {{ pivot_stats.touch_R2 }}%</span>{% endif %}</div>
+      <div class="lv res"><span class="ll">R1 · resistance</span><span class="lv">{{ pivot.R1|floatformat:0 }}</span>{% if pivot_stats.touch_R1 %}<span class="lh">reached {{ pivot_stats.touch_R1 }}%</span>{% endif %}</div>
+      <div class="lv piv"><span class="ll">PP · pivot</span><span class="lv">{{ pivot.P|floatformat:0 }}</span>{% if pivot_stats.touch_PP %}<span class="lh">traded through {{ pivot_stats.touch_PP }}%</span>{% endif %}</div>
+      <div class="lv sup"><span class="ll">S1 · support</span><span class="lv">{{ pivot.S1|floatformat:0 }}</span>{% if pivot_stats.touch_S1 %}<span class="lh">reached {{ pivot_stats.touch_S1 }}%</span>{% endif %}</div>
+      <div class="lv sup"><span class="ll">S2 · stretch</span><span class="lv">{{ pivot.S2|floatformat:0 }}</span>{% if pivot_stats.touch_S2 %}<span class="lh">reached {{ pivot_stats.touch_S2 }}%</span>{% endif %}</div>
+    </div>
+    {% if pivot_stats.open_above %}
+    <div class="pv-rule" id="pivot-rule" data-pp="{{ pivot.P|floatformat:0 }}" data-above="{{ pivot_stats.open_above }}" data-below="{{ pivot_stats.open_below }}" data-index="{{ index }}" data-open="{{ day_open|default:'' }}">
+      {% if day_open %}{% if day_open > pivot.P %}<b class="up">Opened above PP</b> ({{ day_open|floatformat:0 }} &gt; {{ pivot.P|floatformat:0 }}) — {{ index }} closed above PP on {{ pivot_stats.open_above }}% of such days.{% else %}<b class="dn">Opened below PP</b> ({{ day_open|floatformat:0 }} &lt; {{ pivot.P|floatformat:0 }}) — {{ index }} closed below PP on {{ pivot_stats.open_below }}% of such days.{% endif %}
+      {% else %}<b>Watch the 9:15 open:</b> above PP {{ pivot.P|floatformat:0 }} → closed above it {{ pivot_stats.open_above }}% of days · below → closed below {{ pivot_stats.open_below }}%.{% endif %}
+    </div>
+    {% endif %}
+    {% else %}<div class="ctx-note">Pivot levels unavailable — no completed daily candle yet.</div>{% endif %}
+  </div>

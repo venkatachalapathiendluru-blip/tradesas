@@ -292,7 +292,6 @@ def _estimate_premium(
     spot: float, strike: int, vix: float, dte: int, opt_type: str
 ) -> float:
     """Quick Black-Scholes premium estimate."""
-    import math
 
     S, K = spot, float(strike)
     T = max(dte, 1) / 365.0
@@ -357,6 +356,7 @@ def compute_signal(
     dte: int = 7,
     atm: int = 0,
     step: int = 50,
+    vix_available: bool = True,
 ) -> UnifiedSignal:
     """
     Compute the authoritative trade signal.
@@ -383,7 +383,9 @@ def compute_signal(
     # Layer 1: Compute all component scores
     components = {
         "pcr": _score_pcr(pcr),
-        "vix": _score_vix(vix),
+        # No current VIX → neutral component; the caller's default VIX (15)
+        # used to score +0.3 bullish on missing data.
+        "vix": _score_vix(vix) if vix_available else ComponentResult(0.0, COMPONENT_WEIGHTS["vix"], 0.0),
         "oi_wall": _score_oi_walls(ce_wall_oi, pe_wall_oi, ce_wall_dist, pe_wall_dist),
         "day_trend": _score_day_trend(change_pct),
         "max_pain": _score_max_pain(

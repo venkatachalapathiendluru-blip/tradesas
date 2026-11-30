@@ -1,0 +1,409 @@
+{% extends "marketdata/base_trading.html" %}
+{% load humanize %}
+{% block title %}{{ index }} Opening Candles — TradeAssist{% endblock %}
+
+{% block extra_css %}
+.oc{--oc-gap:14px}
+.oc-hdr{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:var(--oc-gap)}
+.oc-kicker{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--blue)}
+.oc-title{font-size:22px;font-weight:800;letter-spacing:-.015em;margin:3px 0 2px}
+.oc-sub{font-size:13px;color:var(--text-3);max-width:780px}
+.oc-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.oc-seg{display:inline-flex;background:var(--bg-sub);border:1px solid var(--border-2);border-radius:10px;padding:3px}
+.oc-seg a{font-size:12.5px;font-weight:600;color:var(--text-3);padding:5px 12px;border-radius:8px;text-decoration:none}
+.oc-seg a.on{background:var(--card);color:var(--text);box-shadow:var(--shadow-sm)}
+.oc-btn{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:9px;border:1px solid var(--border-2);background:var(--card);color:var(--text-2);font-size:12px;font-weight:700;text-decoration:none;white-space:nowrap}
+.oc-btn:hover{border-color:var(--blue);color:var(--blue)}
+.oc-card{background:var(--card);border:1px solid var(--border-2);border-radius:16px;padding:16px;margin-bottom:var(--oc-gap);box-shadow:var(--shadow-sm);min-width:0}
+.oc-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.oc-h h2{font-size:15px;font-weight:800;margin:0;color:var(--text)}
+.oc-h .oc-muted{margin-left:auto}
+.oc-muted{font-size:12px;color:var(--text-3)}
+.oc-mono{font-family:var(--mono)}
+.up{color:var(--green)} .dn{color:var(--red)} .neu{color:var(--text-3)} .warn{color:var(--amber)}
+
+/* data-quality strip */
+.oc-dq{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:var(--oc-gap)}
+.oc-dq>div{background:var(--bg-sub);border:1px solid var(--border);border-radius:12px;padding:10px 12px}
+.oc-l{display:block;font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--text-3)}
+.oc-dq b{display:block;font-family:var(--mono);font-size:19px;font-weight:800;margin-top:3px;color:var(--text)}
+.oc-dq small{font-size:11.5px;color:var(--text-3)}
+
+/* snapshot */
+.oc-snap-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.oc-align{padding:8px 14px;border-radius:12px;border:1px solid var(--border-2);background:var(--bg-sub)}
+.oc-align b{display:block;font-size:15px;font-weight:900;letter-spacing:.02em}
+.oc-align.bull{border-color:var(--green);background:var(--green-bg)} .oc-align.bull b{color:var(--green)}
+.oc-align.bear{border-color:var(--red);background:var(--red-bg)} .oc-align.bear b{color:var(--red)}
+.oc-align.mix{border-color:var(--amber);background:var(--amber-bg)} .oc-align.mix b{color:var(--amber)}
+.oc-price{font-family:var(--mono)}
+.oc-price b{font-size:20px;font-weight:800;color:var(--text)}
+.oc-pill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:10.5px;font-weight:800;letter-spacing:.04em;border:1px solid var(--border-2);color:var(--text-3);background:var(--bg-sub);white-space:nowrap}
+.oc-pill.good{color:var(--green);border-color:var(--green);background:var(--green-bg)}
+.oc-pill.bad{color:var(--red);border-color:var(--red);background:var(--red-bg)}
+.oc-pill.amb{color:var(--amber);border-color:var(--amber);background:var(--amber-bg)}
+.oc-pill.info{color:var(--blue);border-color:var(--blue)}
+.oc-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.oc-tf{border:1px solid var(--border-2);border-radius:12px;padding:12px;background:var(--bg-sub);min-width:0}
+.oc-tf.GREEN{border-top:3px solid var(--green)} .oc-tf.RED{border-top:3px solid var(--red)} .oc-tf.DOJI{border-top:3px solid var(--amber)}
+.oc-tf-h{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:8px}
+.oc-tf-h b{font-size:14px;font-weight:900}
+.oc-kv{display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:3px 0;border-bottom:1px dashed var(--border)}
+.oc-kv:last-child{border-bottom:none}
+.oc-kv span:first-child{color:var(--text-3)}
+.oc-kv span:last-child{font-family:var(--mono);font-weight:700;color:var(--text);text-align:right}
+.oc-wait{font-size:12px;color:var(--text-3);line-height:1.5}
+
+/* range visual */
+.oc-rng{display:flex;flex-direction:column;gap:8px}
+.oc-rng-row{display:grid;grid-template-columns:44px 1fr 150px;align-items:center;gap:10px;font-size:12px}
+.oc-rng-track{position:relative;height:16px;background:var(--bg-sub);border-radius:5px}
+.oc-rng-bar{position:absolute;top:3px;height:10px;border-radius:3px;background:var(--border-3)}
+.oc-rng-bar.GREEN{background:var(--green)} .oc-rng-bar.RED{background:var(--red)} .oc-rng-bar.DOJI{background:var(--amber)}
+.oc-rng-close{position:absolute;top:0;width:2px;height:16px;background:var(--text)}
+.oc-rng-price{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--blue)}
+.oc-rng-axis{display:flex;justify-content:space-between;font-family:var(--mono);font-size:11px;color:var(--text-3);margin-left:54px;margin-right:160px}
+
+/* context */
+.oc-ctx{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:7px}
+.oc-ctx li{display:flex;gap:9px;align-items:flex-start;font-size:13px;line-height:1.5;color:var(--text-2);padding:8px 10px;border-radius:10px;background:var(--bg-sub);border-left:3px solid var(--border-3)}
+.oc-ctx li.good{border-left-color:var(--green)} .oc-ctx li.bad{border-left-color:var(--red)} .oc-ctx li.warn{border-left-color:var(--amber)}
+
+/* tables */
+.oc-scroll{overflow-x:auto}
+table.oc-t{width:100%;border-collapse:collapse;font-size:12.5px}
+.oc-t th{font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--text-3);text-align:left;padding:7px 8px;border-bottom:1px solid var(--border-2);white-space:nowrap;background:none}
+.oc-t td{padding:7px 8px;border-bottom:1px solid var(--border);white-space:nowrap;color:var(--text-2);vertical-align:middle}
+.oc-t td.num{font-family:var(--mono);text-align:right}
+.oc-t th.num{text-align:right}
+.oc-t tr:last-child td{border-bottom:none}
+.oc-t td small{color:var(--text-3);font-size:11px}
+.oc-t tr.sess-first td{border-top:1px solid var(--border-2)}
+.oc-t tr.not-valid td{opacity:.7}
+
+/* evidence */
+.oc-ev{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:12px}
+.oc-ev>div{background:var(--bg-sub);border-radius:10px;padding:10px 12px;font-size:12.5px;color:var(--text-2)}
+.oc-ev b{display:block;font-family:var(--mono);font-size:17px;color:var(--text);margin:2px 0}
+.oc-headline{font-size:14px;line-height:1.55;color:var(--text);margin:0}
+
+/* filters */
+.oc-filters{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.oc-filters form{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.oc-filters select,.oc-filters input{background:var(--bg-sub);border:1px solid var(--border-2);color:var(--text);border-radius:8px;padding:5px 8px;font-size:12px}
+.oc-chip{display:inline-flex;align-items:center;height:28px;padding:0 11px;border-radius:999px;font-size:12px;font-weight:700;border:1px solid var(--border-2);color:var(--text-3);text-decoration:none}
+.oc-chip.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.oc-pager{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;font-size:12px;color:var(--text-3)}
+.oc-pager a{font-weight:700;color:var(--blue)}
+.oc-empty{padding:28px;text-align:center;color:var(--text-3)}
+details.oc-def summary{cursor:pointer;font-size:13px;font-weight:700;color:var(--text)}
+details.oc-def ul{margin:10px 0 0;padding-left:18px;font-size:12.5px;line-height:1.65;color:var(--text-2)}
+
+@media (max-width:1100px){.oc-two{grid-template-columns:1fr!important}.oc-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.oc-dq{grid-template-columns:repeat(3,minmax(0,1fr))}.oc-ev{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:640px){
+  .oc-card{padding:13px}.oc-cards,.oc-ev{grid-template-columns:1fr}.oc-dq{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .oc-rng-row{grid-template-columns:38px 1fr}.oc-rng-row>span:last-child{grid-column:2;font-size:11px}
+  .oc-rng-axis{margin-right:0;margin-left:48px}
+}
+{% endblock %}
+
+{% block content %}
+<div class="oc">
+
+<div class="oc-hdr">
+  <div>
+    <div class="oc-kicker">Opening Candle Intelligence · historical context, not a trade signal</div>
+    <h1 class="oc-title">{{ index }} opening candles — last {{ summary.sessions }} sessions</h1>
+    <p class="oc-sub">First 1M / 3M / 5M / 15M candle of each session, built from exchange 1-minute bars, and what the index did after each candle closed.
+      {% if summary.from %}{{ summary.from|date:"d M Y" }} – {{ summary.to|date:"d M Y" }}.{% endif %}</p>
+  </div>
+  <div class="oc-actions">
+    <div class="oc-seg" role="group" aria-label="Index">
+      <a href="?index=NIFTY&filter=30d" class="{% if index == 'NIFTY' %}on{% endif %}">NIFTY</a>
+      <a href="?index=BANKNIFTY&filter=30d" class="{% if index == 'BANKNIFTY' %}on{% endif %}">BANKNIFTY</a>
+      <a href="?index=SENSEX&filter=30d" class="{% if index == 'SENSEX' %}on{% endif %}">SENSEX</a>
+    </div>
+    <a class="oc-btn" href="/marketdata/history/?index={{ index }}&filter=1year"><i class="bi bi-calendar3"></i> Daily sessions</a>
+    <a class="oc-btn" href="/marketdata/history/?index={{ index }}&filter=30d&mode=full"><i class="bi bi-table"></i> Intraday 5m/15m</a>
+  </div>
+</div>
+
+<!-- Data quality -->
+<div class="oc-dq">
+  <div><span class="oc-l">Sessions</span><b>{{ summary.sessions }}</b><small>exchange trading days</small></div>
+  <div><span class="oc-l">Expected records</span><b>{{ summary.expected }}</b><small>4 per session</small></div>
+  <div><span class="oc-l">Valid</span><b class="{% if summary.valid == summary.expected %}up{% else %}warn{% endif %}">{{ summary.valid }}</b><small>{{ summary.complete_sessions }} fully complete sessions</small></div>
+  <div><span class="oc-l">Incomplete / Missing</span><b class="{% if summary.incomplete or summary.missing %}warn{% endif %}">{{ summary.incomplete }} / {{ summary.missing }}</b><small>{% if summary.invalid %}{{ summary.invalid }} failed OHLC check{% else %}never filled in{% endif %}</small></div>
+  <div><span class="oc-l">Source</span><b style="font-size:14px">1-min bars</b><small>3M/5M/15M aggregated only when every minute exists · index volume not available</small></div>
+</div>
+
+<!-- A. Current snapshot -->
+<section class="oc-card" aria-labelledby="ocSnap">
+  <div class="oc-h">
+    <h2 id="ocSnap">{% if snap.is_today %}Today's opening{% else %}Latest session's opening{% endif %} · {{ snap.date|date:"D d M" }}</h2>
+    {% if snap.live %}<span class="oc-pill good">LIVE SESSION</span>{% elif snap.is_today %}<span class="oc-pill">SESSION CLOSED</span>{% else %}<span class="oc-pill info">MARKET CLOSED — showing {{ snap.date|date:"d M" }}</span>{% endif %}
+    <span class="oc-muted">Opening candles finalise at 09:16 · 09:18 · 09:20 · 09:30 IST</span>
+  </div>
+  <div class="oc-snap-top">
+    <div class="oc-align {% if snap.alignment.state == 'BULLISH ALIGNMENT' %}bull{% elif snap.alignment.state == 'BEARISH ALIGNMENT' %}bear{% elif snap.alignment.state == 'MIXED SIGNALS' %}mix{% endif %}" title="All completed opening candles the same colour = alignment; any DOJI or disagreement = mixed; fewer than {{ cfg.min_align }} completed = insufficient">
+      <span class="oc-l">Opening alignment</span><b>{{ snap.alignment.state }}</b><span class="oc-muted">{{ snap.alignment.why }}</span>
+    </div>
+    <div class="oc-price">
+      <span class="oc-l">Index price</span>
+      {% if snap.price is not None %}<b>{{ snap.price|floatformat:2|intcomma }}</b>{% else %}<b class="neu">—</b>{% endif %}
+      <span class="oc-pill {% if snap.price_state == 'FRESH' %}good{% elif snap.price_state == 'STALE' or snap.price_state == 'UNAVAILABLE' %}amb{% endif %}">{{ snap.price_state }}</span>
+      {% if snap.price_time %}<span class="oc-muted">bar {{ snap.price_time|date:"H:i" }}</span>{% endif %}
+    </div>
+  </div>
+  {% if snap.error %}<p class="oc-muted warn" style="margin:0 0 10px"><i class="bi bi-exclamation-triangle"></i> {{ snap.error }}</p>{% endif %}
+  <div class="oc-cards">
+    {% for c in snap.cards %}
+    <div class="oc-tf {% if c.status == 'VALID' %}{{ c.color }}{% endif %}">
+      <div class="oc-tf-h"><b>{{ c.tf }}</b>
+        {% if c.status == 'VALID' %}<span class="oc-pill {% if c.color == 'GREEN' %}good{% elif c.color == 'RED' %}bad{% else %}amb{% endif %}">{{ c.color }}</span>
+        {% elif c.status == 'PENDING' %}<span class="oc-pill info">FORMING</span>
+        {% else %}<span class="oc-pill amb">{{ c.status }}</span>{% endif %}
+      </div>
+      {% if c.status == 'VALID' %}
+        <div class="oc-kv"><span>O / C</span><span>{{ c.o|floatformat:2 }} / {{ c.c|floatformat:2 }}</span></div>
+        <div class="oc-kv"><span>High / Low</span><span>{{ c.h|floatformat:2 }} / {{ c.l|floatformat:2 }}</span></div>
+        <div class="oc-kv"><span>Body / Range</span><span>{{ c.body|floatformat:1 }} / {{ c.range|floatformat:1 }} pts</span></div>
+        <div class="oc-kv"><span>Price vs range</span><span class="{% if c.position == 'ABOVE HIGH' %}up{% elif c.position == 'BELOW LOW' %}dn{% endif %}">{{ c.position|default:"not assessed" }}</span></div>
+        <div class="oc-kv"><span>Traded beyond so far</span><span>{% if c.break_so_far == 'UP' %}<span class="up">high ▲</span>{% elif c.break_so_far == 'DOWN' %}<span class="dn">low ▼</span>{% elif c.break_so_far == 'BOTH' %}<span class="warn">both sides</span>{% else %}none{% endif %}</span></div>
+      {% else %}
+        <p class="oc-wait">{{ c.reason }}</p>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+<!-- B. Opening range levels + buyer context -->
+<div style="display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:var(--oc-gap)" class="oc-two">
+  <section class="oc-card" aria-labelledby="ocLevels">
+    <div class="oc-h"><h2 id="ocLevels">Opening range levels</h2><span class="oc-muted">observed levels, not guaranteed support/resistance</span></div>
+    {% if snap.axis %}
+    <div class="oc-rng">
+      {% for c in snap.cards %}{% if c.status == 'VALID' %}
+      <div class="oc-rng-row">
+        <b>{{ c.tf }}</b>
+        <div class="oc-rng-track" title="Low {{ c.l }} · High {{ c.h }} · Close {{ c.c }}">
+          <span class="oc-rng-bar {{ c.color }}" style="left:{{ c.bar_left }}%;width:{{ c.bar_width }}%"></span>
+          <span class="oc-rng-close" style="left:{{ c.bar_close }}%" title="Close {{ c.c }}"></span>
+          {% if snap.axis.price_pct is not None %}<span class="oc-rng-price" style="left:{{ snap.axis.price_pct }}%" title="Price {{ snap.price }}"></span>{% endif %}
+        </div>
+        <span class="oc-mono">{{ c.l|floatformat:1 }} – {{ c.h|floatformat:1 }}</span>
+      </div>
+      {% endif %}{% endfor %}
+      <div class="oc-rng-axis"><span>{{ snap.axis.lo|floatformat:1 }}</span><span>{{ snap.axis.hi|floatformat:1 }}</span></div>
+      <p class="oc-muted" style="margin:4px 0 0">Bar = opening range (colour = candle colour) · tick = candle close{% if snap.axis.price_pct is not None %} · <span style="color:var(--blue)">blue line = index price ({{ snap.price_state|lower }})</span>{% endif %}</p>
+    </div>
+    {% else %}
+    <p class="oc-wait">No completed opening candle yet{% if snap.cards.0.reason %} — {{ snap.cards.0.reason }}{% endif %}.</p>
+    {% endif %}
+  </section>
+
+  <section class="oc-card" aria-labelledby="ocCtx">
+    <div class="oc-h"><h2 id="ocCtx">Option-buyer context</h2><span class="oc-muted">from calculated states</span></div>
+    <ul class="oc-ctx">
+      {% for m in report.context %}<li class="{{ m.tone }}">{{ m.text }}</li>{% endfor %}
+    </ul>
+  </section>
+</div>
+
+<!-- C. Historical timeframe comparison -->
+<section class="oc-card" aria-labelledby="ocCmp">
+  <div class="oc-h"><h2 id="ocCmp">How each opening timeframe behaved</h2><span class="oc-muted">last {{ summary.sessions }} sessions · every rate shows its sample (n)</span></div>
+  <div class="oc-scroll">
+  <table class="oc-t">
+    <thead><tr>
+      <th>TF</th><th class="num">Valid</th><th class="num">Green / Red / Doji</th>
+      <th class="num" title="Of sessions with a clear first touch beyond the opening range">Broke up first</th>
+      <th class="num">Broke down first</th>
+      <th class="num" title="Traded beyond both the opening high and low later in the session">Both sides</th>
+      <th class="num">Neither</th>
+      <th class="num" title="Session close vs the opening candle close; |move| under {{ cfg.flat_pct }}% = flat">Close ▲ / ▼ / flat</th>
+      <th class="num" title="Close-confirmed breaks that closed back inside within {{ cfg.window_min }} min">False breakout</th>
+      <th class="num">Avg / median range</th>
+      <th class="num" title="Excursion after the candle, in the candle's colour direction (favourable) and against it (adverse); DOJI excluded">Avg MFE / MAE</th>
+      <th class="num">Excluded</th>
+    </tr></thead>
+    <tbody>
+    {% for s in stats %}
+      <tr>
+        <td><b>{{ s.tf }}</b></td>
+        <td class="num">{{ s.valid }}/{{ s.sessions }}</td>
+        <td class="num"><span class="up">{{ s.green }}</span> / <span class="dn">{{ s.red }}</span> / {{ s.doji }}</td>
+        <td class="num">{% if s.up_first_pct is not None %}<b class="up">{{ s.up_first_pct }}%</b> <small>n={{ s.fb_n }}</small>{% else %}—{% endif %}</td>
+        <td class="num">{% if s.down_first_pct is not None %}<b class="dn">{{ s.down_first_pct }}%</b> <small>n={{ s.fb_n }}</small>{% else %}—{% endif %}</td>
+        <td class="num">{% if s.both_pct is not None %}{{ s.both_pct }}% <small>n={{ s.judged }}</small>{% else %}—{% endif %}</td>
+        <td class="num">{% if s.neither_pct is not None %}{{ s.neither_pct }}%{% else %}—{% endif %}</td>
+        <td class="num"><span class="up">{{ s.close_bull }}</span> / <span class="dn">{{ s.close_bear }}</span> / {{ s.close_flat }}</td>
+        <td class="num">{% if s.false_pct is not None %}{{ s.false_pct }}% <small>n={{ s.false_n }}</small>{% else %}—{% endif %}</td>
+        <td class="num">{{ s.avg_range|default:"—" }} / {{ s.median_range|default:"—" }}</td>
+        <td class="num">{% if s.exc_n %}<span class="up">{{ s.avg_mfe }}</span> / <span class="dn">{{ s.avg_mae }}</span> <small>n={{ s.exc_n }}</small>{% else %}—{% endif %}</td>
+        <td class="num" title="Not valid · valid but outcome not judged · ambiguous first break (left out of first-break rates) · no confirmed break or confirmed too late (left out of false-breakout rate)">{{ s.not_valid }} · {{ s.outcome_excluded }}{% if s.ambiguous %} · {{ s.ambiguous }} amb.{% endif %}{% if s.quality_excluded %} · {{ s.quality_excluded }} q.{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="oc-muted" style="margin:10px 0 0">A green opening candle is not the probability of a profitable call — candle colour, later breakout and session close are measured separately. Ranges are index points.</p>
+</section>
+
+<!-- D. Evidence -->
+<section class="oc-card" aria-labelledby="ocEv">
+  <div class="oc-h"><h2 id="ocEv">Historical evidence</h2><span class="oc-muted">common sample: {{ ev.common_n }} sessions where all four timeframes are valid and judged</span></div>
+  {% if ev.headline %}<p class="oc-headline">{{ ev.headline }}</p>{% endif %}
+  <div class="oc-ev">
+    <div><span class="oc-l">Most often broke up first</span>{% if ev.best_up %}<b class="up">{{ ev.best_up.tf }}</b>{{ ev.best_up.pct }}% <small class="oc-muted">n={{ ev.best_up.n }}</small>{% else %}<b>—</b>{% endif %}</div>
+    <div><span class="oc-l">Most often broke down first</span>{% if ev.best_down %}<b class="dn">{{ ev.best_down.tf }}</b>{{ ev.best_down.pct }}% <small class="oc-muted">n={{ ev.best_down.n }}</small>{% else %}<b>—</b>{% endif %}</div>
+    <div><span class="oc-l">Fewest false breakouts</span>{% if ev.lowest_false %}<b>{{ ev.lowest_false.tf }}</b>{{ ev.lowest_false.pct }}% <small class="oc-muted">n={{ ev.lowest_false.n }}</small>{% else %}<b>—</b>{% endif %}</div>
+    <div><span class="oc-l">All four colours agreed</span>{% if ev.agree_pct is not None %}<b>{{ ev.agree_pct }}%</b><small class="oc-muted">n={{ ev.agree_n }} · aligned days closed the same way as the alignment {% if ev.aligned_match_pct is not None %}{{ ev.aligned_match_pct }}%{% else %}—{% endif %} (n={{ ev.aligned_n }}, from the 09:30 close)</small>{% else %}<b>—</b>{% endif %}</div>
+  </div>
+  <p class="oc-muted" style="margin:10px 0 0">Strongest observed pattern in a {{ ev.common_n }}-session sample — a historical frequency, not a forecast, and not tested for statistical significance or out-of-sample.</p>
+</section>
+
+<!-- Backtest (stored by: manage.py opening_candle_backtest) -->
+{% if bt %}
+<section class="oc-card" aria-labelledby="ocBt">
+  <div class="oc-h"><h2 id="ocBt">Backtest · {{ bt.from }} → {{ bt.to }}</h2>
+    <span class="oc-muted">{{ bt.sessions }} sessions of 1-minute data · cost {{ bt.cost_pts }} index pts/trade · run {{ bt.generated|slice:":10" }}</span></div>
+  <div class="oc-ev" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:0">
+    {% for b in bt.expansion.all %}
+    <div><span class="oc-l">15M opening {{ b.bucket }}</span>
+      <b class="{% if b.median_ratio < 0.9 %}warn{% elif b.median_ratio >= 1 %}up{% endif %}">×{{ b.median_ratio }}</b>
+      rest-of-day range vs normal · median {{ b.median_rest_pts }} pts<br><small class="oc-muted">bigger than usual on {{ b.expanded_pct }}% of {{ b.n }} days</small></div>
+    {% endfor %}
+  </div>
+  <p class="oc-headline" style="margin-top:12px"><b>What held up:</b> a narrow first 15 minutes was followed by a quieter rest of day (not a breakout), and a wide one by an average-or-bigger day — in all three indices and in both the earlier and later halves of the data. For an option buyer this is a <b>when-to-trade filter</b> (skip or size down on narrow openings, where time decay wins), not a direction signal.</p>
+  <p class="oc-headline" style="margin-top:8px"><b>What did not:</b> no opening-range direction rule beat a random-direction control with the same stops after costs. Trading the break of the opening range on its own lost money.</p>
+  <div class="oc-scroll" style="margin-top:12px">
+  <table class="oc-t">
+    <thead><tr><th>Rule</th><th class="num">Trades</th><th class="num">Win</th><th class="num" title="Average R per trade after costs">Net R</th><th class="num">Net pts</th><th class="num" title="Gross R minus the random-direction control">vs control</th><th class="num">t</th><th class="num">In / out of sample</th><th>Verdict</th></tr></thead>
+    <tbody>
+    {% for name, v in bt.rules.items %}
+      <tr title="{{ v.desc }}">
+        <td><b>{{ name }}</b><br><small>{{ v.desc|truncatechars:70 }}</small></td>
+        <td class="num">{{ v.full.n }}</td>
+        <td class="num">{{ v.full.win_pct }}%</td>
+        <td class="num {% if v.full.net_r > 0 %}up{% else %}dn{% endif %}">{{ v.full.net_r|floatformat:3 }}</td>
+        <td class="num">{{ v.full.net_pts|floatformat:1 }}</td>
+        <td class="num">{{ v.excess_r|floatformat:3 }}</td>
+        <td class="num">{{ v.full.t_stat|default:"—" }}</td>
+        <td class="num">{{ v.split.in_sample.net_r|floatformat:3 }} / {{ v.split.out_of_sample.net_r|floatformat:3 }}</td>
+        <td>{% if v.verdict|slice:":4" == "EDGE" %}<span class="oc-pill good">{{ v.verdict }}</span>{% elif v.verdict|slice:":4" == "WEAK" %}<span class="oc-pill amb">{{ v.verdict }}</span>{% else %}<span class="oc-pill bad">{{ v.verdict }}</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="oc-muted" style="margin:10px 0 0">Underlying index only: entries at the next 1-minute open, stop wins same-minute ties, half off at 1R, rest at 2R or breakeven, flat by 15:15. Option theta and IV are not modelled, so a buyer's real result is worse than these numbers. A rule passes only with a positive net result both in and out of sample, a win over the control in every calendar third, and t ≥ 2. Rules were fixed before the run; the narrow/wide rules were a second round, so a pass there would deserve extra suspicion.</p>
+</section>
+{% endif %}
+
+<!-- E. Opening candle table -->
+<section class="oc-card" aria-labelledby="ocTbl">
+  <div class="oc-h"><h2 id="ocTbl">Opening candle records</h2>
+    <span class="oc-muted">{{ shown_total }} rows · <span class="up">{{ shown_counts.VALID }} valid</span> · {{ shown_counts.INCOMPLETE }} incomplete · {{ shown_counts.MISSING }} missing{% if shown_counts.INVALID %} · {{ shown_counts.INVALID }} invalid{% endif %}</span>
+  </div>
+  <div class="oc-filters">
+    <a class="oc-chip {% if not filters.tf %}on{% endif %}" href="?index={{ index }}&filter=30d{% if filters.date_from %}&date_from={{ filters.date_from|date:'Y-m-d' }}{% endif %}{% if filters.date_to %}&date_to={{ filters.date_to|date:'Y-m-d' }}{% endif %}{% if filters.status %}&status={{ filters.status }}{% endif %}">All TF</a>
+    {% for t in tf_choices %}
+    <a class="oc-chip {% if filters.tf == t %}on{% endif %}" href="?index={{ index }}&filter=30d&tf={{ t }}{% if filters.date_from %}&date_from={{ filters.date_from|date:'Y-m-d' }}{% endif %}{% if filters.date_to %}&date_to={{ filters.date_to|date:'Y-m-d' }}{% endif %}{% if filters.status %}&status={{ filters.status }}{% endif %}">{{ t }}</a>
+    {% endfor %}
+    <form method="get">
+      <input type="hidden" name="index" value="{{ index }}"><input type="hidden" name="filter" value="30d">
+      {% if filters.tf %}<input type="hidden" name="tf" value="{{ filters.tf }}">{% endif %}
+      <label class="oc-muted" for="ocFrom">From</label>
+      <select id="ocFrom" name="date_from"><option value="">first</option>{% for d in session_dates %}<option value="{{ d|date:'Y-m-d' }}" {% if filters.date_from == d %}selected{% endif %}>{{ d|date:"d M" }}</option>{% endfor %}</select>
+      <label class="oc-muted" for="ocTo">To</label>
+      <select id="ocTo" name="date_to"><option value="">latest</option>{% for d in session_dates %}<option value="{{ d|date:'Y-m-d' }}" {% if filters.date_to == d %}selected{% endif %}>{{ d|date:"d M" }}</option>{% endfor %}</select>
+      <select name="status" aria-label="Data status"><option value="">any status</option>
+        <option value="VALID" {% if filters.status == 'VALID' %}selected{% endif %}>valid</option>
+        <option value="INCOMPLETE" {% if filters.status == 'INCOMPLETE' %}selected{% endif %}>incomplete</option>
+        <option value="MISSING" {% if filters.status == 'MISSING' %}selected{% endif %}>missing</option>
+        <option value="INVALID" {% if filters.status == 'INVALID' %}selected{% endif %}>invalid</option>
+      </select>
+      <button class="oc-btn" type="submit">Apply</button>
+    </form>
+    <input type="search" id="ocSearch" placeholder="Search this page…" aria-label="Search this page" style="margin-left:auto">
+    <a class="oc-btn" href="?{{ base_qs }}&export=csv"><i class="bi bi-download"></i> CSV ({{ shown_total }})</a>
+  </div>
+
+  <div class="oc-scroll">
+  <table class="oc-t" id="ocTable">
+    <thead><tr>
+      <th>Date</th><th>TF</th><th>Start</th><th class="num">Open</th><th class="num">High</th><th class="num">Low</th><th class="num">Close</th>
+      <th>Color</th><th class="num">Range</th><th title="First 1-minute bar trading beyond the opening range">First break</th>
+      <th title="Session close vs the opening candle close">Session outcome</th><th title="Judged on closes of the same timeframe">Breakout quality</th><th>Data</th>
+    </tr></thead>
+    <tbody>
+    {% for r in page_obj %}
+      <tr class="{% if r.tf == '1M' %}sess-first{% endif %} {% if r.status != 'VALID' %}not-valid{% endif %}">
+        <td>{{ r.date|date:"d M Y" }} <small>{{ r.date|date:"D" }}</small></td>
+        <td><b>{{ r.tf }}</b></td>
+        <td class="oc-mono">{{ r.start|date:"H:i" }}–{{ r.end|date:"H:i" }}</td>
+        <td class="num">{{ r.o|floatformat:2|default:"—" }}</td>
+        <td class="num">{{ r.h|floatformat:2|default:"—" }}</td>
+        <td class="num">{{ r.l|floatformat:2|default:"—" }}</td>
+        <td class="num">{{ r.c|floatformat:2|default:"—" }}</td>
+        <td>{% if r.color %}<span class="oc-pill {% if r.color == 'GREEN' %}good{% elif r.color == 'RED' %}bad{% else %}amb{% endif %}">{{ r.color }}</span>{% else %}—{% endif %}</td>
+        <td class="num">{{ r.range|floatformat:1|default:"—" }}</td>
+        <td>{% if r.first_break == 'UP' %}<span class="up">▲ high</span> <small>{{ r.first_break_time|date:"H:i" }}</small>{% elif r.first_break == 'DOWN' %}<span class="dn">▼ low</span> <small>{{ r.first_break_time|date:"H:i" }}</small>{% elif r.first_break == 'AMBIGUOUS' %}<span class="warn" title="Both boundaries crossed inside one 1-minute bar">ambiguous</span>{% elif r.outcome_status == 'OK' %}none{% else %}—{% endif %}
+          {% if r.broken == 'BOTH' %}<small title="Both sides traded later">· both</small>{% endif %}</td>
+        <td>{% if r.session_dir %}<span class="{% if r.session_dir == 'BULLISH' %}up{% elif r.session_dir == 'BEARISH' %}dn{% else %}neu{% endif %}">{{ r.session_dir }}</span> <small>{% if r.session_move > 0 %}+{% endif %}{{ r.session_move|floatformat:1 }}</small>{% else %}—{% endif %}</td>
+        <td>{% if r.quality == 'CONTINUATION' %}<span class="oc-pill good">CONTINUATION {% if r.close_break == 'UP' %}▲{% else %}▼{% endif %}</span>
+          {% elif r.quality == 'FALSE_BREAKOUT' %}<span class="oc-pill bad">FALSE {% if r.close_break == 'UP' %}▲{% else %}▼{% endif %}</span>
+          {% elif r.quality == 'RETURNED_INSIDE' %}<span class="oc-pill amb">BACK INSIDE</span>
+          {% elif r.quality == 'REVERSED' %}<span class="oc-pill amb">REVERSED</span>
+          {% elif r.quality == 'TOUCH_ONLY' %}<span class="oc-pill" title="Traded beyond but never closed beyond on this timeframe">TOUCH ONLY</span>
+          {% elif r.quality == 'NO_BREAKOUT' %}<span class="oc-pill">NO BREAKOUT</span>
+          {% else %}<span class="oc-pill" title="{{ r.outcome_reason }}">INDETERMINATE</span>{% endif %}</td>
+        <td>{% if r.status == 'VALID' %}<span class="up">VALID</span>{% else %}<span class="warn" title="{{ r.reason }}">{{ r.status }}</span> <small>{{ r.reason|truncatechars:48 }}</small>{% endif %}</td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="13" class="oc-empty">No opening-candle records match these filters.{% if summary.valid == 0 %} The data provider returned nothing — check the Upstox login.{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if page_obj.has_other_pages %}
+  <div class="oc-pager">
+    <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }} · sorted by date, then 1M → 15M</span>
+    <span>{% if page_obj.has_previous %}<a href="?{{ base_qs }}&page={{ page_obj.previous_page_number }}">‹ Newer</a>{% endif %}
+      {% if page_obj.has_next %}&nbsp;&nbsp;<a href="?{{ base_qs }}&page={{ page_obj.next_page_number }}">Older ›</a>{% endif %}</span>
+  </div>
+  {% endif %}
+</section>
+
+<section class="oc-card">
+  <details class="oc-def">
+    <summary>How every number is defined</summary>
+    <ul>
+      <li><b>Opening candles</b>: 1M = 09:15–09:16, 3M = 09:15–09:18, 5M = 09:15–09:20, 15M = 09:15–09:30 IST, aggregated from start-labelled 1-minute bars. A candle is built only when every minute is present and passes the OHLC check (high ≥ max(open, close), low ≤ min(open, close)); otherwise it is INCOMPLETE / MISSING / INVALID, with the reason. Before its end time today it shows FORMING.</li>
+      <li><b>Colour</b>: GREEN close &gt; open, RED close &lt; open, DOJI equal.</li>
+      <li><b>First break</b>: the first later 1-minute bar that trades beyond the opening high or low. If one bar crosses both, the order is unknown → ambiguous and excluded from first-break rates.</li>
+      <li><b>Breakout quality</b>: confirmed when a later candle of the same timeframe (aligned to 09:15) closes beyond the range. FALSE = a later same-timeframe candle closes back inside within {{ cfg.window_min }} minutes of the confirming close. CONTINUATION = no such close and the session closed beyond the broken side; BACK INSIDE / REVERSED = held the window but the session closed inside / beyond the other side. TOUCH ONLY = traded beyond but never closed beyond. INDETERMINATE = data gap, or confirmation too late for the window.</li>
+      <li><b>Excursions (MFE / MAE)</b>: highest high / lowest low after the candle measured from its close, floored at 0; favourable follows the candle colour (DOJI none).</li>
+      <li><b>Session outcome</b>: the 15:29 bar's close vs the opening candle's close; a move under {{ cfg.flat_pct }}% is FLAT. Outcomes are judged only on sessions with all 375 one-minute bars and use only bars after the candle closed.</li>
+      <li><b>Alignment</b>: all completed opening candles (at least {{ cfg.min_align }}) the same colour. Current price counts as FRESH within {{ cfg.fresh_seconds }} seconds of the last 1-minute bar; otherwise STALE / UNAVAILABLE and positions are not assessed.</li>
+      <li>Only regular weekday sessions are counted (special weekend sessions such as Muhurat trading are excluded). Parameters are fixed conventions, not fitted to this sample. These are historical frequencies on a small sample, not probabilities of future moves or option P&amp;L.</li>
+    </ul>
+  </details>
+</section>
+
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function(){
+  var s=document.getElementById('ocSearch'); if(!s) return;
+  s.addEventListener('input',function(){
+    var q=this.value.toLowerCase();
+    document.querySelectorAll('#ocTable tbody tr').forEach(function(r){r.style.display=!q||r.textContent.toLowerCase().indexOf(q)>-1?'':'none';});
+  });
+})();
+</script>
+{% endblock %}

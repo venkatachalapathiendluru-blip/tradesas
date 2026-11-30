@@ -190,6 +190,31 @@ def claim_idempotency(scope: str, key: str) -> bool:
         return False
 
 
+def claim_daily_contract(user_id, index: str, strike, option_type: str) -> bool:
+    """Atomically allow one automatic entry per user/contract/trading day.
+
+    This cross-engine guard complements the database duplicate query, which
+    cannot serialize concurrent workers on SQLite. A date in the key naturally
+    resets the guard each local trading day; the longer TTL only cleans up old
+    keys. Failure to reserve is fail-closed.
+    """
+    try:
+        from django.core.cache import cache
+        from django.utils import timezone
+
+        identity = "|".join((
+            str(user_id),
+            timezone.localdate().isoformat(),
+            str(index or "").upper(),
+            str(strike),
+            str(option_type or "").upper(),
+        ))
+        digest = hashlib.sha256(identity.encode("utf-8")).hexdigest()
+        return bool(cache.add(f"execution:daily-contract:{digest}", "CLAIMED", timeout=172800))
+    except Exception:
+        return False
+
+
 def get_gate_stats() -> dict:
     """Return quote gate counters for dashboard/monitoring."""
     try:

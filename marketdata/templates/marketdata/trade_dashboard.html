@@ -249,5 +249,7 @@ function loadFullOptionChain(){
 document.getElementById("view-option-chain").addEventListener("click",()=>{const c=document.getElementById("option-chain-container");const bs=new bootstrap.Collapse(c,{toggle:true});if(!c.classList.contains("show"))loadFullOptionChain();});
 document.getElementById("expiry-select").addEventListener("change",()=>{const c=document.getElementById("option-chain-container");const bs=bootstrap.Collapse.getInstance(c);if(bs)bs.hide();});
 </script>
+{% include 'marketdata/_news_alert_toast.html' %}
+{% include 'marketdata/_trade_alert_toast.html' %}
 </body>
 </html>

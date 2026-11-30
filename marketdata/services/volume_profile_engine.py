@@ -80,6 +80,18 @@ def _bucket_sz(index: str) -> float:
 _redis_client = None
 
 
+def _s(v):
+    """str from a raw Redis reply (the client returns bytes)."""
+    return v.decode() if isinstance(v, (bytes, bytearray)) else v
+
+
+def _hash_str(raw) -> Dict:
+    """HGETALL reply with str keys/values. Bytes keys made every
+    meta.get("tick_count") read 0 → VPIE always "INSUFFICIENT_DATA" (16 Oct 2026:
+    63,609 ticks stored, none visible)."""
+    return {_s(k): _s(v) for k, v in (raw or {}).items()}
+
+
 def _r():
     """Raw Redis client — bypass Django cache serialisation for fast atomic ops."""
     global _redis_client
@@ -329,7 +341,7 @@ def _compute_day_profile(index: str) -> Dict:
     rc = _r()
     if rc is None:
         return _empty_profile()
-    raw = rc.hgetall(_k_day(index.upper()))
+    raw = _hash_str(rc.hgetall(_k_day(index.upper())))
     vol_map = {k: float(v) for k, v in raw.items() if v}
     return _build_profile(vol_map)
 
@@ -351,7 +363,7 @@ def _compute_rolling_profile(index: str, window_s: int) -> Dict:
     vol_map: Dict[str, float] = {}
     for m in members:
         try:
-            price_s, vol_s = m.split("|", 1)
+            price_s, vol_s = _s(m).split("|", 1)
             vol = float(vol_s)
             vol_map[price_s] = vol_map.get(price_s, 0.0) + vol
         except Exception:
@@ -532,7 +544,7 @@ def _compute_full_result(index: str) -> Dict:
     rc = _r()
 
     # Metadata
-    meta = rc.hgetall(_k_meta(idx)) if rc else {}
+    meta = _hash_str(rc.hgetall(_k_meta(idx))) if rc else {}
     tick_count = int(meta.get("tick_count", 0))
     last_price = float(meta.get("last_price", 0))
 
@@ -681,7 +693,7 @@ def get_status(index: str) -> Dict:
     if rc is None:
         return {"enabled": True, "tick_count": 0, "last_price": 0, "redis": False}
     try:
-        meta = rc.hgetall(_k_meta(idx))
+        meta = _hash_str(rc.hgetall(_k_meta(idx)))
         return {
             "enabled": True,
             "redis": True,

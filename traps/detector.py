@@ -471,10 +471,20 @@ def detect_all_traps(index: str) -> List[Dict]:
 def save_signals(index: str, raw_signals: List[Dict]):
     """Persist detected signals to TrapSignal, expiring old ones first."""
     from .models import TrapSignal
-    from datetime import timedelta
 
     if not raw_signals:
         return
+
+    # Page views (War Room, Run Now) also call this. Off-session the candles
+    # are the last session's, so a "trap" saved now is a stale BUY shown as
+    # ACTIVE on a weekend/holiday (18 Oct 2026, Sunday). Save only in session.
+    try:
+        from marketdata.holidays import entry_block_reason
+
+        if entry_block_reason():
+            return
+    except Exception:
+        pass
 
     now = timezone.now()
 

@@ -3,48 +3,48 @@ Market Analyst AI card — /marketdata/analyst/card/?index=NIFTY
 Newspaper-style intelligence report combining LLM + rule-based analysis.
 {% endcomment %}
 <style>
-.mai-card{background:var(--s1,#101624);border:1px solid rgba(59,130,246,.15);border-radius:14px;padding:20px;font-family:'Inter',sans-serif;color:#e2e8f0;max-width:680px}
+.mai-card{background:var(--s1,#101624);border:1px solid rgba(59,130,246,.15);border-radius:14px;padding:20px;font-family:'Inter',sans-serif;color:var(--text,#e2e8f0);max-width:680px}
 /* Header */
-.mai-header{display:flex;align-items:flex-start;justify-content:space-between;border-bottom:1px solid rgba(255,255,255,.06);padding-bottom:12px;margin-bottom:16px}
+.mai-header{display:flex;align-items:flex-start;justify-content:space-between;border-bottom:1px solid var(--border,rgba(255,255,255,.06));padding-bottom:12px;margin-bottom:16px}
 .mai-masthead{display:flex;flex-direction:column;gap:3px}
-.mai-name{font-size:.62rem;font-weight:700;text-transform:uppercase;letter-spacing:.12em;color:#3b82f6}
-.mai-index-line{font-size:.72rem;color:#94a3b8}
-.mai-timestamp{font-size:.56rem;color:#334155;margin-top:2px}
+.mai-name{font-size:.62rem;font-weight:700;text-transform:uppercase;letter-spacing:.12em;color:light-dark(#1D4ED8,#3b82f6)}
+.mai-index-line{font-size:.72rem;color:var(--text-3,#94a3b8)}
+.mai-timestamp{font-size:.56rem;color:var(--muted,#334155);margin-top:2px}
 .mai-badges{display:flex;flex-direction:column;align-items:flex-end;gap:5px}
 .mai-badge{font-size:.62rem;font-weight:700;letter-spacing:.05em;padding:3px 10px;border-radius:14px;border:1px solid}
 /* Most Likely — hero block */
 .mai-hero{background:rgba(59,130,246,.05);border:1px solid rgba(59,130,246,.15);border-radius:10px;padding:12px 14px;margin-bottom:14px}
-.mai-section-label{font-size:.58rem;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:#475569;margin-bottom:6px;display:flex;align-items:center;gap:5px}
-.mai-hero-text{font-size:.75rem;color:#cbd5e1;line-height:1.6}
+.mai-section-label{font-size:.58rem;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:var(--muted,#475569);margin-bottom:6px;display:flex;align-items:center;gap:5px}
+.mai-hero-text{font-size:.75rem;color:var(--text-2,#cbd5e1);line-height:1.6}
 /* Bull / Bear columns */
 .mai-cases{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
 .mai-case{border-radius:8px;padding:10px 12px}
 .mai-case-bull{background:rgba(34,197,94,.05);border:1px solid rgba(34,197,94,.2)}
 .mai-case-bear{background:rgba(239,68,68,.05);border:1px solid rgba(239,68,68,.2)}
-.mai-case-text{font-size:.65rem;color:#94a3b8;line-height:1.55}
+.mai-case-text{font-size:.65rem;color:var(--text-3,#94a3b8);line-height:1.55}
 /* Risk factors */
 .mai-risks{margin-bottom:14px}
-.mai-risk-item{display:flex;align-items:flex-start;gap:8px;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.04)}
+.mai-risk-item{display:flex;align-items:flex-start;gap:8px;padding:5px 0;border-bottom:1px solid var(--border,rgba(255,255,255,.04))}
 .mai-risk-item:last-child{border-bottom:none}
-.mai-risk-icon{font-size:.65rem;flex-shrink:0;margin-top:1px;color:#f97316}
-.mai-risk-text{font-size:.63rem;color:#94a3b8;line-height:1.5}
+.mai-risk-icon{font-size:.65rem;flex-shrink:0;margin-top:1px;color:light-dark(#C2410C,#f97316)}
+.mai-risk-text{font-size:.63rem;color:var(--text-3,#94a3b8);line-height:1.5}
 /* Verdict banner */
-.mai-verdict{background:rgba(0,0,0,.35);border-radius:8px;padding:10px 14px;margin-bottom:12px;display:flex;align-items:center;gap:12px}
-.mai-verdict-quote{font-size:.68rem;color:#e2e8f0;font-style:italic;line-height:1.5;flex:1}
+.mai-verdict{background:color-mix(in srgb,var(--shade-base,#000) 35%,transparent);border-radius:8px;padding:10px 14px;margin-bottom:12px;display:flex;align-items:center;gap:12px}
+.mai-verdict-quote{font-size:.68rem;color:var(--text,#e2e8f0);font-style:italic;line-height:1.5;flex:1}
 .mai-verdict-score{text-align:center;min-width:50px}
 .mai-verdict-score-num{font-size:1.6rem;font-weight:800;font-family:'JetBrains Mono',monospace;line-height:1}
-.mai-verdict-score-label{font-size:.52rem;color:#64748b;text-transform:uppercase;letter-spacing:.05em}
+.mai-verdict-score-label{font-size:.52rem;color:var(--muted,#64748b);text-transform:uppercase;letter-spacing:.05em}
 /* Entry/Invalidation row */
 .mai-levels{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
-.mai-level-box{background:rgba(0,0,0,.3);border-radius:6px;padding:8px 10px}
-.mai-level-label{font-size:.56rem;color:#64748b;text-transform:uppercase;letter-spacing:.05em;margin-bottom:2px}
+.mai-level-box{background:color-mix(in srgb,var(--shade-base,#000) 30%,transparent);border-radius:6px;padding:8px 10px}
+.mai-level-label{font-size:.56rem;color:var(--muted,#64748b);text-transform:uppercase;letter-spacing:.05em;margin-bottom:2px}
 .mai-level-val{font-size:.82rem;font-weight:700;font-family:'JetBrains Mono',monospace}
-.mai-level-note{font-size:.55rem;color:#334155;margin-top:2px}
+.mai-level-note{font-size:.55rem;color:var(--muted,#334155);margin-top:2px}
 /* Footer */
-.mai-footer{display:flex;align-items:center;justify-content:space-between;font-size:.56rem;color:#334155;border-top:1px solid rgba(255,255,255,.05);padding-top:8px;margin-top:4px}
+.mai-footer{display:flex;align-items:center;justify-content:space-between;font-size:.56rem;color:var(--muted,#334155);border-top:1px solid var(--border,rgba(255,255,255,.05));padding-top:8px;margin-top:4px}
 .mai-llm-badge{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:10px;font-size:.54rem;font-weight:600}
 /* Refresh button */
-.mai-refresh-btn{background:rgba(59,130,246,.1);border:1px solid rgba(59,130,246,.3);color:#60a5fa;border-radius:6px;padding:4px 10px;font-size:.6rem;cursor:pointer;font-family:inherit;transition:background .2s}
+.mai-refresh-btn{background:rgba(59,130,246,.1);border:1px solid rgba(59,130,246,.3);color:light-dark(#1D4ED8,#60a5fa);border-radius:6px;padding:4px 10px;font-size:.6rem;cursor:pointer;font-family:inherit;transition:background .2s}
 .mai-refresh-btn:hover{background:rgba(59,130,246,.2)}
 </style>
 
@@ -83,7 +83,7 @@ Newspaper-style intelligence report combining LLM + rule-based analysis.
   {# ── Most Likely Scenario ─────────────────────────────────────────────── #}
   <div class="mai-hero">
     <div class="mai-section-label">
-      <span style="color:#6366F1">◆</span> Most Likely Scenario
+      <span style="color:light-dark(#4338CA,#6366F1)">◆</span> Most Likely Scenario
     </div>
     <div class="mai-hero-text">{{ r.most_likely_scenario }}</div>
   </div>
@@ -121,7 +121,7 @@ Newspaper-style intelligence report combining LLM + rule-based analysis.
     {% if r.invalidation_price %}
     <div class="mai-level-box" style="border:1px solid rgba(239,68,68,.25)">
       <div class="mai-level-label">Invalidation Level</div>
-      <div class="mai-level-val" style="color:#ef4444">
+      <div class="mai-level-val" style="color:light-dark(#B91C1C,#ef4444)">
         {{ r.invalidation_price|floatformat:0 }}
       </div>
       <div class="mai-level-note">
@@ -137,7 +137,7 @@ Newspaper-style intelligence report combining LLM + rule-based analysis.
   {# ── Risk Factors ─────────────────────────────────────────────────────── #}
   <div class="mai-risks">
     <div class="mai-section-label" style="margin-bottom:8px">
-      <span style="color:#f97316">⚠</span> Risk Factors
+      <span style="color:light-dark(#C2410C,#f97316)">⚠</span> Risk Factors
     </div>
     {% for risk in r.risk_factors %}
     <div class="mai-risk-item">
@@ -163,11 +163,11 @@ Newspaper-style intelligence report combining LLM + rule-based analysis.
   <div class="mai-footer">
     <div style="display:flex;align-items:center;gap:8px">
       {% if r.used_llm %}
-      <span class="mai-llm-badge" style="background:rgba(99,102,241,.12);color:#818cf8;border:1px solid rgba(99,102,241,.3)">
+      <span class="mai-llm-badge" style="background:rgba(99,102,241,.12);color:light-dark(#4338CA,#818cf8);border:1px solid rgba(99,102,241,.3)">
         ✦ Claude AI
       </span>
       {% else %}
-      <span class="mai-llm-badge" style="background:rgba(100,116,139,.1);color:#64748b;border:1px solid rgba(100,116,139,.2)">
+      <span class="mai-llm-badge" style="background:rgba(100,116,139,.1);color:var(--muted,#64748b);border:1px solid rgba(100,116,139,.2)">
         Rule-based
       </span>
       {% endif %}

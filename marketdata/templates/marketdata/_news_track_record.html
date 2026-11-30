@@ -1,0 +1,59 @@
+{% comment %} Open-outlook track record (marketdata/open_outlook_log.py): did the News
+page's pre-open call match the open? Logged 09:10 IST, graded 10:20 IST. {% endcomment %}
+{% with t=outlook_record tr_slice=tr_slice|default:":8" %}
+{% if t and t.rows %}
+<section class="nw-card nw-tr" id="nwTrack" aria-label="Open outlook track record" data-fold="closed" data-fold-sum="News lean right {% if t.lean_hit is not None %}{{ t.lean_hit }}%{% else %}—{% endif %} · gap call right {% if t.gap_hit is not None %}{{ t.gap_hit }}%{% else %}—{% endif %} — context, not a signal">
+  <div class="nw-card-h">
+    <span class="nw-k"><i class="bi bi-clipboard-data"></i> Track record · {{ t.index }} open calls</span>
+    {% if not tr_full %}<a class="nw-tr-all" href="/marketdata/news/track-record/?index={{ t.index }}">Full history →</a>{% endif %}
+  </div>
+  <div class="nw-tr-stats">
+    <div><span>News lean right</span><b class="{% if t.lean_hit is None %}{% elif t.lean_hit >= 60 %}up{% elif t.lean_hit >= 45 %}wn{% else %}dn{% endif %}">{% if t.lean_hit is not None %}{{ t.lean_hit }}%{% else %}—{% endif %}</b><small>at 10:15 · {{ t.lean_n }} session{{ t.lean_n|pluralize }}{% if t.lean_close_hit is not None %} · <b>{{ t.lean_close_hit }}%</b> by the close{% endif %}{% if t.lean_side and t.lean_sides_n >= 8 %} · {{ t.lean_side|lower }} on {{ t.lean_side_n }} of {{ t.lean_sides_n }}{% endif %}{% if t.lean_skipped %} · {{ t.lean_skipped }} mixed, not graded{% endif %}</small></div>
+    <div><span>Gap call right</span><b class="{% if t.gap_hit is None %}{% elif t.gap_hit >= 60 %}up{% elif t.gap_hit >= 45 %}wn{% else %}dn{% endif %}">{% if t.gap_hit is not None %}{{ t.gap_hit }}%{% else %}—{% endif %}</b><small>{{ t.gap_n }} session{{ t.gap_n|pluralize }} · up/flat/down</small></div>
+    <div><span>Avg gap error</span><b>{% if t.gap_mae is not None %}{{ t.gap_mae }}%{% else %}—{% endif %}</b><small>implied vs actual open</small></div>
+    <div><span>Waiting</span><b>{{ t.pending }}</b><small>graded at 10:20 AM</small></div>
+  </div>
+  <div class="nw-tr-wrap">
+    <table class="nw-tr-tbl no-vb">
+      <thead><tr><th>Session</th><th>News lean</th><th>Implied gap</th><th>Actual open</th><th>10:15 vs close</th><th>Gap call</th><th>Lean</th></tr></thead>
+      <tbody>
+        {% for r in t.rows|slice:tr_slice %}
+        <tr>
+          <td>{{ r.session_date|date:"D d M" }}{% if r.source == 'backfill' %} <small title="Rebuilt from stored news after the fact">rebuilt</small>{% endif %}</td>
+          <td><span class="nw-pill {% if r.news_lean == 'BULLISH' %}up{% elif r.news_lean == 'BEARISH' %}dn{% else %}warn{% endif %}">{% if r.news_lean == 'BULLISH' %}▲ Bullish{% elif r.news_lean == 'BEARISH' %}▼ Bearish{% elif r.news_lean == 'MIXED' %}● Mixed{% else %}● None{% endif %}</span> <small>{{ r.bear_count }}▼ {{ r.bull_count }}▲</small></td>
+          <td class="mono">{% if r.implied_gap_pct is not None %}{% if r.implied_gap_pct > 0 %}+{% endif %}{{ r.implied_gap_pct|floatformat:2 }}% <small>{{ r.gap_call|lower }}</small>{% else %}—{% endif %}</td>
+          <td class="mono {% if r.open_gap_pct > 0 %}up{% elif r.open_gap_pct < 0 %}dn{% endif %}">{% if r.open_gap_pct is not None %}{% if r.open_gap_pct > 0 %}+{% endif %}{{ r.open_gap_pct|floatformat:2 }}%{% elif r.status == 'PENDING' %}<small>after 9:15</small>{% else %}—{% endif %}</td>
+          <td class="mono {% if r.move_1015_pct > 0 %}up{% elif r.move_1015_pct < 0 %}dn{% endif %}">{% if r.move_1015_pct is not None %}{% if r.move_1015_pct > 0 %}+{% endif %}{{ r.move_1015_pct|floatformat:2 }}%{% else %}—{% endif %}{% if r.day_close_pct is not None %} <small class="{% if r.day_close_pct > 0 %}up{% elif r.day_close_pct < 0 %}dn{% endif %}">close {% if r.day_close_pct > 0 %}+{% endif %}{{ r.day_close_pct|floatformat:2 }}%</small>{% endif %}</td>
+          <td>{% if r.gap_call_ok is True %}<span class="nw-tr-ok">✓</span>{% elif r.gap_call_ok is False %}<span class="nw-tr-no">✕</span>{% else %}<span class="nw-tr-na">–</span>{% endif %}</td>
+          <td>{% if r.lean_ok is True %}<span class="nw-tr-ok">✓</span>{% elif r.lean_ok is False %}<span class="nw-tr-no">✕</span>{% else %}<span class="nw-tr-na" title="Mixed / no lean — not graded">–</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="nw-muted nw-sm nw-tr-foot">The pre-open call is logged at 9:10 AM and graded at 10:20 AM. <b>Lean</b> is right when {{ t.index }} at 10:15 is on the leaned side of the previous close (±0.10%); the "by the close" figure checks the day's close the same way. <b>Gap call</b> is right when the open lands in the predicted band (up / flat ±0.15% / down). "Rebuilt" rows were reconstructed from stored news after the fact.</p>
+</section>
+<style>
+/* Open-outlook track record */
+.nw-tr-all{font:700 12px var(--sans,inherit);color:var(--nx-ac)!important;text-decoration:none}
+.nw-tr-stats{display:grid;grid-template-columns:repeat(4,1fr);margin:10px 0 12px;border-top:1px solid var(--nx-card-bd);border-bottom:1px solid var(--nx-card-bd)}
+.nw-tr-stats>div{padding:10px 14px;border-left:1px solid var(--nx-card-bd)}.nw-tr-stats>div:first-child{border-left:0;padding-left:0}
+.nw-tr-stats span{display:block;font:700 10.5px var(--sans,inherit);letter-spacing:.07em;text-transform:uppercase;color:var(--nx-t3)}
+.nw-tr-stats b{display:block;font:800 22px var(--mono,monospace);color:var(--nx-t1)}
+.nw-tr-stats b.up{color:var(--nx-up)}.nw-tr-stats b.dn{color:var(--nx-dn)}.nw-tr-stats b.wn{color:var(--nx-wn)}
+.nw-tr-stats small{font-size:11px;color:var(--nx-t3)}
+.nw-tr-wrap{overflow-x:auto}
+.nw-tr-tbl{width:100%;border-collapse:collapse;font-size:12.5px}
+.nw-tr-tbl th{text-align:left;font:700 10.5px var(--sans,inherit);letter-spacing:.06em;text-transform:uppercase;color:var(--nx-t3);padding:6px 8px;border-bottom:1px solid var(--nx-card-bd);background:transparent!important}
+.nw-tr-tbl td{padding:8px;border-bottom:1px dashed var(--nx-card-bd);color:var(--nx-t1);white-space:nowrap}
+.nw-tr-tbl td small{color:var(--nx-t3);font-size:11px}
+.nw-tr-tbl .mono{font-family:var(--mono,monospace)}
+.nw-tr-tbl .up{color:var(--nx-up)!important}.nw-tr-tbl .dn{color:var(--nx-dn)!important}
+.nw-tr-ok,.nw-tr-no,.nw-tr-na{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;font-weight:800;font-size:12px}
+.nw-tr-ok{background:var(--nx-up-bg);color:var(--nx-up)}.nw-tr-no{background:var(--nx-dn-bg);color:var(--nx-dn)}.nw-tr-na{color:var(--nx-t3)}
+.nw-tr-foot{margin:10px 0 0}
+@media (max-width:640px){.nw-tr-stats{grid-template-columns:1fr 1fr}.nw-tr-stats>div:nth-child(3){border-left:0;padding-left:0}}
+
+</style>
+{% endif %}
+{% endwith %}

@@ -439,8 +439,12 @@ def _get_signal_evidence(trade_memory: TradeMemory) -> Dict[str, Any]:
             "stop_loss": float(signal.stop_loss) if signal.stop_loss else None,
             "pcr": float(signal.pcr) if signal.pcr else None,
             "vix": float(signal.vix) if signal.vix else None,
-            "trigger_reasons": signal.trigger_reasons,
-            "missed_reasons": signal.missed_reasons,
+            # TradeSignal has no ``trigger_reasons`` / ``missed_reasons``
+            # columns -- reading them raised AttributeError, which the blanket
+            # handler below turned into an "error" result for EVERY live trade
+            # review.  The real columns are ``reason`` and ``failure_reason``.
+            "reason": signal.reason,
+            "failure_reason": signal.failure_reason,
             "outcome": signal.outcome
         }
     except TradeSignal.DoesNotExist:

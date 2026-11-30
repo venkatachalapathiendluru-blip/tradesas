@@ -1,0 +1,475 @@
+{% extends "marketdata/base_trading.html" %}
+{% load points_tags humanize %}
+{% block title %}CE–PE Meeting Point{% endblock %}
+
+{% block extra_head %}
+<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+<style>
+:root,[data-theme="dark"]{--mp-bg:#0A0E1A;--mp-card:#101624;--mp-card2:#0d1320;--mp-border:rgba(255,255,255,.08);--mp-txt:#E5E7EB;--mp-txt2:#9CA3AF;--mp-txt3:#6B7280;--mp-chip:rgba(255,255,255,.06)}
+[data-theme="light"]{--mp-bg:#f2f5fa;--mp-card:#ffffff;--mp-card2:#f7f9fc;--mp-border:rgba(0,0,0,.09);--mp-txt:#0f172a;--mp-txt2:#4b5563;--mp-txt3:#6b7280;--mp-chip:rgba(0,0,0,.05)}
+.mp{display:flex;flex-direction:column;gap:12px;color:var(--mp-txt)}
+.mp-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.mp-head h1{font-size:17px;font-weight:800;margin:0}
+.mp-tag{font-size:10px;font-weight:800;padding:3px 8px;border-radius:20px;background:rgba(245,158,11,.14);color:#F59E0B;letter-spacing:.04em}
+.mp-upd{font-size:12px;color:var(--mp-txt2)}
+.mp-how{font-size:12.5px;color:var(--mp-txt2);background:var(--mp-card);border:1px solid var(--mp-border);border-radius:10px;padding:8px 12px}
+.mp-how summary{cursor:pointer;font-weight:700;color:var(--mp-txt)}
+.mp-how ol{margin:8px 0 2px 18px;padding:0;line-height:1.7}
+.mp-how b{color:var(--mp-txt)}
+.mp-card{background:var(--mp-card);border:1px solid var(--mp-border);border-radius:12px;padding:12px}
+.mp-h{font-size:11px;font-weight:800;color:var(--mp-txt2);text-transform:uppercase;letter-spacing:.06em;margin:0 0 8px}
+/* index switcher */
+.mp-idx{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.mp-chip{all:unset;cursor:pointer;background:var(--mp-card);border:1px solid var(--mp-border);border-radius:10px;padding:9px 11px;display:flex;flex-direction:column;gap:3px;min-width:0}
+.mp-chip.on{border-color:#3B82F6;box-shadow:0 0 0 1px #3B82F6 inset}
+.mp-chip .n{font-weight:800;font-size:13px;display:flex;gap:6px;align-items:center}
+.mp-chip .s{font-size:11.5px;color:var(--mp-txt2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex-shrink:0}
+.t-wait{--tc:#F59E0B}.t-ready{--tc:#3B82F6}.t-go{--tc:#22C55E}.t-hold{--tc:#22C55E}.t-done{--tc:#9CA3AF}.t-skip{--tc:#6B7280}
+.dot{background:var(--tc,#6B7280)}
+@media (max-width:600px){.mp-idx{gap:6px}.mp-chip{padding:8px}.mp-chip .n .mp-upd{display:none}.mp-chip .n{font-size:12px}}
+/* main */
+.mp-main{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:12px;align-items:start}
+@media (max-width:1100px){.mp-main{grid-template-columns:minmax(0,1fr)}}
+.mp-act{border-left:4px solid var(--tc,#6B7280);background:var(--mp-card2);border-radius:10px;padding:12px 14px;margin-bottom:10px}
+.mp-act .ti{font-size:16px;font-weight:800;color:var(--mp-txt)}
+.mp-act .de{font-size:13px;color:var(--mp-txt2);margin-top:4px;line-height:1.55}
+.mp-badges{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.bd{font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:6px;background:var(--mp-chip);color:var(--mp-txt2)}
+.bd.warn{background:rgba(239,68,68,.14);color:#F87171}
+/* steps */
+.mp-steps{display:flex;gap:4px;margin:4px 0 10px}
+.mp-step{flex:1;text-align:center;font-size:11px;font-weight:700;padding:6px 2px;border-radius:6px;background:var(--mp-chip);color:var(--mp-txt3)}
+.mp-step.done{background:rgba(34,197,94,.16);color:#22C55E}
+.mp-step.active{background:rgba(59,130,246,.18);color:#60A5FA;box-shadow:0 0 0 1px rgba(59,130,246,.5) inset}
+.mp-step.skip{opacity:.45;text-decoration:line-through}
+/* chart */
+.mp-bar{display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin-bottom:6px}
+.mp-tab{border:none;background:var(--mp-chip);color:var(--mp-txt2);font-size:11.5px;font-weight:800;padding:5px 11px;border-radius:7px;cursor:pointer}
+.mp-tab.on{background:rgba(59,130,246,.2);color:#60A5FA}
+.mp-legend{margin-left:auto;font-size:11px;color:var(--mp-txt2);display:flex;gap:10px;flex-wrap:wrap}
+.mp-legend i{display:inline-block;width:10px;height:3px;border-radius:2px;vertical-align:middle;margin-right:4px}
+#mp-chart{height:360px}
+@media (max-width:600px){#mp-chart{height:260px}}
+.mp-note{font-size:11.5px;color:var(--mp-txt2);margin-top:6px}
+/* ladder / plans */
+.lad{width:100%;border-collapse:collapse;font-size:12.5px}
+.lad td{padding:6px 6px;border-top:1px solid var(--mp-border)}
+.lad td.k{color:var(--mp-txt2);font-weight:700;width:30%}
+.lad td.v{font-family:'JetBrains Mono',monospace;font-weight:700;text-align:right}
+.lad td.r{font-family:'JetBrains Mono',monospace;text-align:right;font-size:11.5px}
+.lad tr.hit td.k::after{content:" ✓";color:#22C55E}
+.lad tr.cur td{background:rgba(59,130,246,.08)}
+.pos{color:#22C55E}.neg{color:#EF4444}
+.plans{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.plan{background:var(--mp-chip);border-radius:8px;padding:8px}
+.plan h4{margin:0 0 4px;font-size:12px;font-weight:800}
+.plan .row{display:flex;justify-content:space-between;font-size:12px;padding:2px 0}
+.plan .row b{font-family:'JetBrains Mono',monospace}
+.ce{color:#38BDF8}.pe{color:#F472B6}
+.kp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:8px}
+.kp div{background:var(--mp-chip);border-radius:8px;padding:6px 8px}
+.kp span{display:block;font-size:10px;color:var(--mp-txt2);text-transform:uppercase;letter-spacing:.04em}
+.kp b{font-family:'JetBrains Mono',monospace;font-size:14px}
+/* watch */
+.wf{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.wf input{width:110px;background:var(--mp-chip);border:1px solid var(--mp-border);border-radius:7px;padding:6px 8px;color:var(--mp-txt);font-family:'JetBrains Mono',monospace;font-size:13px}
+.wf .seg{display:flex;border-radius:7px;overflow:hidden;border:1px solid var(--mp-border)}
+.wf .seg button{border:none;background:transparent;color:var(--mp-txt2);font-weight:800;font-size:12px;padding:6px 12px;cursor:pointer}
+.wf .seg button.on.ce-b{background:rgba(56,189,248,.18);color:#38BDF8}.wf .seg button.on.pe-b{background:rgba(244,114,182,.18);color:#F472B6}
+.btn-w{border:none;background:#3B82F6;color:#fff;font-weight:800;font-size:12px;padding:7px 12px;border-radius:7px;cursor:pointer}
+.btn-c{border:none;background:var(--mp-chip);color:var(--mp-txt2);font-weight:700;font-size:12px;padding:7px 10px;border-radius:7px;cursor:pointer}
+.wres{margin-top:8px;font-size:12.5px}
+.wst{font-weight:800}
+.wst.AGAINST{color:#F87171}.wst.WAIT{color:#F59E0B}.wst.OPEN{color:#22C55E}
+.notes{margin:6px 0 0 16px;padding:0;color:var(--mp-txt2);font-size:12px;line-height:1.55}
+/* signals */
+.sig{display:flex;gap:8px;align-items:center;font-size:12.5px;padding:5px 0;border-top:1px solid var(--mp-border)}
+.sig .tm{font-family:'JetBrains Mono',monospace;color:var(--mp-txt2)}
+.tagx{font-size:10px;font-weight:800;padding:2px 6px;border-radius:5px;margin-left:auto}
+.tagx.ag{background:rgba(34,197,94,.15);color:#22C55E}.tagx.cf{background:rgba(239,68,68,.15);color:#F87171}.tagx.nt{background:var(--mp-chip);color:var(--mp-txt2)}
+/* log + backtest */
+.mp-log{width:100%;border-collapse:collapse;font-size:12px}
+.mp-log td{padding:6px 8px;border-top:1px solid var(--mp-border);vertical-align:top}
+.mp-log td.t{font-family:'JetBrains Mono',monospace;color:var(--mp-txt2);white-space:nowrap}
+.kind{font-size:10px;font-weight:800;padding:2px 7px;border-radius:5px;background:var(--mp-chip)}
+.kind.ENTRY{color:#22C55E}.kind.EXIT{color:#EF4444}.kind.TRAIL{color:#F59E0B}.kind.MEET{color:#A78BFA}
+.bt{width:100%;border-collapse:collapse;font-size:12.5px}
+.bt th{font-size:10.5px;color:var(--mp-txt2);text-align:right;font-weight:700;padding:5px 6px}
+.bt th:first-child,.bt td:first-child{text-align:left}
+.bt td{padding:6px;border-top:1px solid var(--mp-border);text-align:right;font-family:'JetBrains Mono',monospace}
+.scroll-x{overflow-x:auto}
+.th-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:10px}
+.th-kpis div{background:var(--mp-chip);border-radius:9px;padding:9px 11px}
+.th-kpis span{display:block;font-size:10.5px;color:var(--mp-txt2);text-transform:uppercase;letter-spacing:.05em}
+.th-kpis b{font-family:'JetBrains Mono',monospace;font-size:18px}
+.bt.th td{white-space:nowrap}.bt.th td.rs{white-space:normal;text-align:left;font-family:inherit;color:var(--mp-txt2);font-size:12px;min-width:200px}
+.bt.th small{color:var(--mp-txt2)}
+@media (max-width:600px){.th-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="mp">
+  <div class="mp-head">
+    <h1>CE–PE Meeting Point</h1>
+    <span class="mp-tag">RESEARCH · NOT A CALL</span>
+    <span class="mp-upd" id="mp-upd">Loading…</span>
+  </div>
+
+  <details class="mp-how">
+    <summary>How this setup works (30-second read)</summary>
+    <ol>
+      <li>Traded on <b>NIFTY and SENSEX</b> (BANKNIFTY shown for research only). At 09:15 take the <b>ATM call and put</b>.</li>
+      <li>On 3-minute candles, the first candle where both premiums overlap is the <b>meeting candle</b> (checked until 11:00).</li>
+      <li>Buy the leg whose <b>3-minute candle closes above the meeting high</b> — a brief spike is not enough. Entries only <b>until 10:00</b>; one trade a day.</li>
+      <li><b>Stop</b> = that leg's low in the meeting candle (never more than 20 % away). <b>Targets</b> T1 (+16.66 % NIFTY, +12.5 % SENSEX), T2 +25 %, T3 +50 % (exit all).</li>
+      <li>When T1 is hit the stop moves <b>to T1</b>; when T2 is hit it moves <b>to T2</b> — profit is locked as it comes. Trailed stops exit on a 3-min <b>close</b> below. Out by 15:15.</li>
+      <li>Trading another strike? Use <b>Watch my contract</b>: the trigger stays the ATM break, the levels are re-priced for your contract.</li>
+    </ol>
+  </details>
+
+  <div class="mp-idx" id="mp-idx"></div>
+
+  <div class="mp-main">
+    <div class="mp-card">
+      <div id="mp-act"></div>
+      <div class="mp-steps" id="mp-steps"></div>
+      <div class="mp-bar" id="mp-bar"></div>
+      <div id="mp-chart"></div>
+      <div class="mp-note" id="mp-src"></div>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:12px;min-width:0">
+      <div class="mp-card" id="mp-trade"></div>
+      <div class="mp-card">
+        <div class="mp-h">Watch my contract</div>
+        <div class="wf">
+          <input id="w-strike" type="number" inputmode="numeric" placeholder="Strike" aria-label="Strike">
+          <div class="seg"><button class="ce-b on" data-s="CE">CE</button><button class="pe-b" data-s="PE">PE</button></div>
+          <button class="btn-w" id="w-go">Watch</button>
+          <button class="btn-c" id="w-clear">Clear</button>
+        </div>
+        <div class="wres" id="w-res"><span class="mp-upd">Enter the strike you plan to trade, e.g. 23200 CE. You'll get its entry, stop and targets the minute the ATM setup triggers, plus a warning if it's the wrong side.</span></div>
+      </div>
+      <div class="mp-card" id="mp-sig"></div>
+    </div>
+  </div>
+
+  <div class="mp-card">
+    <details open><summary class="mp-h" style="cursor:pointer;display:list-item">Event log</summary>
+      <div id="mp-log"></div>
+    </details>
+  </div>
+
+  <div class="mp-card">
+    <div class="mp-h">Trade history · backtest on captured quotes</div>
+    {% if backtest %}
+    {% with a=backtest.all %}
+    <div class="th-kpis">
+      <div><span>Trades (closed)</span><b>{{ a.meet.n|default:0 }}</b></div>
+      <div><span>Win rate</span><b>{% if a.meet.n %}{{ a.meet.win_rate }}%{% else %}—{% endif %}</b></div>
+      <div><span>Points</span><b class="{% if a.points > 0 %}pos{% elif a.points < 0 %}neg{% endif %}">{{ a.points|points_text|default:"—" }}</b></div>
+      <div><span>P&amp;L (1 lot, after charges)</span><b class="{% if a.meet.net_rs > 0 %}pos{% elif a.meet.net_rs < 0 %}neg{% endif %}">{% if a.meet.net_rs >= 0 %}+₹{{ a.meet.net_rs|default:0|intcomma }}{% else %}−₹{{ a.meet.net_rs|cut:"-"|intcomma }}{% endif %}</b></div>
+    </div>
+    {% endwith %}
+    {% if backtest.trades %}
+    <div class="scroll-x">
+    <table class="bt th">
+      <tr><th>Day</th><th>Index</th><th>Side / strike</th><th>Qty</th><th>Entry</th><th>Exit</th><th>Reason</th><th>Points</th><th>P&amp;L</th><th>Mode</th></tr>
+      {% for t in backtest.trades %}
+      <tr><td>{{ t.date }}</td><td>{{ t.index }}</td>
+        <td><span class="{% if t.side == 'CE' %}ce{% else %}pe{% endif %}">{{ t.side }}</span> {{ t.strike }}</td>
+        <td>{{ t.qty }}</td><td>{{ t.entry }} <small>{{ t.entry_at }}</small></td><td>{{ t.exit }} <small>{{ t.exit_at }}</small></td>
+        <td class="rs">{{ t.reason }}</td>
+        <td class="{% if t.points > 0 %}pos{% elif t.points < 0 %}neg{% endif %}">{{ t.points|points_text }}</td>
+        <td class="{% if t.net_rs > 0 %}pos{% elif t.net_rs < 0 %}neg{% endif %}">{% if t.net_rs >= 0 %}+₹{{ t.net_rs|floatformat:0|intcomma }}{% else %}−₹{{ t.net_rs|floatformat:0|cut:"-"|intcomma }}{% endif %}</td>
+        <td><span class="bd">backtest</span></td></tr>
+      {% endfor %}
+    </table>
+    </div>
+    {% endif %}
+    <div class="mp-note">
+      Live rules v2: NIFTY + SENSEX, 3-min close entry until 10:00, stop moves to each target as it is hit. Captured 1-minute option quotes, buy at ask, sell at bid,
+      full charges, 1 lot. Points = exit − entry per unit. {% if backtest.all.reasons %}Not proven yet: {{ backtest.all.reasons|join:"; " }}.{% endif %}
+    </div>
+
+    {% if backtest.variants %}
+    <div class="mp-h" style="margin-top:16px">Rule variants compared (same data)</div>
+    <div class="scroll-x">
+    <table class="bt">
+      <tr><th>Variant</th><th>Trades</th><th>Win %</th><th>Points</th><th>Net ₹</th><th>Other leg ₹</th><th>Verdict</th></tr>
+      {% for name, v in backtest.variants.items %}
+      <tr><td>{% if name == "live" %}<b>Live rules v2</b> (used){% else %}{{ v.label|default:name }}{% endif %}</td>
+        <td>{{ v.meet.n|default:0 }}</td><td>{{ v.meet.win_rate|default:"—" }}</td>
+        <td class="{% if v.points > 0 %}pos{% elif v.points < 0 %}neg{% endif %}">{{ v.points|points_text }}</td>
+        <td class="{% if v.meet.net_rs > 0 %}pos{% elif v.meet.net_rs < 0 %}neg{% endif %}">{{ v.meet.net_rs|default:"—" }}</td>
+        <td>{{ v.control.net_rs|default:"—" }}</td><td>{{ v.verdict }}</td></tr>
+      {% endfor %}
+    </table>
+    </div>
+    <div class="mp-note">"Moving strike" takes the first strike whose CE and PE meet (trades most days); "trail to level hit" moves the stop to T1/T2 itself.
+      "Other leg" buys the opposite option at the same minute with the same rules — a variant only adds value if it beats that.
+      This page sends no alerts and places no orders; AutoTrade ignores it.</div>
+    {% endif %}
+    {% else %}
+    <div class="mp-note">No backtest stored yet — run <code>manage.py meet_point_backtest</code>.</div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function(){
+  const IDX = ['NIFTY','SENSEX','BANKNIFTY'];
+  const store = {get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},
+                 set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+  let sel = store.get('mp.sel','NIFTY'); if (!IDX.includes(sel)) sel = 'NIFTY';
+  let watch = store.get('mp.watch', {});          // {NIFTY:{strike,side}}
+  let view = null;                                  // MEET | CE | PE | MINE
+  let data = {};                                    // index -> payload
+  let wSide = 'CE';
+  let chart = null;
+
+  const f2 = v => (v==null || isNaN(v)) ? '—' : Number(v).toFixed(2);
+  const rs = v => v==null ? '—' : (v>=0?'+₹':'−₹') + Math.abs(Math.round(v)).toLocaleString('en-IN');
+  const esc = s => String(s==null?'':s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const dark = () => document.documentElement.getAttribute('data-theme') !== 'light';
+  const tone = d => (d.advice && d.advice.tone) || 'skip';
+
+  function chipLine(d){
+    const t = d.trade;
+    if (t && d.status === 'OPEN') return `In ${t.side} · ${rs(d.pnl_rs)}`;
+    if (t && d.status === 'CLOSED') return `Done ${t.side} · ${rs(d.pnl_rs)}`;
+    if (d.status === 'WAIT_BREAK' && d.meet) return `Ready · trigger > ${f2(d.meet.high)}`;
+    return (d.advice && d.advice.title) || d.status || '—';
+  }
+
+  function renderChips(){
+    document.getElementById('mp-idx').innerHTML = IDX.map(i => {
+      const d = data[i] || {};
+      return `<button class="mp-chip t-${tone(d)} ${i===sel?'on':''}" data-i="${i}">
+        <span class="n"><span class="dot"></span>${i}${d.strike?` <span class="mp-upd">${d.strike}</span>`:''}</span>
+        <span class="s">${esc(chipLine(d))}</span></button>`;
+    }).join('');
+  }
+
+  function renderAction(d){
+    const a = d.advice || {title:'No data', detail:d.error||'', tone:'skip'};
+    const b = [];
+    if (d.live === false) b.push(`<span class="bd">Replay of ${esc(d.session)} — market closed</span>`);
+    if (d.strike) b.push(`<span class="bd">ATM ${d.strike} · exp ${esc(d.expiry)} · lot ${d.lot}</span>`);
+    if (d.expiry_day) b.push(`<span class="bd warn">Expiry day</span>`);
+    else if (d.dte!=null) b.push(`<span class="bd">${d.dte} day${d.dte===1?'':'s'} to expiry</span>`);
+    if (d.ltp && d.ltp.CE!=null) b.push(`<span class="bd">CE ${f2(d.ltp.CE)} · PE ${f2(d.ltp.PE)}</span>`);
+    document.getElementById('mp-act').innerHTML = `<div class="mp-act t-${a.tone}">
+      <div class="ti">${esc(a.title)}</div><div class="de">${esc(a.detail)}</div>
+      ${d.error && d.status==='NO_DATA' ? `<div class="de">${esc(d.error)}</div>` : ''}
+      <div class="mp-badges">${b.join('')}</div></div>`;
+    document.getElementById('mp-steps').innerHTML = (d.steps||[]).map(s => `<div class="mp-step ${s.state}">${esc(s.label)}</div>`).join('');
+  }
+
+  function ladder(t, lot, ltp){
+    const rows = [['T3', t.t3, t.reason && t.reason.startsWith('TARGET T3')], ['T2', t.t2, t.stage>=2 || (t.reason||'').startsWith('TARGET T3')],
+                  ['T1', t.t1, t.stage>=1 || (t.reason||'').startsWith('TARGET T3')], ['Entry', t.entry, true],
+                  [t.stage ? 'Stop (trailed)' : 'Stop', t.stop, false]];
+    return `<table class="lad">${rows.map(([k,v,hit]) => {
+      const pl = (v - t.entry) * lot;
+      return `<tr class="${hit && k!=='Entry'?'hit':''}"><td class="k">${k}</td><td class="v">${f2(v)}</td>
+        <td class="r ${k==='Entry'?'':(pl>=0?'pos':'neg')}">${k==='Entry'?'per lot':rs(pl)}</td></tr>`;}).join('')}
+      ${ltp!=null && t.exit==null ? `<tr class="cur"><td class="k">LTP now</td><td class="v">${f2(ltp)}</td><td class="r ${(ltp-t.entry)>=0?'pos':'neg'}">${rs((ltp-t.entry)*lot)}</td></tr>`:''}
+    </table>`;
+  }
+
+  function renderTrade(d){
+    const el = document.getElementById('mp-trade'), t = d.trade;
+    if (t) {
+      el.innerHTML = `<div class="mp-h">Trade · <span class="${t.side==='CE'?'ce':'pe'}">BUY ${d.strike} ${t.side}</span></div>
+        <div class="kp"><div><span>Entry ${esc(t.entry_at)}</span><b>${f2(t.entry)}</b></div>
+          <div><span>${t.exit!=null?'Exit '+esc(t.exit_at):'P&L now'}</span><b class="${(d.pnl_rs||0)>=0?'pos':'neg'}">${t.exit!=null?f2(t.exit)+' ':''}${rs(d.pnl_rs)}</b></div></div>
+        ${ladder(t, d.lot, d.ltp && d.ltp[t.side])}
+        <div class="mp-note">Max risk at entry: ${rs((t.sl - t.entry) * d.lot)} per lot · capital ${rs(t.entry * d.lot).replace('+','')} per lot.</div>`;
+    } else if (d.plans && d.plans.CE) {
+      const p = s => { const x = d.plans[s]; return `<div class="plan"><h4 class="${s==='CE'?'ce':'pe'}">If ${s} breaks</h4>
+        <div class="row"><span>Buy above</span><b>${f2(x.entry)}</b></div>
+        <div class="row"><span>Stop</span><b>${f2(x.sl)} <span class="neg">−${x.sl_pct}%</span></b></div>
+        <div class="row"><span>T1 / T2</span><b>${f2(x.t1)} / ${f2(x.t2)}</b></div>
+        <div class="row"><span>T3</span><b>${f2(x.t3)}</b></div>
+        <div class="row"><span>Risk / lot</span><b class="neg">${rs((x.sl-x.entry)*d.lot)}</b></div></div>`; };
+      el.innerHTML = `<div class="mp-h">Plan · ${d.strike} CE / PE</div><div class="plans">${p('CE')}${p('PE')}</div>
+        <div class="mp-note">Whichever leg breaks first is the trade; the other plan is cancelled. A gap above the trigger fills higher — levels move with the fill.</div>`;
+    } else {
+      el.innerHTML = `<div class="mp-h">Trade</div><div class="mp-upd">${esc((d.advice||{}).detail || 'No setup yet.')}</div>`;
+    }
+  }
+
+  function renderWatch(d){
+    const el = document.getElementById('w-res'), w = d.watch, cur = watch[sel];
+    document.getElementById('w-strike').placeholder = d.strike ? `e.g. ${d.strike}` : 'Strike';
+    if (cur) { document.getElementById('w-strike').value = cur.strike; setSide(cur.side); }
+    if (!w) return;
+    const lab = {AGAINST:'Wrong side today', WAIT:'Waiting for the trigger', OPEN:'In trade', CLOSED:'Closed', NO_DATA:'No data'};
+    const t = w.trade;
+    el.innerHTML = `<div><span class="wst ${w.status}">${esc(lab[w.status]||w.status)}</span> · <span class="${w.side==='CE'?'ce':'pe'}">${w.strike} ${w.side}</span>
+        ${w.ltp!=null?` · LTP <b>${f2(w.ltp)}</b>`:''}</div>
+      ${t ? `<div class="kp" style="margin-top:6px"><div><span>Entry ${esc(t.entry_at)}</span><b>${f2(t.entry)}</b></div>
+        <div><span>${t.exit!=null?'Exit '+esc(t.exit_at):'P&L now'}</span><b class="${(w.pnl_rs||0)>=0?'pos':'neg'}">${rs(w.pnl_rs)}</b></div></div>
+        ${ladder(t, d.lot, w.ltp)}` : ''}
+      ${(w.notes||[]).length ? `<ul class="notes">${w.notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>` : ''}`;
+  }
+
+  function renderSignals(d){
+    const el = document.getElementById('mp-sig'), o = d.official || {calls:[]}, side = d.trade && d.trade.side;
+    const vtxt = {AGREE:'Official calls agree with the meeting point — stronger case.',
+      CONFLICT:'Official calls are on the other side — stand aside or take 1 lot.',
+      MIXED:'Official calls were on both sides today — no confirmation either way.'};
+    el.innerHTML = `<div class="mp-h">Signal check · official calls today</div>
+      ${o.calls.length ? o.calls.map(c => `<div class="sig"><span class="tm">${esc(c.t)}</span>
+          <span class="${c.side==='CE'?'ce':'pe'}"><b>${c.side}</b> ${c.strike}</span><span class="mp-upd">${esc(c.engine)} · ${esc(c.outcome)}</span>
+          ${side ? `<span class="tagx ${c.side===side?'ag':'cf'}">${c.side===side?'AGREES':'CONFLICTS'}</span>` : '<span class="tagx nt">—</span>'}</div>`).join('')
+        : '<div class="mp-upd">No official call on this index yet.</div>'}
+      <div class="mp-note">${esc(vtxt[o.verdict] || 'The meeting point and official calls are separate; neither changes the other.')}</div>`;
+  }
+
+  function renderLog(d){
+    const ev = (d.events||[]).slice().reverse();
+    document.getElementById('mp-log').innerHTML = ev.length ? `<table class="mp-log">${ev.map(e =>
+      `<tr><td class="t">${esc(e.t)}</td><td><span class="kind ${e.kind}">${e.kind}</span></td>
+       <td class="t">${e.price==null?'':f2(e.price)}</td><td>${esc(e.text)}</td></tr>`).join('')}</table>`
+      : '<div class="mp-upd" style="padding:6px 0">Nothing yet today.</div>';
+  }
+
+  function views(d){
+    const v = [['MEET','Meet view'], ['CE', `${d.strike||''} CE`], ['PE', `${d.strike||''} PE`]];
+    if (d.watch && d.watch.candles && d.watch.candles.length) v.push(['MINE', `My ${d.watch.strike} ${d.watch.side}`]);
+    return v;
+  }
+
+  function renderBar(d){
+    const v = views(d);
+    if (!view || !v.some(x => x[0]===view)) view = d.trade ? d.trade.side : 'MEET';
+    const leg = view==='MEET' ? `<span><i style="background:#38BDF8"></i>CE</span><span><i style="background:#F472B6"></i>PE</span><span><i style="background:#A78BFA"></i>buy-above line</span>`
+      : `<span><i style="background:#F59E0B"></i>entry</span><span><i style="background:#EF4444"></i>stop</span><span><i style="background:#22C55E"></i>targets</span>`;
+    document.getElementById('mp-bar').innerHTML = v.map(([k,l]) => `<button class="mp-tab ${k===view?'on':''}" data-v="${k}">${esc(l)}</button>`).join('')
+      + `<span class="mp-legend">${leg}</span>`;
+  }
+
+  function markers(d, side){
+    const shape = {MEET:['square','#A78BFA','Meet','aboveBar'], ENTRY:['arrowUp','#22C55E','Buy','belowBar'],
+                   TRAIL:['circle','#F59E0B','Trail','aboveBar'], EXIT:['arrowDown','#EF4444','Exit','aboveBar']};
+    return (d.markers||[]).filter(m => m.time && (m.kind==='MEET' || !side || m.side===side))
+      .map(m => ({time:m.time, position:shape[m.kind][3], color:shape[m.kind][1], shape:shape[m.kind][0], text:shape[m.kind][2]}))
+      .sort((a,b) => a.time-b.time);
+  }
+
+  function drawChart(d){
+    const el = document.getElementById('mp-chart');
+    if (chart) { chart.remove(); chart = null; }
+    if (!d.candles) { el.innerHTML = `<div class="mp-upd" style="padding:40px 0;text-align:center">${esc(d.error||'No candles yet')}</div>`; return; }
+    el.innerHTML = '';
+    chart = LightweightCharts.createChart(el, {
+      autoSize:true,
+      layout:{background:{color:'transparent'}, textColor: dark()?'#9CA3AF':'#4b5563', fontSize:11},
+      grid:{vertLines:{color: dark()?'rgba(255,255,255,.04)':'rgba(0,0,0,.05)'}, horzLines:{color: dark()?'rgba(255,255,255,.04)':'rgba(0,0,0,.05)'}},
+      timeScale:{timeVisible:true, secondsVisible:false}, rightPriceScale:{borderVisible:false},
+    });
+    const m = d.meet, t = d.trade;
+    const pl = (s, price, color, title, style) => price && s.createPriceLine({price, color, lineWidth:1, lineStyle:style, axisLabelVisible:true, title});
+    if (view === 'MEET') {
+      const ce = chart.addLineSeries({color:'#38BDF8', lineWidth:2, priceLineVisible:false, lastValueVisible:true});
+      const pe = chart.addLineSeries({color:'#F472B6', lineWidth:2, priceLineVisible:false, lastValueVisible:true});
+      ce.setData((d.candles.CE||[]).map(c => ({time:c.time, value:c.close})));
+      pe.setData((d.candles.PE||[]).map(c => ({time:c.time, value:c.close})));
+      if (m) pl(ce, m.high, '#A78BFA', 'Buy above', 2);
+      // Meet marker on CE; trade arrows on the leg that was actually bought.
+      const meetM = markers(d, null).filter(x => x.text==='Meet');
+      const tradeM = t ? markers(d, t.side).filter(x => x.text==='Buy' || x.text==='Exit') : [];
+      const onCe = t && t.side==='CE' ? meetM.concat(tradeM).sort((a,b) => a.time-b.time) : meetM;
+      ce.setMarkers(onCe);
+      if (t && t.side==='PE') pe.setMarkers(tradeM);
+    } else {
+      const mine = view === 'MINE', w = d.watch;
+      const side = mine ? w.side : view;
+      const s = chart.addCandlestickSeries({upColor:'#22C55E', downColor:'#EF4444', borderVisible:false, wickUpColor:'#22C55E', wickDownColor:'#EF4444'});
+      s.setData(mine ? w.candles : (d.candles[view]||[]));
+      const tr = mine ? w.trade : (t && t.side===view ? t : null);
+      if (tr) {
+        pl(s, tr.entry, '#F59E0B', 'Entry', 0);
+        pl(s, tr.stop, '#EF4444', tr.stage ? 'Trail SL' : 'SL', 0);
+        pl(s, tr.t1, '#22C55E', 'T1', 1); pl(s, tr.t2, '#22C55E', 'T2', 1); pl(s, tr.t3, '#22C55E', 'T3', 1);
+        if (!mine) s.setMarkers(markers(d, view));
+      } else if (!mine && m && d.plans && d.plans[view]) {
+        pl(s, m.high, '#A78BFA', 'Buy above', 2);
+        pl(s, d.plans[view].sl, '#EF4444', 'SL if bought', 2);
+        s.setMarkers(markers(d, view));
+      }
+    }
+    chart.timeScale().fitContent();
+    // Zoom to the setup: from just before the meet to an hour after the exit
+    // (a 09:20 trade is otherwise squeezed into the left edge of a full day).
+    const mt = (d.markers||[]).map(x => x.time).filter(Boolean);
+    const all = (d.candles.CE||[]).map(c => c.time);
+    if (mt.length && all.length && view !== 'MINE') {
+      const from = Math.max(all[0], Math.min(...mt) - 9*60);
+      const to = Math.min(all[all.length-1], Math.max(...mt) + 60*60);
+      if (to > from) chart.timeScale().setVisibleRange({from, to});
+    }
+    const src = view==='MINE' ? (d.watch.source||'') : (d.source||'');
+    document.getElementById('mp-src').textContent = src ? 'Data: ' + src : '';
+  }
+
+  function render(){
+    renderChips();
+    const d = data[sel]; if (!d) return;
+    renderAction(d); renderBar(d); drawChart(d); renderTrade(d); renderWatch(d); renderSignals(d); renderLog(d);
+    const live = IDX.some(i => data[i] && data[i].live);
+    document.getElementById('mp-upd').textContent = (live ? 'Live · refreshes every 30 s' : 'Market closed — showing the last session') + ' · updated ' + (d.generated_at||'');
+  }
+
+  function q(i){
+    let u = '/marketdata/api/meet-point/?index=' + i;
+    const w = watch[i]; if (w) u += `&strike=${w.strike}&side=${w.side}`;
+    return fetch(u, {credentials:'same-origin'}).then(r => r.json().then(j => ({ok:r.ok, j})));
+  }
+
+  function load(){
+    return Promise.all(IDX.map(i => q(i).then(({ok,j}) => {
+      if (ok && j.indices) data[i] = j.indices[0];
+      else if (!ok && j.error && i===sel) document.getElementById('w-res').innerHTML = `<span class="neg">${esc(j.error)}</span>`;
+    }).catch(() => {}))).then(render);
+  }
+
+  function setSide(s){ wSide = s; document.querySelectorAll('.wf .seg button').forEach(b => b.classList.toggle('on', b.dataset.s===s)); }
+
+  document.addEventListener('click', e => {
+    const c = e.target.closest('.mp-chip');
+    if (c) { sel = c.dataset.i; store.set('mp.sel', sel); view = null;
+             document.getElementById('w-strike').value = ''; document.getElementById('w-res').innerHTML = '';
+             render(); return; }
+    const t = e.target.closest('.mp-tab');
+    if (t) { view = t.dataset.v; renderBar(data[sel]); drawChart(data[sel]); return; }
+    const sb = e.target.closest('.wf .seg button');
+    if (sb) { setSide(sb.dataset.s); return; }
+  });
+  document.getElementById('w-go').addEventListener('click', () => {
+    const v = parseInt(document.getElementById('w-strike').value, 10);
+    const d = data[sel] || {}, step = d.step || 50;
+    if (!v || v % step) { document.getElementById('w-res').innerHTML = `<span class="neg">${sel} strikes move in steps of ${step}.</span>`; return; }
+    watch[sel] = {strike:v, side:wSide}; store.set('mp.watch', watch); view = 'MINE';
+    document.getElementById('w-res').innerHTML = '<span class="mp-upd">Loading…</span>';
+    q(sel).then(({ok,j}) => { if (ok) { data[sel] = j.indices[0]; render(); }
+                              else document.getElementById('w-res').innerHTML = `<span class="neg">${esc(j.error||'Error')}</span>`; });
+  });
+  document.getElementById('w-strike').addEventListener('keydown', e => { if (e.key==='Enter') document.getElementById('w-go').click(); });
+  document.getElementById('w-clear').addEventListener('click', () => {
+    delete watch[sel]; store.set('mp.watch', watch); view = null;
+    document.getElementById('w-strike').value = ''; document.getElementById('w-res').innerHTML = '';
+    if (data[sel]) { delete data[sel].watch; render(); }
+  });
+
+  load();
+  setInterval(() => { if (IDX.some(i => data[i] && data[i].live)) load(); }, 30000);
+})();
+</script>
+{% endblock %}

@@ -4,11 +4,7 @@
 
 {% block extra_head %}
 <style>
-:root{
-  --green:#22C55E;--red:#EF4444;--blue:#3B82F6;--amber:#F59E0B;
-  --purple:#8B5CF6;--cyan:#06B6D4;--mono:'JetBrains Mono',monospace;
-  --bg:#0A0E1A;--bg-panel:#111827;--b:rgba(255,255,255,.07);
-  --t1:#E2E8F0;--t2:#9CA3AF;--t3:#4B5563;
+:root{ --b:var(--border,rgba(255,255,255,.07));
 }
 
 /* ── Layout ── */
@@ -67,31 +63,31 @@
 .vp-tab{padding:4px 12px;font-size:10px;font-weight:700;cursor:pointer;background:transparent;border:none;color:var(--t3);font-family:inherit;transition:.15s;}
 .vp-tab.active{background:rgba(59,130,246,.12);color:var(--blue);}
 .vp-stat-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:12px;}
-.vp-stat{background:rgba(255,255,255,.03);border-radius:7px;padding:7px 10px;text-align:center;}
+.vp-stat{background:color-mix(in srgb,var(--text,#FFFFFF) 3%,transparent);border-radius:7px;padding:7px 10px;text-align:center;}
 .vp-stat-v{font-family:var(--mono);font-size:13px;font-weight:800;}
 .vp-stat-l{font-size:8px;color:var(--t3);margin-top:1px;text-transform:uppercase;letter-spacing:.5px;}
 
 /* ── MSE events ── */
-.mse-event{display:flex;align-items:flex-start;gap:8px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.04);}
+.mse-event{display:flex;align-items:flex-start;gap:8px;padding:7px 0;border-bottom:1px solid var(--border,rgba(255,255,255,.04));}
 .mse-event:last-child{border:none;}
 .mse-event-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;margin-top:3px;}
 .mse-event-type{font-size:10px;font-weight:700;color:var(--t1);}
 .mse-event-desc{font-size:10px;color:var(--t3);margin-top:1px;}
-.mse-level-row{display:flex;align-items:center;justify-content:space-between;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.04);}
+.mse-level-row{display:flex;align-items:center;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--border,rgba(255,255,255,.04));}
 .mse-level-row:last-child{border:none;}
 .mse-level-name{font-size:10px;color:var(--t2);}
 .mse-level-val{font-family:var(--mono);font-size:11px;font-weight:700;color:var(--t1);}
 
 /* ── CVD / orderflow ── */
-.of-row{display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.04);}
+.of-row{display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border,rgba(255,255,255,.04));}
 .of-row:last-child{border:none;}
 .of-key{font-size:10px;color:var(--t3);}
 .of-val{font-family:var(--mono);font-size:11px;font-weight:700;}
-.cvd-bar{height:8px;background:rgba(255,255,255,.06);border-radius:4px;overflow:hidden;margin:8px 0;}
+.cvd-bar{height:8px;background:color-mix(in srgb,var(--text,#FFFFFF) 6%,transparent);border-radius:4px;overflow:hidden;margin:8px 0;}
 .cvd-fill{height:100%;border-radius:4px;}
 
 /* ── 5-Condition cockpit ── */
-.cond-row{display:flex;align-items:flex-start;gap:10px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.04);}
+.cond-row{display:flex;align-items:flex-start;gap:10px;padding:8px 0;border-bottom:1px solid var(--border,rgba(255,255,255,.04));}
 .cond-row:last-child{border:none;}
 .cond-icon{width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;flex-shrink:0;margin-top:1px;}
 .cond-icon.met{background:rgba(34,197,94,.12);color:var(--green);border:1px solid rgba(34,197,94,.3);}
@@ -104,7 +100,7 @@
 .score-arc.low{border-color:var(--t3);color:var(--t3);background:rgba(100,116,139,.04);}
 
 /* ── SMC level ladder ── */
-.lvl-row{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.04);}
+.lvl-row{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--border,rgba(255,255,255,.04));}
 .lvl-row:last-child{border:none;}
 .lvl-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;}
 .lvl-price{font-family:var(--mono);font-size:12px;font-weight:700;min-width:70px;}
@@ -119,7 +115,7 @@
 .trap-card.pe{--acc:var(--red);}
 .trap-card-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;}
 .trap-levels{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;}
-.trap-cell{background:rgba(255,255,255,.03);border-radius:5px;padding:4px 6px;text-align:center;}
+.trap-cell{background:color-mix(in srgb,var(--text,#FFFFFF) 3%,transparent);border-radius:5px;padding:4px 6px;text-align:center;}
 .trap-cell-l{font-size:8px;color:var(--t3);text-transform:uppercase;}
 .trap-cell-v{font-family:var(--mono);font-size:11px;font-weight:700;}
 
@@ -169,27 +165,27 @@
 <!-- ── Spot / VIX / ATM chips ── -->
 <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:16px;">
   {% if spot %}
-  <div style="background:rgba(255,255,255,.04);border:1px solid var(--b);border-radius:8px;padding:6px 12px;">
+  <div style="background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);border:1px solid var(--b);border-radius:8px;padding:6px 12px;">
     <span style="font-size:9px;color:var(--t3);display:block;margin-bottom:1px;">SPOT</span>
     <span style="font-family:var(--mono);font-size:16px;font-weight:900;color:var(--t1);" id="hdr-spot">{{ spot|floatformat:2 }}</span>
   </div>
   {% endif %}
   {% if atm %}
-  <div style="background:rgba(255,255,255,.04);border:1px solid var(--b);border-radius:8px;padding:6px 12px;">
+  <div style="background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);border:1px solid var(--b);border-radius:8px;padding:6px 12px;">
     <span style="font-size:9px;color:var(--t3);display:block;margin-bottom:1px;">ATM</span>
     <span style="font-family:var(--mono);font-size:16px;font-weight:900;color:var(--amber);">{{ atm }}</span>
   </div>
   {% endif %}
-  <div style="background:rgba(255,255,255,.04);border:1px solid var(--b);border-radius:8px;padding:6px 12px;">
+  <div style="background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);border:1px solid var(--b);border-radius:8px;padding:6px 12px;">
     <span style="font-size:9px;color:var(--t3);display:block;margin-bottom:1px;">VIX</span>
-    <span style="font-family:var(--mono);font-size:16px;font-weight:900;color:{% if vix < 14 %}var(--green){% elif vix < 18 %}var(--amber){% else %}var(--red){% endif %};">{{ vix|floatformat:1 }}</span>
+    <span style="font-family:var(--mono);font-size:16px;font-weight:900;color:{% if not vix %}var(--t3){% elif vix < 14 %}var(--green){% elif vix < 18 %}var(--amber){% else %}var(--red){% endif %};">{% if vix %}{{ vix|floatformat:1 }}{% elif vix_info.vix_close_display %}{{ vix_info.vix_close_display }} <small style="font-size:9px;color:var(--t3);">{{ vix_info.vix_close_label }}</small>{% else %}N/A{% endif %}</span>
   </div>
-  <div style="background:rgba(255,255,255,.04);border:1px solid var(--b);border-radius:8px;padding:6px 12px;">
+  <div style="background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);border:1px solid var(--b);border-radius:8px;padding:6px 12px;">
     <span style="font-size:9px;color:var(--t3);display:block;margin-bottom:1px;">PCR</span>
     <span style="font-family:var(--mono);font-size:16px;font-weight:900;color:{% if pcr >= 1.0 %}var(--green){% else %}var(--red){% endif %};">{{ pcr|floatformat:2 }}</span>
   </div>
   {% if max_pain %}
-  <div style="background:rgba(255,255,255,.04);border:1px solid var(--b);border-radius:8px;padding:6px 12px;">
+  <div style="background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);border:1px solid var(--b);border-radius:8px;padding:6px 12px;">
     <span style="font-size:9px;color:var(--t3);display:block;margin-bottom:1px;">MAX PAIN</span>
     <span style="font-family:var(--mono);font-size:16px;font-weight:900;color:var(--t1);">{{ max_pain|floatformat:0 }}</span>
   </div>
@@ -609,7 +605,7 @@
 
       <!-- VWAP from footprint -->
       {% if fp.has_data and fp.vwap %}
-      <div style="margin-top:12px;background:rgba(255,255,255,.03);border-radius:8px;padding:8px 12px;display:flex;justify-content:space-between;align-items:center;">
+      <div style="margin-top:12px;background:color-mix(in srgb,var(--text,#FFFFFF) 3%,transparent);border-radius:8px;padding:8px 12px;display:flex;justify-content:space-between;align-items:center;">
         <span style="font-size:10px;color:var(--t3);">VWAP (15m footprint)</span>
         <span style="font-family:var(--mono);font-size:13px;font-weight:700;color:var(--blue);">{{ fp.vwap|floatformat:2 }}</span>
       </div>
@@ -686,7 +682,7 @@
       <hr style="border:none;border-top:1px solid var(--b);margin:12px 0;">
       <div style="font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--t3);margin-bottom:8px;">BIG MOVE SETUPS ({{ big_moves|length }})</div>
       {% for bm in big_moves|slice:":3" %}
-      <div style="background:rgba(255,255,255,.02);border:1px solid var(--b);border-radius:8px;padding:8px 10px;margin-bottom:6px;border-left:3px solid {% if bm.action == 'BUY_CE' %}var(--green){% elif bm.action == 'BUY_PE' %}var(--red){% else %}var(--blue){% endif %};">
+      <div style="background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent);border:1px solid var(--b);border-radius:8px;padding:8px 10px;margin-bottom:6px;border-left:3px solid {% if bm.action == 'BUY_CE' %}var(--green){% elif bm.action == 'BUY_PE' %}var(--red){% else %}var(--blue){% endif %};">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
           <span style="font-size:11px;font-weight:700;color:var(--t1);">{{ bm.name|default:"Setup" }}</span>
           <span class="chip {% if bm.action == 'BUY_CE' %}green{% elif bm.action == 'BUY_PE' %}red{% else %}blue{% endif %}" style="font-size:8px;">{{ bm.action|default:"WATCH" }}</span>
@@ -781,7 +777,7 @@
           <th style="text-align:left;padding:4px 6px;color:var(--t3);font-size:9px;font-weight:600;text-transform:uppercase;">Status</th>
         </tr>
         {% for sig in recent_history %}
-        <tr style="border-bottom:1px solid rgba(255,255,255,.03);">
+        <tr style="border-bottom:1px solid var(--border,rgba(255,255,255,.03));">
           <td style="padding:5px 6px;color:var(--t3);font-family:var(--mono);">{{ sig.created_at|date:"H:i" }}</td>
           <td style="padding:5px 6px;color:var(--t2);">{{ sig.get_trap_type_display }}</td>
           <td style="padding:5px 6px;">

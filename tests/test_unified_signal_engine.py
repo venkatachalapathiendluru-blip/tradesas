@@ -177,10 +177,6 @@ class TestQualityGrade:
         g, _ = _quality_grade(60, 24, 7)
         assert g in ("B", "C")
 
-    def test_high_vix_drops_below_b_threshold(self):
-        g, _ = _quality_grade(60, 24, 7)
-        assert g in ("B", "C")
-
 
 class TestTradeAction:
     def test_buy_ce(self):

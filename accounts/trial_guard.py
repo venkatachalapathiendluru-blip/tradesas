@@ -193,13 +193,22 @@ def _otp_cache_key(phone: str) -> str:
     return f"trial_otp:{_sha256(phone)}"
 
 
+OTP_TTL = 600            # seconds an OTP stays valid
+OTP_MAX_ATTEMPTS = 5     # wrong guesses before the OTP is discarded
+
+
+def _otp_fail_key(phone: str) -> str:
+    return f"trial_otp_fail:{_sha256(phone)}"
+
+
 def send_phone_otp(phone: str) -> bool:
     """
     Sends a 6-digit OTP to the given Indian mobile number.
-    Stores OTP in Redis cache for 10 minutes.
+    The OTP is stored (Redis, 10 min) only after the provider accepts the SMS,
+    so a failed send never leaves a usable code behind.
     Returns True if sent successfully.
     """
-    import random
+    import secrets
     from django.core.cache import cache
 
     # Normalise: strip spaces, +91, leading 0
@@ -212,22 +221,26 @@ def send_phone_otp(phone: str) -> bool:
     if not re.match(r"^[6-9]\d{9}$", clean):
         return False  # not a valid Indian mobile number
 
-    otp = str(random.randint(100000, 999999))
-    cache.set(_otp_cache_key(clean), otp, timeout=600)  # 10 min
+    otp = f"{secrets.randbelow(900000) + 100000}"
 
     # Send via Fast2SMS
     try:
         from accounts.sms_service import send_sms
-        msg = f"Your StrykeX verification code is {otp}. Valid for 10 minutes. Do not share."
-        return send_sms(msg, phone=clean)
-    except Exception:
-        logger.exception("OTP SMS send failed for phone=%s", clean[:4] + "****")
-        return False
+        msg = f"Your TradeAssist Pro verification code is {otp}. Valid for 10 minutes. Do not share."
+        sent = send_sms(msg, phone=clean)
+    except Exception as e:
+        logger.warning("OTP SMS send failed for phone=%s: %s", clean[:2] + "******", type(e).__name__)
+        sent = False
+    if sent:
+        cache.set(_otp_cache_key(clean), otp, timeout=OTP_TTL)
+        cache.delete(_otp_fail_key(clean))
+    return sent
 
 
 def verify_phone_otp(phone: str, otp: str) -> bool:
     """Returns True if the OTP matches. Deletes the cache entry on success."""
     import re
+    import secrets
     from django.core.cache import cache
 
     clean = re.sub(r"[^\d]", "", phone)
@@ -237,9 +250,20 @@ def verify_phone_otp(phone: str, otp: str) -> bool:
         clean = clean[1:]
 
     stored = cache.get(_otp_cache_key(clean))
-    if stored and stored == otp.strip():
+    if not stored:
+        return False
+    if secrets.compare_digest(stored, otp.strip()):
         cache.delete(_otp_cache_key(clean))
+        cache.delete(_otp_fail_key(clean))
         return True
+    # Cap guesses: after OTP_MAX_ATTEMPTS wrong tries the code is discarded and
+    # the user must request a new one (6 digits are otherwise brute-forceable).
+    fk = _otp_fail_key(clean)
+    cache.add(fk, 0, timeout=OTP_TTL)
+    if cache.incr(fk) >= OTP_MAX_ATTEMPTS:
+        cache.delete(_otp_cache_key(clean))
+        cache.delete(fk)
+        logger.warning("OTP discarded after %d wrong attempts", OTP_MAX_ATTEMPTS)
     return False
 
 

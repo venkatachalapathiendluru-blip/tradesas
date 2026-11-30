@@ -1,0 +1,145 @@
+{% comment %}Day-end close: 10-second cancel popup. Included from base_trading.html and
+   self-gated to /autotrade/ pages. The automated close runs at 3:24 PM IST;
+   this popup opens 10 seconds earlier so the user can carry positions.{% endcomment %}
+<div id="eod-close-pop" hidden
+     style="position:fixed;inset:0;z-index:99999;align-items:center;justify-content:center;background:rgba(10,14,26,.62);">
+  <div style="width:min(400px,calc(100vw - 32px));background:var(--bg-card,#101624);border:1px solid var(--border,rgba(127,127,127,.25));border-radius:16px;padding:22px;text-align:center;color:var(--text-primary,#e2e8f0);box-shadow:0 24px 60px rgba(0,0,0,.4);">
+    <div id="eod-count" style="font-size:36px;font-weight:900;font-family:'JetBrains Mono',monospace;color:var(--red,#EF4444);line-height:1;">10</div>
+    <div style="font-size:15px;font-weight:800;margin-top:6px;">Closing all your positions</div>
+    <div style="font-size:12.5px;color:var(--text-muted,#94a3b8);margin-top:8px;line-height:1.5;">
+      Day-end auto-close runs at <b id="eod-at" style="color:var(--text-primary,#e2e8f0);">3:24 PM</b>.
+      Cancel to carry your positions past the session.
+    </div>
+    <div style="display:flex;gap:8px;margin-top:16px;">
+      <button id="eod-cancel" type="button"
+              style="flex:1;padding:11px;border-radius:10px;border:1px solid var(--border,rgba(127,127,127,.3));background:transparent;color:var(--text-primary,#e2e8f0);font-weight:700;font-family:inherit;cursor:pointer;">
+        Cancel — keep positions
+      </button>
+      <button id="eod-ok" type="button"
+              style="flex:1;padding:11px;border-radius:10px;border:1px solid var(--red,#EF4444);background:var(--red,#EF4444);color:#fff;font-weight:700;font-family:inherit;cursor:pointer;">
+        Let it close
+      </button>
+    </div>
+  </div>
+</div>
+
+<div id="eod-toast" hidden
+     style="position:fixed;right:16px;bottom:16px;z-index:100000;max-width:320px;padding:12px 14px;border-radius:12px;background:var(--bg-card,#101624);border:1px solid var(--border,rgba(127,127,127,.3));color:var(--text-primary,#e2e8f0);font-size:12.5px;box-shadow:0 12px 32px rgba(0,0,0,.35);">
+</div>
+
+<script>
+(function () {
+  "use strict";
+  if (location.pathname.indexOf("/autotrade/") !== 0) return;
+  if (window.__eodCloseWired) return;
+  window.__eodCloseWired = true;
+
+  var STATUS_URL = "{% url 'autotrade:api_eod_close_status' %}";
+  var CANCEL_URL = "{% url 'autotrade:api_eod_close_cancel' %}";
+  var CSRF = "{{ csrf_token }}";
+
+  function csrfToken() {
+    if (CSRF && CSRF !== "NOTPROVIDED") return CSRF;
+    var m = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+    return m ? decodeURIComponent(m[1]) : "";
+  }
+
+  function showToast(msg) {
+    var t = document.getElementById("eod-toast");
+    if (!t) return;
+    t.textContent = msg;
+    t.hidden = false;
+    setTimeout(function () { t.hidden = true; }, 5000);
+  }
+
+  var pop = document.getElementById("eod-close-pop");
+  var countEl = document.getElementById("eod-count");
+  var atEl = document.getElementById("eod-at");
+  var armed = false;         // popup is visible
+  var cancelled = false;     // user cancelled this session
+  var offset = 0;            // client-clock minus server-clock
+  var closeMs = 0;
+  var ticker = null;
+
+  function serverNow() { return Date.now() - offset; }
+
+  function hidePopup() {
+    armed = false;
+    if (pop) { pop.hidden = true; pop.style.display = "none"; }
+    if (ticker) { clearInterval(ticker); ticker = null; }
+  }
+
+  function renderCountdown() {
+    var remaining = Math.max(0, closeMs - serverNow());
+    var secs = Math.ceil(remaining / 1000);
+    if (countEl) countEl.textContent = String(secs);
+    if (remaining <= 0) {
+      if (countEl) {
+        countEl.style.fontSize = "20px";
+        countEl.textContent = "Closing now…";
+      }
+      if (ticker) { clearInterval(ticker); ticker = null; }
+      setTimeout(hidePopup, 1500);
+    }
+  }
+
+  function showPopup() {
+    if (armed || cancelled || !pop) return;
+    armed = true;
+    pop.hidden = false;
+    pop.style.display = "flex";
+    renderCountdown();
+    ticker = setInterval(renderCountdown, 200);
+  }
+
+  function doCancel() {
+    if (cancelled) return;
+    cancelled = true;
+    fetch(CANCEL_URL, {
+      method: "POST",
+      headers: { "X-CSRFToken": csrfToken(), "X-Requested-With": "XMLHttpRequest" },
+      credentials: "same-origin",
+    })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        hidePopup();
+        showToast(
+          d && d.ok
+            ? "Day-end close cancelled — your positions will be carried past the session."
+            : "Could not cancel the day-end close. Try again from Broker Setup."
+        );
+      })
+      .catch(function () {
+        hidePopup();
+        showToast("Could not cancel the day-end close. Try again from Broker Setup.");
+      });
+  }
+
+  document.addEventListener("DOMContentLoaded", function () {
+    var cancelBtn = document.getElementById("eod-cancel");
+    var okBtn = document.getElementById("eod-ok");
+    if (cancelBtn) cancelBtn.addEventListener("click", doCancel);
+    if (okBtn) okBtn.addEventListener("click", hidePopup);
+
+    fetch(STATUS_URL, {
+      headers: { "X-Requested-With": "XMLHttpRequest" },
+      credentials: "same-origin",
+    })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !d.ok) return;
+        offset = Date.now() - d.now_ms;
+        closeMs = d.close_ms;
+        if (atEl && d.close_label) atEl.textContent = d.close_label;
+        if (!d.active || d.skipped) return;
+        var delay = d.popup_at_ms - serverNow();
+        if (delay > 0) {
+          setTimeout(showPopup, delay);
+        } else if (serverNow() < closeMs) {
+          showPopup();
+        }
+      })
+      .catch(function () {});
+  });
+})();
+</script>

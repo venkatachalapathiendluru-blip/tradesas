@@ -286,6 +286,7 @@ class TestDisabledAI:
         with patch.dict("os.environ", {
             "AI_GATEWAY_PROVIDER": "nvidia",
             "AI_NVIDIA_API_KEY": "",
+            "NVIDIA_API_KEY": "",
         }, clear=False):
             gw = get_gateway()
             # Should have fallen back to rules
@@ -303,7 +304,10 @@ class TestDisabledAI:
 
 class TestMissingAPIKey:
     def test_nvidia_provider_unavailable_without_key(self):
-        with patch.dict("os.environ", {"AI_NVIDIA_API_KEY": ""}, clear=False):
+        with patch.dict("os.environ", {
+            "AI_NVIDIA_API_KEY": "",
+            "NVIDIA_API_KEY": "",
+        }, clear=False):
             p = NVIDIAProvider()
             h = p.health()
             assert h.available is False
@@ -312,6 +316,7 @@ class TestMissingAPIKey:
         with patch.dict("os.environ", {
             "AI_GATEWAY_PROVIDER": "nvidia",
             "AI_NVIDIA_API_KEY": "",
+            "NVIDIA_API_KEY": "",
         }, clear=False):
             gw = get_gateway()
             assert isinstance(gw._provider, RuleBasedProvider)
@@ -441,23 +446,36 @@ class TestSecretRedaction:
 
 class TestNoExecutionDependency:
     def test_gateway_does_not_import_execution_modules(self):
-        """Gateway must not import autotrade, execution_guard, or signal_guard."""
+        """Gateway must not import autotrade, execution_guard, signal_guard, or broker."""
+        import re
         import mbie.ai.gateway as gw_mod
         import mbie.ai.providers as prov_mod
         import mbie.ai.contracts as con_mod
 
-        source_gw = open(gw_mod.__file__).read()
-        source_prov = open(prov_mod.__file__).read()
-        source_con = open(con_mod.__file__).read()
-
-        forbidden = [
-            "autotrade", "execution_guard", "signal_guard",
-            "broker", "order", "trade",
+        forbidden_imports = [
+            "autotrade", "execution_guard", "signal_guard", "broker",
+            "marketdata", "accounts", "optionchain", "fastapi_app",
         ]
-        for mod_source in (source_gw, source_prov, source_con):
-            for word in forbidden:
-                assert word not in mod_source.lower() or word in "execution_guard", (
-                    f"Found forbidden word '{word}' in {mod_source[:50]}"
+        # Execution-plumbing identifiers that never appear in innocuous prose.
+        # (The bare words "trade"/"order" DO appear in docstring prose, e.g.
+        # "priority order", so they cannot be flagged by substring match.)
+        forbidden_identifiers = [
+            "place_order", "placeOrder", "execute_order", "executeOrder",
+            "order_placement", "order_type", "order_qty", "order_tag",
+            "buy_order", "sl_order", "order_side", "trading_engine",
+            "risk_guard", "paper_mode",
+        ]
+        for mod_path in (gw_mod.__file__, prov_mod.__file__, con_mod.__file__):
+            source = open(mod_path).read()
+            lines = source.splitlines()
+            import_lines = [ln for ln in lines if re.match(r"\s*(import|from)\s+", ln)]
+            for word in forbidden_imports:
+                assert not any(word in ln.lower() for ln in import_lines), (
+                    f"Found forbidden import '{word}' in {mod_path}"
+                )
+            for ident in forbidden_identifiers:
+                assert ident not in source, (
+                    f"Found execution identifier '{ident}' in {mod_path}"
                 )
 
     def test_no_marketstate_import(self):

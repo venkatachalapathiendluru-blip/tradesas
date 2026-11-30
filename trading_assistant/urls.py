@@ -11,10 +11,8 @@ urlpatterns = [
     path("", include("accounts.urls", namespace="accounts")),
     path("", include("dashboard.urls")),
     path("marketdata/", include("marketdata.urls")),
-    path("reversal-signals/", include("option_reversal.urls")),
     path("option-chain/", include("optionchain.urls")),
     # Legacy redirects
-    path("option-reversals/", RedirectView.as_view(url="/reversal-signals/", permanent=True)),
     path("option_chain/", RedirectView.as_view(url="/option-chain/", permanent=True)),
     path("sniper/", include("sniper.urls", namespace="sniper")),
     # Legacy market-intelligence routes → redirect to daily-setup
@@ -42,6 +40,9 @@ urlpatterns = [
     path("traps/", include("traps.urls", namespace="traps")),
     # Copy Trading
     path("copy-trading/", include("copytrade.urls", namespace="copytrade")),
+    # CAI — Continuous AI Improvement platform
+    path("cai/", include("cai.urls", namespace="cai")),
+    path("jarvis/", include("jarvis.urls", namespace="jarvis")),
     # Public API v1 (token-authenticated)
     path("api/v1/", include("publicapi.urls")),
 ]

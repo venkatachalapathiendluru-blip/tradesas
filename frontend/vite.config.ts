@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   plugins: [react()],
   server: {
+    host: '127.0.0.1',
     port: 3000,
     proxy: {
       '/api/v2': { target: 'http://localhost:8003', changeOrigin: true },
@@ -16,8 +17,6 @@ export default defineConfig({
       '/marketdata':                { target: 'http://localhost:8002', changeOrigin: true },
       '/option_chain':              { target: 'http://localhost:8002', changeOrigin: true },
       '/sniper':                    { target: 'http://localhost:8002', changeOrigin: true },
-      '/option-reversals':          { target: 'http://localhost:8002', changeOrigin: true },
-      '/reversal-signals':          { target: 'http://localhost:8002', changeOrigin: true },
       '/autotrade':                 { target: 'http://localhost:8002', changeOrigin: true },
       '/market-intelligence':       { target: 'http://localhost:8002', changeOrigin: true },
       // Auth routes — user logs in at :3000/login/ so iframes share the same cookie

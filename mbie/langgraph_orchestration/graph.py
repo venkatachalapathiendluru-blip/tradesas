@@ -15,6 +15,7 @@ from langgraph.graph import StateGraph, END
 from langgraph.graph.state import CompiledStateGraph
 
 from .state import OrchestrationState, EvidencePackage, StructuredResponseContract
+from .grounding import check_response_grounding
 from mbie.schemas import MarketState
 from mbie.temporal.models import TemporalContext
 from mbie.temporal.context import build_temporal_context
@@ -234,6 +235,22 @@ def build_temporal_context_node(state: OrchestrationState) -> OrchestrationState
     )
 
 
+def _expiry_str(expiry) -> Optional[str]:
+    """Render an expiry for evidence, never the literal string ``"None"``.
+
+    ``str(getattr(options, "expiry", "")) or None`` produced ``"None"`` whenever
+    the attribute was present but null, because ``str(None)`` is the truthy
+    string ``"None"``.  An evidence field reading the string "None" is worse than
+    a null one: a consumer cannot tell it from a real expiry label.
+    """
+    if expiry is None:
+        return None
+    text = str(expiry).strip()
+    if not text or text.lower() == "none":
+        return None
+    return text
+
+
 def retrieve_historical_evidence(state: OrchestrationState) -> OrchestrationState:
     """Retrieve historical market evidence using Phase 3 Historical Market Memory.
 
@@ -272,15 +289,31 @@ def retrieve_historical_evidence(state: OrchestrationState) -> OrchestrationStat
         for hist_state in historical_states[:10]:  # Limit to 10 most recent
             try:
                 market_state = hist_state.get_market_state()
+                # MarketState is a sectioned dataclass (identity / price /
+                # options / orderflow / ...).  There is no top-level ``ltp`` or
+                # ``vix`` attribute, so reading them off the root silently
+                # produced an all-null summary.  Read the real nested sections.
+                price = getattr(market_state, "price", None)
+                options = getattr(market_state, "options", None)
+                orderflow = getattr(market_state, "orderflow", None)
+                identity = getattr(market_state, "identity", None)
                 evidence_item = {
                     "timestamp": hist_state.timestamp.isoformat(),
                     "index": hist_state.index,
                     "market_state_summary": {
-                        # We'll extract key fields - in reality we'd want to summarize
-                        # For now, we'll include a few key fields if available
-                        "ltp": getattr(market_state, 'ltp', None),
-                        "vix": getattr(market_state, 'vix', None),
-                        "pcr": getattr(market_state, 'pcr', None),
+                        "index": getattr(identity, "index", None) or hist_state.index,
+                        "session_phase": getattr(identity, "session_phase", None),
+                        "ltp": getattr(price, "ltp", None),
+                        "change_pct": getattr(price, "change_pct", None),
+                        "day_high": getattr(price, "day_high", None),
+                        "day_low": getattr(price, "day_low", None),
+                        "pcr": getattr(options, "pcr", None),
+                        "atm_strike": getattr(options, "atm_strike", None),
+                        "atm_ce_ltp": getattr(options, "atm_ce_ltp", None),
+                        "atm_pe_ltp": getattr(options, "atm_pe_ltp", None),
+                        "expiry": _expiry_str(getattr(options, "expiry", None)),
+                        "dte": getattr(options, "dte", None),
+                        "cvd_net": getattr(orderflow, "cvd_net", None),
                     },
                     "provenance": "historical_market_memory",
                     "data_source": "HistoricalMarketState"
@@ -843,10 +876,21 @@ def response_generation(state: OrchestrationState) -> OrchestrationState:
     )
 
 
-def response_validation(state: OrchestrationState) -> OrchestrationState:
+def response_validation(state: OrchestrationState, strict_grounding: bool = False) -> OrchestrationState:
     """Validate the structured response against the contract.
 
-    Ensures the response contains required fields and correct data types.
+    Ensures the response contains required fields and correct data types, then
+    checks every number the model wrote against the evidence package it was
+    actually given (``mbie.langgraph_orchestration.grounding``).  Type and enum
+    checks alone cannot tell a faithful "VIX 12.45" from an invented "win rate
+    87%"; the grounding pass can.
+
+    Grounding is **surfaced, not fatal**, by default: the report is written to
+    ``state.metadata["grounding"]`` (so it reaches ``to_dict()`` and the API
+    response) and the numbers are listed, but a response is not rejected over
+    them.  Pass ``strict_grounding=True`` to make an ungrounded number an
+    error.  This is a judgement call about how a consumer should treat prose,
+    not a gap in detection: detection itself is unconditional.
     """
     logger.info("Node: response_validation")
     errors = state.errors.copy()
@@ -910,6 +954,28 @@ def response_validation(state: OrchestrationState) -> OrchestrationState:
                     errors.append("evidence must be a list")
                 if not isinstance(state.structured_response['limitations'], list):
                     errors.append("limitations must be a list")
+
+                # Numerical grounding: every number the model wrote must trace
+                # to a number in the evidence package it was given.
+                grounding = check_response_grounding(
+                    state.structured_response,
+                    state.evidence_package,
+                    strict=strict_grounding,
+                )
+                metadata = dict(state.metadata)
+                metadata["grounding"] = grounding
+                if not grounding.get("grounded_ok"):
+                    message = (
+                        f"{len(grounding.get('ungrounded') or [])} numeric claim(s) "
+                        f"in the response do not trace to the evidence package: "
+                        f"{[u.get('claimed') for u in grounding.get('ungrounded') or []]}"
+                    )
+                    logger.warning("response_validation: %s", message)
+                    if strict_grounding:
+                        errors.append(message)
+                    else:
+                        metadata.setdefault("warnings", []).append(message)
+                state = replace(state, metadata=metadata)
 
                 # If no errors, validation passed
                 if len(errors) == 0:

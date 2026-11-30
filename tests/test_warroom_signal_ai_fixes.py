@@ -36,7 +36,18 @@ from marketdata.signal_guard import check_cache_health
 _FIXED_IST = _dt.datetime(2026, 9, 10, 11, 0, tzinfo=_dt.timezone(_dt.timedelta(hours=5, minutes=30)))
 
 
-class _FakeDt(_dt.datetime):
+class _FakeDtMeta(type):
+    # Real datetimes must still pass isinstance(x, datetime.datetime) while the
+    # module attribute is patched — otherwise Django's DateTimeField treats them
+    # as plain dates, truncates them to naive midnight (and warns).
+    def __instancecheck__(cls, obj):
+        return isinstance(obj, _REAL_DATETIME)
+
+
+_REAL_DATETIME = _dt.datetime
+
+
+class _FakeDt(_dt.datetime, metaclass=_FakeDtMeta):
     """datetime.datetime.now() that reports a fixed in-market IST time.
 
     _finalize_signal_cards freezes all ACTIVE cards to WAIT history when the
@@ -86,11 +97,11 @@ class TestSignalStateApiTradeAction:
             "direction": "BULLISH",
             "conf_pct": 55,
             "confidence": 55.0,
-            "quality_grade": "D",
+            "quality_grade": "B",
             "premium": 110.0,
             "spot": 23650,
             "vix": 15.2,
-            "pcr": 0.85,
+            "pcr": 0.9,
             "dte": 3,
             "gift_nifty_change_pct": 0.2,
             "strike": 23650,
@@ -123,6 +134,14 @@ class TestSignalStateApiTradeAction:
             lambda index: self._engine_signal_conf55(),
         )
         user = get_user_model().objects.create_user(username="poll_test", password="pw")
+        # live signals are a paid feature (marketdata.live_lock): this test is about a PAID viewer
+        import datetime as _d
+
+        from accounts.models import Subscription
+        from django.utils import timezone as _tz
+
+        Subscription.objects.update_or_create(
+            user=user, defaults={"plan": "monthly", "status": "active", "active_until": _tz.now() + _d.timedelta(days=5)})
         req = RequestFactory().get("/marketdata/api/signal-state/?index=NIFTY")
         req.user = user
 
@@ -163,6 +182,9 @@ class TestSignalStateApiTradeAction:
             "marketdata.master_signal_engine.generate_trade_signal_for_index",
             lambda index: self._engine_signal_conf55(),
         )
+        # FII/DII source test, not the paywall (tests/test_live_lock.py): pin the
+        # market closed so this free user isn't locked out between 09:15 and 15:30.
+        monkeypatch.setattr("marketdata.live_lock.market_live_now", lambda now=None: False)
         user = django_user_model.objects.create_user(username="poll_test2", password="pw")
         req = RequestFactory().get("/marketdata/api/signal-state/?index=NIFTY")
         req.user = user
@@ -232,10 +254,20 @@ def test_track_live_resolves_with_chain_ltp(monkeypatch):
     monkeypatch.setattr(
         "optionchain.data_cache.get",
         lambda index: {
-            "chain": {23650: {"ce": 250.0, "pe": 0.0}},
+            "source": "upstox",
+            "data_source": "upstox",
+            "chain": {
+                23650: {
+                    "ce": 250.0,
+                    "pe": 0.0,
+                    "expiry": "17-Sep-2026",
+                    "call_instrument_key": "NSE_FO|23650",
+                }
+            },
             "signal": {"premium": 110.0},
         },
     )
+    monkeypatch.setattr("optionchain.data_cache.get_age", lambda index: 0.0)
 
     sig = TradeSignal.objects.create(
         index="NIFTY",
@@ -245,6 +277,8 @@ def test_track_live_resolves_with_chain_ltp(monkeypatch):
         spot=23650.0,
         atm=23650,
         strike=23650,
+        expiry="2026-09-17",
+        instrument_key="NSE_FO|23650",
         entry_lo=100.0,
         entry_hi=120.0,
         target1=150.0,
@@ -272,6 +306,8 @@ def test_cache_health_reads_global_markets_v4(monkeypatch):
         "global_markets_v4": {"global_bias": "BULLISH"},
     }
     monkeypatch.setattr("django.core.cache.cache", cache)
+    from optionchain import vix as _V
+
     monkeypatch.setattr(
         "optionchain.data_cache.get",
         lambda index: {
@@ -279,8 +315,9 @@ def test_cache_health_reads_global_markets_v4(monkeypatch):
             "spot": 23650.0,
             "pcr": 0.85,
             "atm_ce": 45.0,
-            "vix": 15.2,
             "max_pain": 23600.0,
+            # current reading with source + observation time (optionchain/vix.py)
+            **_V.payload_fields(_V.reading(15.2, "upstox", _V._clock())),
         },
     )
 

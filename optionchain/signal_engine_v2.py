@@ -736,8 +736,14 @@ def compute_signal_v2(
     prev_close: Optional[float] = None,
     hour: int = 12,
     minute: int = 0,
+    vix_available: bool = True,
 ) -> dict:
-    """Compute comprehensive signal with weighted direction decomposition."""
+    """Compute comprehensive signal with weighted direction decomposition.
+
+    ``vix_available=False`` (no current India VIX reading): the VIX factor is
+    NEUTRAL — it casts no direction vote. The caller's default VIX used to land
+    in the "< 16 stable bullish" band and vote BULLISH on missing data.
+    """
 
     # ── 1. Compute DTE ─────────────────────────────────────────────────
     dte = 7
@@ -751,7 +757,9 @@ def compute_signal_v2(
     # ── 2. Assess each signal ──────────────────────────────────────────
     assessments = [
         {"name": "pcr", "weight": SIGNAL_WEIGHTS["pcr"], **_assess_pcr(pcr)},
-        {"name": "vix", "weight": SIGNAL_WEIGHTS["vix"], **_assess_vix(vix)},
+        {"name": "vix", "weight": SIGNAL_WEIGHTS["vix"],
+         **(_assess_vix(vix) if vix_available
+            else {"bias": "NEUTRAL", "conf": 0.0, "reason": "vix_unavailable"})},
         {
             "name": "oi_walls",
             "weight": SIGNAL_WEIGHTS["oi_walls"],

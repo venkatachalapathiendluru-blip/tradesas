@@ -117,8 +117,10 @@ class TestSlScenario:
         assert trade.status == "OPEN"
         assert trade.exit_price is None
 
-    def test_target_hit_closes_with_profit(self, user_and_profile):
-        """LTP >= target → TARGET exit at that LTP, profit booked, refunded."""
+    def test_target_hit_closes_with_profit(self, user_and_profile, monkeypatch):
+        """LTP >= target → TARGET exit at that LTP, profit booked, refunded.
+        (Exit v2 off: with it on, paper rides past T2 — see the runner tests.)"""
+        monkeypatch.setattr("autotrade.services.trailing_sl.exit_v2_active", lambda t: False)
         user, profile = user_and_profile
         trade = _make_trade(user, entry="105.25", sl="94.73", target="130.00")
         vbal_before = float(profile.virtual_balance)
@@ -162,11 +164,17 @@ class TestSlScenario:
         _run_check(trade, ltp=125.00)  # above T1, below T2
         assert trade.status == "OPEN"
         assert trade.half_exited is True
-        assert float(trade.trailing_sl_price) == 105.00  # cost + 5%
+        # Exit v2 (paper): trail starts at T1, 12% below HWM 125 = 110 (> cost+5%)
+        assert float(trade.trailing_sl_price) == 110.00
         assert abs(float(trade.pnl) - (125.00 - 100.00) * 32) < 0.01  # floor(65/2)
 
-    def test_t1_then_target_full_close_uses_remaining_qty(self, user_and_profile):
+    def test_t1_then_target_full_close_uses_remaining_qty(self, user_and_profile, monkeypatch):
         """After T1 booking, a T2 hit closes with only the remaining qty."""
+        from autotrade import tasks
+
+        monkeypatch.setattr(tasks, "_mtf_tape", lambda index: None)  # no trend → plain T2 exit
+        # exit v2 off (a live trade without EXIT_V2_LIVE): paper always rides past T2
+        monkeypatch.setattr("autotrade.services.trailing_sl.exit_v2_active", lambda t: False)
         user, profile = user_and_profile
         trade = _make_trade(user, entry="100.00", sl="90.00", target="150.00", t1="120.00")
         _run_check(trade, ltp=125.00)  # T1 books 32
@@ -187,6 +195,82 @@ class TestSlScenario:
         assert trade.exit_reason == "TRAIL_SL"
         expected = (125.00 - 100.00) * 32 + (104.50 - 100.00) * 33
         assert abs(float(trade.pnl) - expected) < 0.01
+
+    def test_t2_runner_rides_when_trend_aligned(self, user_and_profile, monkeypatch):
+        """Trend-aligned runner past T2 stays OPEN; trail locks max(T1, HWM-15%)."""
+        from autotrade import tasks
+
+        monkeypatch.setattr(tasks, "_mtf_tape", lambda index: "BEARISH")
+        user, _ = user_and_profile
+        trade = _make_trade(user, entry="100.00", sl="90.00", target="130.00", t1="115.00")
+        _run_check(trade, ltp=118.00)  # T1 books 32, trail → 105
+        _run_check(trade, ltp=132.00)  # past T2 → runner; v2 trail 12% below 132 = 116.16 (> T1 lock 115)
+        assert trade.status == "OPEN"
+        assert float(trade.trailing_sl_price) == 116.16
+        _run_check(trade, ltp=200.00)  # new high → v2 trail 12% below 200 = 176 (runner's own 15% = 170)
+        assert trade.status == "OPEN"
+        assert float(trade.trailing_sl_price) == 176.00
+        assert float(trade.trail_high_water) == 200.00
+        _run_check(trade, ltp=169.00)  # breach → TRAIL_SL on remaining 33
+        assert trade.status == "CLOSED"
+        assert trade.exit_reason == "TRAIL_SL"
+        expected = (118.00 - 100.00) * 32 + (169.00 - 100.00) * 33
+        assert abs(float(trade.pnl) - expected) < 0.01
+
+    def test_t2_runner_falls_back_to_t1_lock(self, user_and_profile, monkeypatch):
+        """Runner that reverses straight after T2 exits at the T1 lock, not cost."""
+        from autotrade import tasks
+
+        monkeypatch.setattr(tasks, "_mtf_tape", lambda index: "BEARISH")
+        user, _ = user_and_profile
+        trade = _make_trade(user, entry="100.00", sl="90.00", target="130.00", t1="115.00")
+        _run_check(trade, ltp=118.00)
+        _run_check(trade, ltp=131.00)
+        _run_check(trade, ltp=114.00)  # below T1 lock 115
+        assert trade.status == "CLOSED"
+        assert trade.exit_reason == "TRAIL_SL"
+
+    def test_t2_runner_not_used_against_trend(self, user_and_profile, monkeypatch):
+        """Tape against the position → classic full TARGET exit at T2."""
+        from autotrade import tasks
+
+        monkeypatch.setattr(tasks, "_mtf_tape", lambda index: "BULLISH")  # PE position
+        monkeypatch.setattr("autotrade.services.trailing_sl.exit_v2_active", lambda t: False)
+        user, _ = user_and_profile
+        trade = _make_trade(user, entry="100.00", sl="90.00", target="130.00", t1="115.00")
+        _run_check(trade, ltp=118.00)
+        _run_check(trade, ltp=132.00)
+        assert trade.status == "CLOSED"
+        assert trade.exit_reason == "TARGET"
+
+    def test_paper_runner_rides_past_t2_even_against_the_tape(self, user_and_profile, monkeypatch):
+        """Exit v2 (paper): reaching T2 is the trend — the runner rides on its
+        trail instead of closing (21 Oct 2026: SENSEX 74000PE closed at T2
+        ₹399 while the fall ran 3 more hours)."""
+        from autotrade import tasks
+
+        monkeypatch.setattr(tasks, "_mtf_tape", lambda index: "BULLISH")  # PE position, tape disagrees
+        user, _ = user_and_profile
+        trade = _make_trade(user, entry="100.00", sl="90.00", target="130.00", t1="115.00")
+        _run_check(trade, ltp=118.00)
+        _run_check(trade, ltp=132.00)
+        assert trade.status == "OPEN" and float(trade.trailing_sl_price) >= 115.00   # never below T1
+        _run_check(trade, ltp=250.00)
+        _run_check(trade, ltp=215.00)                                           # 12 % below 250 = 220
+        assert trade.status == "CLOSED" and trade.exit_reason == "TRAIL_SL"
+        assert abs(float(trade.pnl) - ((118.00 - 100.00) * 32 + (215.00 - 100.00) * 33)) < 0.01
+
+    def test_trail_runs_after_t1_tick(self, user_and_profile, monkeypatch):
+        """Continuous trail updates on ticks after the T1 tick (was dead code)."""
+        from autotrade import tasks
+
+        monkeypatch.setattr(tasks, "_mtf_tape", lambda index: None)
+        user, _ = user_and_profile
+        trade = _make_trade(user, entry="100.00", sl="90.00", target="200.00", t1="120.00")
+        _run_check(trade, ltp=125.00)  # T1, trail → 105
+        _run_check(trade, ltp=180.00)  # v2: 12% below HWM 180 = 158.4 (v1 was 20% → 144)
+        assert trade.status == "OPEN"
+        assert float(trade.trailing_sl_price) == 158.40
 
     def test_time_stop_exits_stagnant_mis_position(self, user_and_profile, monkeypatch):
         """>45-min position, no move, above SL, below +3% → TIMESTOP (MIS only)."""

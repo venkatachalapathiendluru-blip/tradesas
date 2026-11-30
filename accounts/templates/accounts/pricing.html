@@ -198,7 +198,7 @@
     <p class="sub">All paid plans unlock everything. The longer you commit, the lower your daily rate — that's it. No upsells, no feature tiers.</p>
 
     <div class="badge-strip">
-      <span class="mbadge g"><i class="bi bi-shield-check-fill"></i> 7-Day Money-Back Guarantee</span>
+      <span class="mbadge g"><i class="bi bi-shield-check-fill"></i> 7-Day Free Trial · No Card Needed</span>
       <span class="mbadge b"><i class="bi bi-lock-fill"></i> Razorpay Secure · UPI · Cards · Net Banking</span>
       <span class="mbadge g"><i class="bi bi-arrow-repeat"></i> Cancel Monthly Anytime</span>
     </div>
@@ -228,12 +228,11 @@
 
   <!-- TRUST STATS -->
   <div class="trust">
-    <div><div class="tv">78%+</div><div class="tl">Signal Accuracy (90-day)</div></div>
-    <div><div class="tv">1,200+</div><div class="tl">Signals Generated</div></div>
-    <div><div class="tv">46</div><div class="tl">Pre-Built Algo Strategies</div></div>
-    <div><div class="tv">3</div><div class="tl">Broker Integrations</div></div>
+    <div><a href="/#track-record" style="color:inherit;text-decoration:none"><div class="tv">Public</div><div class="tl">Track record · losses included</div></a></div>
     <div><div class="tv">NIFTY · BNF · SENSEX</div><div class="tl">All 3 Indices</div></div>
-    <div><div class="tv">Live</div><div class="tl">AutoTrade — Paper + Real</div></div>
+    <div><div class="tv">Upstox</div><div class="tl">Live orders &amp; position protection</div></div>
+    <div><div class="tv">Paper</div><div class="tl">AutoTrade default</div></div>
+    <div><div class="tv">Not SEBI-reg.</div><div class="tl">Tools &amp; education, not advice</div></div>
   </div>
 
   <!-- PER-DAY COMPARISON BAR (correct math) -->
@@ -243,20 +242,20 @@
   <div class="per-day-bar">
     <div class="pd-item">
       <div class="pd-label">Monthly</div>
-      <div class="pd-amount" style="color:#3b82f6;">₹100</div>
-      <div class="pd-unit">per day · ₹2,999 ÷ 30 days</div>
+      <div class="pd-amount" style="color:#3b82f6;">₹{{ price.monthly_day }}</div>
+      <div class="pd-unit">per day · ₹{{ price.monthly }} ÷ 30 days</div>
     </div>
     <div class="pd-item">
       <div class="pd-label">Yearly</div>
-      <div class="pd-amount" style="color:#8b5cf6;">₹77</div>
-      <div class="pd-unit">per day · ₹27,999 ÷ 365 days</div>
-      <div class="pd-save">Save ₹7,989/yr · 22% off Monthly</div>
+      <div class="pd-amount" style="color:#8b5cf6;">₹{{ price.yearly_day }}</div>
+      <div class="pd-unit">per day · ₹{{ price.yearly }} ÷ 365 days</div>
+      <div class="pd-save">Save ₹{{ price.yearly_save }}/yr · {{ price.yearly_save_pct }}% off Monthly</div>
     </div>
     <div class="pd-item">
       <div class="pd-label">Lifetime</div>
       <div class="pd-amount" style="color:#f59e0b;font-size:16px;padding-top:4px;">Pay Once</div>
-      <div class="pd-unit">₹44,999 · access forever</div>
-      <div class="pd-save">Break-even vs Yearly: ~19 months</div>
+      <div class="pd-unit">₹{{ price.lifetime }} · access forever</div>
+      <div class="pd-save">Break-even vs Yearly: ~{{ price.lifetime_breakeven_months }} months</div>
     </div>
   </div>
 
@@ -305,19 +304,19 @@
 
       <div style="margin-bottom:6px;">
         {% if plan.key == 'monthly' %}
-          <span class="pamt med" style="color:{{ plan.color_hex }};">₹2,999</span><span class="pper">/mo</span>
+          <span class="pamt med" style="color:{{ plan.color_hex }};">₹{{ price.monthly }}</span><span class="pper">/mo</span>
           <div class="pbill">Billed monthly · cancel anytime</div>
-          <div class="pperday">≈ <strong style="color:{{ plan.color_hex }}">₹100/day</strong> (₹2,999 ÷ 30)</div>
+          <div class="pperday">≈ <strong style="color:{{ plan.color_hex }}">₹{{ price.monthly_day }}/day</strong> (₹{{ price.monthly }} ÷ 30)</div>
 
         {% elif plan.key == 'yearly' %}
-          <span class="pamt med" style="color:{{ plan.color_hex }};">₹27,999</span><span class="pper">/yr</span>
-          <div class="pbill" style="color:{{ plan.color_hex }}99;">₹2,333/mo · just ₹77/day</div>
-          <div class="psave">Save ₹7,989 · 22% off Monthly</div>
+          <span class="pamt med" style="color:{{ plan.color_hex }};">₹{{ price.yearly }}</span><span class="pper">/yr</span>
+          <div class="pbill" style="color:{{ plan.color_hex }}99;">₹{{ price.yearly_month }}/mo · just ₹{{ price.yearly_day }}/day</div>
+          <div class="psave">Save ₹{{ price.yearly_save }} · {{ price.yearly_save_pct }}% off Monthly</div>
 
         {% elif plan.key == 'lifetime' %}
-          <span class="pamt sm" style="color:{{ plan.color_hex }};">₹44,999</span>
+          <span class="pamt sm" style="color:{{ plan.color_hex }};">₹{{ price.lifetime }}</span>
           <div class="pbill">One-time · access never expires</div>
-          <div class="pperday">Break-even vs Yearly: <strong style="color:{{ plan.color_hex }}">~19 months</strong></div>
+          <div class="pperday">Break-even vs Yearly: <strong style="color:{{ plan.color_hex }}">~{{ price.lifetime_breakeven_months }} months</strong></div>
 
         {% else %}
           <span class="pamt med" style="color:{{ plan.color_hex }};">₹{{ plan.monthly_price }}</span>
@@ -339,9 +338,9 @@
         <button onclick="startCheckout('{{ plan.monthly_plan_key }}')" class="pbtn pr"
                 style="background:linear-gradient(135deg,{{ plan.color_hex }},{{ plan.color_hex }}99)">
           <i class="bi bi-lightning-fill"></i>
-          {% if plan.key == 'monthly' %}Subscribe — ₹2,999/mo
-          {% elif plan.key == 'yearly' %}Subscribe Yearly — ₹27,999
-          {% elif plan.key == 'lifetime' %}Buy Lifetime — ₹44,999
+          {% if plan.key == 'monthly' %}Subscribe — ₹{{ price.monthly }}/mo
+          {% elif plan.key == 'yearly' %}Subscribe Yearly — ₹{{ price.yearly }}
+          {% elif plan.key == 'lifetime' %}Buy Lifetime — ₹{{ price.lifetime }}
           {% else %}Get {{ plan.display_name }}{% endif %}
         </button>
       {% endif %}
@@ -367,7 +366,7 @@
   <div class="guarantee">
     <div class="guar-item">
       <i class="bi bi-shield-fill-check"></i>
-      <div><div style="font-weight:700;color:var(--t1);font-size:13px;">7-Day Money-Back</div><div>No questions asked</div></div>
+      <div><div style="font-weight:700;color:var(--t1);font-size:13px;">Clear Refund Policy</div><div><a href="/refund/" style="color:inherit">Double charges &amp; our faults refunded</a></div></div>
     </div>
     <div class="guar-item">
       <i class="bi bi-lock-fill"></i>
@@ -379,7 +378,7 @@
     </div>
     <div class="guar-item">
       <i class="bi bi-headset"></i>
-      <div><div style="font-weight:700;color:var(--t1);font-size:13px;">Telegram Support</div><div>Response within 24 hours</div></div>
+      <div><div style="font-weight:700;color:var(--t1);font-size:13px;">Support</div><div><a href="/contact/" style="color:inherit">Contact us</a></div></div>
     </div>
   </div>
 
@@ -387,9 +386,20 @@
   <div class="inc-section">
     <div class="inc-title">Everything included in every paid plan — zero feature gates, zero upsells</div>
     <div class="inc-grid">
-      {% for feat in included_features %}
-      <div class="inc-feat"><i class="bi bi-check-circle-fill"></i>{{ feat }}</div>
-      {% endfor %}
+      {% comment %}Static list (22 Oct 2026): the view's included_features still names Kite/Dhan live
+      trading, algo slots and 46 algos — not true for live use today.{% endcomment %}
+      <div class="inc-feat"><i class="bi bi-check-circle-fill"></i>All 3 indices — NIFTY / BNF / SENSEX</div>
+      <div class="inc-feat"><i class="bi bi-check-circle-fill"></i>Unlimited CE/PE calls · A+ to D grades</div>
+      <div class="inc-feat"><i class="bi bi-check-circle-fill"></i>Exact entry / SL / T1 / T2 levels</div>
+      <div class="inc-feat"><i class="bi bi-check-circle-fill"></i>Target + stop-loss on your Upstox positions</div>
+      <div class="inc-feat"><i class="bi bi-check-circle-fill"></i>Option Chain (live OI + IV + Greeks)</div>
+      <div class="inc-feat"><i class="bi bi-check-circle-fill"></i>Sniper entry levels · Reversal signals</div>
+      <div class="inc-feat"><i class="bi bi-check-circle-fill"></i>Risk Gauge · Safety Score</div>
+      <div class="inc-feat"><i class="bi bi-check-circle-fill"></i>Paper trading · paper AutoTrade</div>
+      <div class="inc-feat"><i class="bi bi-check-circle-fill"></i>Swing Brief · Night Plan</div>
+      <div class="inc-feat"><i class="bi bi-check-circle-fill"></i>Telegram alerts + morning email digest</div>
+      <div class="inc-feat"><i class="bi bi-check-circle-fill"></i>Events Calendar · Backtest lab</div>
+      <div class="inc-feat"><i class="bi bi-check-circle-fill"></i>Trade Journal · PCR Chart · IV Rank</div>
     </div>
   </div>
 
@@ -421,25 +431,21 @@
           <tr><td class="feat-name">Sniper entry levels</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
           <tr><td class="feat-name">Trap detector &amp; Smart Money levels</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
           <tr><td class="feat-name">Night holding plan (3 PM)</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
-          <tr><td class="feat-name">NSE Events Calendar (32+ events)</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
+          <tr><td class="feat-name">NSE events calendar (RBI, Fed, CPI, expiries)</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
 
           <tr class="sec-hdr"><td colspan="3">AutoTrade &amp; Algo Execution</td></tr>
           <tr><td class="feat-name">AutoTrade — paper mode (safe practice)</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
-          <tr><td class="feat-name">AutoTrade — live broker orders</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
-          <tr><td class="feat-name">46 pre-built algo strategies</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
+          <tr><td class="feat-name">AutoTrade — live orders (Upstox only, only engines that passed paper testing)</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
           <tr><td class="feat-name">Custom no-code strategy builder</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
-          <tr><td class="feat-name">Upstox v2 broker</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
-          <tr><td class="feat-name">Zerodha Kite broker</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
-          <tr><td class="feat-name">Dhan HQ broker</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
+          <tr><td class="feat-name">Upstox — target + stop-loss on your own positions</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
           <tr><td class="feat-name">Trailing SL + partial T1 booking</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
 
           <tr class="sec-hdr"><td colspan="3">Research, Alerts &amp; Reports</td></tr>
-          <tr><td class="feat-name">90-day NSE backtest</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
+          <tr><td class="feat-name">Backtest lab (modelled option premiums)</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
           <tr><td class="feat-name">Instant Telegram signal alerts</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
           <tr><td class="feat-name">Morning email briefing</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
           <tr><td class="feat-name">Trade journal + P&amp;L book</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
           <tr><td class="feat-name">50 NSE stock screener</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
-          <tr><td class="feat-name">TradingView &amp; Chartink webhooks</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
         </tbody>
       </table>
     </div>
@@ -452,15 +458,15 @@
     <div class="fqi">
       <div class="fqq" onclick="fq(this)">How is the per-day cost calculated?<i class="bi bi-chevron-down"></i></div>
       <div class="fqa">
-        <strong>Monthly:</strong> ₹2,999 ÷ 30 days = <strong>₹100/day</strong>.<br>
-        <strong>Yearly:</strong> ₹27,999 ÷ 365 days = <strong>₹77/day</strong> (billed as ₹2,333/mo). Saves ₹7,989/yr (22%) vs Monthly.<br>
-        <strong>Lifetime:</strong> ₹44,999 once. Break-even vs Yearly = ₹44,999 ÷ ₹2,333/mo = <strong>~19 months</strong>. After that it's free forever.
+        <strong>Monthly:</strong> ₹{{ price.monthly }} ÷ 30 days = <strong>₹{{ price.monthly_day }}/day</strong>.<br>
+        <strong>Yearly:</strong> ₹{{ price.yearly }} ÷ 365 days = <strong>₹{{ price.yearly_day }}/day</strong> (billed as ₹{{ price.yearly_month }}/mo). Saves ₹{{ price.yearly_save }}/yr ({{ price.yearly_save_pct }}%) vs Monthly.<br>
+        <strong>Lifetime:</strong> ₹{{ price.lifetime }} once. Break-even vs Yearly = ₹{{ price.lifetime }} ÷ ₹{{ price.yearly_month }}/mo = <strong>~{{ price.lifetime_breakeven_months }} months</strong>. After that it's free forever.
       </div>
     </div>
 
     <div class="fqi">
       <div class="fqq" onclick="fq(this)">Do all plans include every feature?<i class="bi bi-chevron-down"></i></div>
-      <div class="fqa">Yes — every paid plan (Monthly, Yearly, Lifetime) includes the full platform with zero feature differences. AutoTrade, all 46 algos, all 3 brokers, live signals, option chain, Telegram alerts — everything. The only variable is how long your access lasts.</div>
+      <div class="fqa">Yes — every paid plan (Monthly, Yearly, Lifetime) includes the full platform with zero feature differences. Calls with exact levels, position protection, option chain, Telegram alerts, paper AutoTrade — everything. The only variable is how long your access lasts.</div>
     </div>
 
     <div class="fqi">
@@ -470,22 +476,22 @@
 
     <div class="fqi">
       <div class="fqq" onclick="fq(this)">Can I cancel a Monthly plan?<i class="bi bi-chevron-down"></i></div>
-      <div class="fqa">Yes, cancel anytime from your Profile page. Access continues until the end of your current billing month. First purchase comes with a 7-day money-back guarantee — contact support within 7 days for a full refund.</div>
+      <div class="fqa">Yes, cancel anytime from your Profile page. Access continues until the end of your current billing month. Payments for a period that has started are generally non-refundable; we refund in full for double charges, charges after a confirmed cancellation, or a fault on our side we could not fix within 48 hours — see the <a href="/refund/" style="color:var(--blue)">refund policy</a>. Use the 7-day free trial to decide first.</div>
     </div>
 
     <div class="fqi">
       <div class="fqq" onclick="fq(this)">How does Lifetime break-even work?<i class="bi bi-chevron-down"></i></div>
-      <div class="fqa">Yearly plan costs ₹27,999/yr (₹2,333/mo). Lifetime costs ₹44,999 once.<br>Break-even: ₹44,999 ÷ ₹2,333/mo = <strong>19.3 months</strong>.<br>After that, every month is completely free. If you plan to use the platform for 2+ years, Lifetime is the best deal by far.</div>
+      <div class="fqa">Yearly plan costs ₹{{ price.yearly }}/yr (₹{{ price.yearly_month }}/mo). Lifetime costs ₹{{ price.lifetime }} once.<br>Break-even: ₹{{ price.lifetime }} ÷ ₹{{ price.yearly_month }}/mo = <strong>~{{ price.lifetime_breakeven_months }} months</strong>.<br>After that, every month is completely free. If you plan to use the platform for 2+ years, Lifetime is the best deal by far.</div>
     </div>
 
     <div class="fqi">
       <div class="fqq" onclick="fq(this)">Which brokers are supported?<i class="bi bi-chevron-down"></i></div>
-      <div class="fqa">Upstox v2 API, Zerodha Kite Connect, and Dhan HQ. You connect your own broker account — TradeAssist never holds your funds or has withdrawal access. Paper mode is always available as a risk-free default before you go live.</div>
+      <div class="fqa">Upstox — for live orders and for target + stop-loss protection on your own positions. Other brokers are not enabled for live orders today. You connect your own broker account — TradeAssist never holds your funds or has withdrawal access. Paper mode is the default, and an engine places real-money orders only after its own paper record meets the go-live rules.</div>
     </div>
 
     <div class="fqi">
       <div class="fqq" onclick="fq(this)">Is this SEBI registered investment advice?<i class="bi bi-chevron-down"></i></div>
-      <div class="fqa">No. TradeAssist provides algorithmic F&O analysis tools for educational and informational purposes only. All trading involves significant capital risk. Past signal accuracy does not guarantee future results. We are not SEBI registered investment advisors.</div>
+      <div class="fqa">No. TradeAssist provides algorithmic F&O analysis tools for educational and informational purposes only. All trading involves significant capital risk. Past signal accuracy does not guarantee future results. We are not registered with SEBI as an investment adviser or research analyst, and nothing here is a recommendation to buy or sell. The public track record shows every official call, losses included.</div>
     </div>
 
     <div class="fqi">
@@ -580,5 +586,6 @@ function toast(msg, ok) {
 function cookie(n){let v=document.cookie.match("(^|;) ?"+n+"=([^;]*)(;|$)");return v?v[2]:"";}
 function fq(el){el.closest('.fqi').classList.toggle('open');}
 </script>
+{% include 'marketdata/_news_alert_toast.html' %}
 </body>
 </html>

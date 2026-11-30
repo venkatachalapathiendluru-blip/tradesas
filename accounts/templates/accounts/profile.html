@@ -1,194 +1,228 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8"/>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>Profile — TradingAssistant Pro</title>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/tailwindcss/2.2.19/tailwind.min.css"/>
-</head>
-<body class="bg-gray-950 text-gray-100 min-h-screen">
+{% extends "marketdata/base_trading.html" %}
+{% block title %}Profile — TradeAssist Pro{% endblock %}
 
-<nav class="bg-gray-900 border-b border-gray-800 px-4 py-3 flex items-center justify-between">
-  <a href="/signal-log/" class="text-lg font-bold text-white"><span class="text-green-400">Trade</span>Assistant</a>
-  <a href="/signal-log/" class="text-gray-400 text-sm hover:text-white">← Back to Signals</a>
-</nav>
+{% block extra_css %}
+.pf-wrap{max-width:760px;margin:0 auto;padding:8px 0 48px;display:flex;flex-direction:column;gap:16px}
+.pf-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.pf-head h1{font-size:22px;font-weight:800;color:var(--text);margin:0}
+.pf-head p{font-size:13px;color:var(--text-3);margin-top:2px}
+.pf-card{background:var(--card);border:1px solid var(--border-2);border-radius:var(--radius);padding:20px;box-shadow:var(--shadow-sm)}
+.pf-card.pro{border-color:var(--green-border)}
+.pf-card-hdr{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px}
+.pf-card h2{font-size:15px;font-weight:700;color:var(--text);margin:0}
+.pf-sub{font-size:12px;color:var(--text-3);margin-top:3px;line-height:1.5}
+.pf-muted{font-size:12px;color:var(--muted)}
+.pf-plan{font-size:22px;font-weight:800;color:var(--text-2)}
+.pf-plan.pro{color:var(--green)}
+.pf-rows{display:flex;flex-direction:column;gap:10px;font-size:13px}
+.pf-row{display:flex;justify-content:space-between;gap:12px;padding-bottom:10px;border-bottom:1px solid var(--border)}
+.pf-row:last-child{border-bottom:none;padding-bottom:0}
+.pf-row span:first-child{color:var(--text-3)}
+.pf-row span:last-child{color:var(--text);font-weight:500;text-align:right;word-break:break-all}
+.pf-field{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
+.pf-field label{font-size:12px;font-weight:600;color:var(--text-2)}
+.pf-field label small{font-weight:400;color:var(--muted)}
+.pf-input{width:100%;background:var(--bg-sub);border:1px solid var(--border-3);border-radius:8px;padding:9px 12px;font-size:14px;color:var(--text);transition:border-color .15s}
+.pf-input:focus{outline:none;border-color:var(--blue);box-shadow:var(--focus-ring)}
+.pf-input.pin{letter-spacing:4px;font-size:18px;text-align:center}
+.pf-btn{display:inline-flex;align-items:center;gap:8px;border:1px solid transparent;border-radius:8px;padding:9px 18px;font-size:13px;font-weight:600;cursor:pointer;transition:filter .15s,background .15s}
+.pf-btn:hover{filter:brightness(1.08)}
+.pf-btn:disabled{opacity:.6;cursor:wait}
+.pf-btn.primary{background:var(--blue);color:#fff}
+.pf-btn.success{background:var(--green-2);color:#fff}
+.pf-btn.danger{background:var(--red-bg);color:var(--red);border-color:var(--red-border)}
+.pf-badge{font-size:11px;font-weight:700;padding:3px 10px;border-radius:999px;white-space:nowrap;border:1px solid transparent}
+.pf-badge.on{background:var(--green-bg);color:var(--green);border-color:var(--green-border)}
+.pf-badge.off{background:var(--card-2);color:var(--muted);border-color:var(--border-2)}
+.pf-badge.info{background:var(--blue-bg);color:var(--blue);border-color:var(--blue-border);font-family:var(--mono)}
+.pf-token{display:flex;align-items:center;gap:10px;background:var(--bg-sub);border:1px solid var(--border-2);border-radius:8px;padding:10px 12px;margin-bottom:10px}
+.pf-token code{flex:1;font-family:var(--mono);font-size:12px;color:var(--green);word-break:break-all;user-select:all}
+.pf-icon-btn{background:none;border:none;color:var(--muted);cursor:pointer;padding:2px;display:flex}
+.pf-icon-btn:hover{color:var(--text)}
+.pf-icon-btn svg{width:20px;height:20px}
+.pf-note{margin-top:14px;background:var(--card-2);border:1px solid var(--border);border-radius:8px;padding:10px 12px;font-size:12px;color:var(--text-3);line-height:1.6}
+.pf-note strong{color:var(--text-2)}
+.pf-note code{display:block;margin-top:4px;font-family:var(--mono);color:var(--blue);word-break:break-all}
+.pf-msg{font-size:12px;margin-bottom:12px}
+.pf-msg.ok{color:var(--green)}
+.pf-msg.err{color:var(--red)}
+.pf-msg.hidden{display:none}
+.pf-actions{display:flex;gap:10px;flex-wrap:wrap}
+.pf-signout{text-align:center;font-size:13px}
+.pf-signout a{color:var(--muted)}
+.pf-signout a:hover{color:var(--red)}
+{% endblock %}
 
-<div class="max-w-2xl mx-auto px-4 py-10">
-  <h1 class="text-2xl font-bold mb-8">Your Profile</h1>
+{% block content %}
+<div class="pf-wrap">
+  <div class="pf-head">
+    <div>
+      <h1>Your Profile</h1>
+      <p>Plan, notifications, API access and quick-login settings.</p>
+    </div>
+  </div>
 
   <!-- Subscription Status -->
-  <div class="bg-gray-900 border {% if sub.is_pro %}border-green-700{% else %}border-gray-700{% endif %} rounded-xl p-6 mb-6">
-    <h2 class="text-lg font-semibold mb-3">Subscription</h2>
-    <div class="flex items-center justify-between">
+  <div class="pf-card {% if sub.is_pro %}pro{% endif %}">
+    <h2 style="margin-bottom:12px">Subscription</h2>
+    <div class="pf-card-hdr" style="margin-bottom:0;align-items:center">
       <div>
-        <p class="text-gray-400 text-sm">Current Plan</p>
-        <p class="text-xl font-bold {% if sub.is_pro %}text-green-400{% else %}text-gray-300{% endif %}">
-          {{ sub.get_plan_display }}
-        </p>
+        <div class="pf-muted">Current Plan</div>
+        <div class="pf-plan {% if sub.is_pro %}pro{% endif %}">{{ sub.get_plan_display }}</div>
         {% if sub.active_until %}
-        <p class="text-gray-500 text-xs mt-1">Active until {{ sub.active_until|date:"d M Y" }}</p>
+        <div class="pf-muted" style="margin-top:2px">Active until {{ sub.active_until|date:"d M Y" }}</div>
         {% endif %}
       </div>
       {% if not sub.is_pro %}
-      <a href="/pricing/" class="bg-green-500 hover:bg-green-400 text-black font-bold px-4 py-2 rounded-lg text-sm">
-        Upgrade to Pro
-      </a>
+      <a href="/pricing/" class="pf-btn success">Upgrade to Pro</a>
       {% else %}
-      <span class="bg-green-900 text-green-400 text-sm px-3 py-1 rounded-full font-semibold">Active ✓</span>
+      <span class="pf-badge on">Active ✓</span>
       {% endif %}
     </div>
     {% if sub.is_pro %}
-    <div class="mt-4 text-xs text-gray-500">
+    <div class="pf-muted" style="margin-top:14px;line-height:1.7">
       Subscription ID: {{ sub.razorpay_subscription_id|default:"—" }}<br/>
-      To cancel: <a href="mailto:sivround.help@gmail.com" class="text-blue-400 underline">contact support</a>
+      To cancel: <a href="mailto:sivround.help@gmail.com" style="color:var(--blue);text-decoration:underline">contact support</a>
     </div>
     {% endif %}
   </div>
 
   <!-- Account Details -->
-  <div class="bg-gray-900 border border-gray-700 rounded-xl p-6 mb-6">
-    <h2 class="text-lg font-semibold mb-4">Account</h2>
-    <div class="space-y-2 text-sm">
-      <div class="flex justify-between"><span class="text-gray-400">Name</span><span>{{ request.user.get_full_name|default:request.user.email }}</span></div>
-      <div class="flex justify-between"><span class="text-gray-400">Email</span><span>{{ request.user.email }}</span></div>
-      <div class="flex justify-between"><span class="text-gray-400">Joined</span><span>{{ request.user.date_joined|date:"d M Y" }}</span></div>
+  <div class="pf-card">
+    <h2 style="margin-bottom:14px">Account</h2>
+    <div class="pf-rows">
+      <div class="pf-row"><span>Name</span><span>{{ request.user.get_full_name|default:request.user.email }}</span></div>
+      <div class="pf-row"><span>Email</span><span>{{ request.user.email }}</span></div>
+      <div class="pf-row"><span>Joined</span><span>{{ request.user.date_joined|date:"d M Y" }}</span></div>
     </div>
   </div>
 
   <!-- Notification Settings -->
-  <div class="bg-gray-900 border border-gray-700 rounded-xl p-6">
-    <h2 class="text-lg font-semibold mb-4">Notification Settings</h2>
+  <div class="pf-card">
+    <h2 style="margin-bottom:14px">Notification Settings</h2>
     <form method="post">
       {% csrf_token %}
-      <div class="space-y-4">
-        <div>
-          <label class="block text-sm text-gray-400 mb-1">WhatsApp / Phone Number</label>
-          <input type="tel" name="phone" value="{{ profile.phone|default:'' }}"
-                 placeholder="+91 98765 43210"
-                 class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white text-sm focus:outline-none focus:border-green-500"/>
-        </div>
-        <div>
-          <label class="block text-sm text-gray-400 mb-1">Telegram Chat ID
-            <span class="text-gray-600">(message @userinfobot to get your ID)</span>
-          </label>
-          <input type="text" name="telegram_chat_id" value="{{ profile.telegram_chat_id|default:'' }}"
-                 placeholder="123456789"
-                 class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white text-sm focus:outline-none focus:border-green-500"/>
-          {% if not sub.is_pro %}
-          <p class="text-yellow-600 text-xs mt-1">Telegram alerts are a Pro feature.</p>
-          {% endif %}
-        </div>
-        <button type="submit"
-                class="bg-blue-600 hover:bg-blue-500 text-white font-semibold px-6 py-2 rounded-lg text-sm">
-          Save Settings
-        </button>
+      <div class="pf-field">
+        <label for="pf-phone">WhatsApp / Phone Number</label>
+        <input id="pf-phone" type="tel" name="phone" value="{{ profile.phone|default:'' }}" placeholder="+91 98765 43210" class="pf-input"/>
       </div>
+      <div class="pf-field">
+        <label>Telegram alerts</label>
+        {% if profile.telegram_chat_id %}
+        <div style="font-size:13px;color:var(--green)">Connected to your private Telegram chat.</div>
+        {% else %}
+        <div style="font-size:13px;color:var(--muted)">Not connected.</div>
+        {% endif %}
+        {% if not sub.is_pro %}
+        <span style="font-size:12px;color:var(--amber)">Telegram alerts are a Pro feature.</span>
+        {% endif %}
+        <span style="display:block;font-size:12px;color:var(--muted);margin-top:4px">One Telegram account per TradeAssist account; groups and channels are not supported.</span>
+      </div>
+      <button type="submit" class="pf-btn primary">Save Settings</button>
     </form>
+    <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+      <form method="post" action="{% url 'accounts:telegram_link' %}">{% csrf_token %}
+        <button type="submit" class="pf-btn primary">{% if profile.telegram_chat_id %}Reconnect Telegram{% else %}Connect Telegram{% endif %}</button>
+      </form>
+      {% if profile.telegram_chat_id %}
+      <form method="post" action="{% url 'accounts:telegram_unlink' %}">{% csrf_token %}
+        <button type="submit" class="pf-btn">Disconnect</button>
+      </form>
+      {% endif %}
+    </div>
   </div>
 
   <!-- API Token -->
-  <div class="bg-gray-900 border border-gray-700 rounded-xl p-6 mt-6">
-    <div class="flex items-center justify-between mb-4">
+  <div class="pf-card">
+    <div class="pf-card-hdr">
       <div>
-        <h2 class="text-lg font-semibold">API Token</h2>
-        <p class="text-gray-500 text-xs mt-1">Use this token to log in via token tab or automate API calls.</p>
+        <h2>API Token</h2>
+        <div class="pf-sub">Use this token to log in via token tab or automate API calls.</div>
       </div>
-      <span class="text-xs bg-blue-900 text-blue-300 px-2 py-1 rounded-full font-mono font-bold">TOKEN AUTH</span>
+      <span class="pf-badge info">TOKEN AUTH</span>
     </div>
 
-    <div class="bg-gray-800 border border-gray-700 rounded-lg px-4 py-3 flex items-center gap-3 mb-4">
-      <code id="tokenDisplay" class="flex-1 text-green-400 font-mono text-xs break-all select-all">
-        {{ api_token.key|slice:":8" }}••••••••••••••••••••••••••••••••••••••••
-      </code>
-      <button onclick="revealToken()" id="revealBtn"
-              class="text-gray-500 hover:text-white text-sm flex-shrink-0" title="Show full token">
-        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-5 h-5">
+    <div class="pf-token">
+      <code id="tokenDisplay">{{ api_token.key|slice:":8" }}••••••••••••••••••••••••••••••••••••••••</code>
+      <button onclick="revealToken()" id="revealBtn" class="pf-icon-btn" title="Show full token" type="button">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
           <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.641 0-8.574-3.007-9.964-7.178z"/>
           <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
         </svg>
       </button>
-      <button onclick="copyToken()" id="copyBtn"
-              class="text-gray-500 hover:text-white text-sm flex-shrink-0" title="Copy token">
-        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-5 h-5">
+      <button onclick="copyToken()" id="copyBtn" class="pf-icon-btn" title="Copy token" type="button">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
           <path stroke-linecap="round" stroke-linejoin="round" d="M15.666 3.888A2.25 2.25 0 0013.5 2.25h-3c-1.03 0-1.9.693-2.166 1.638m7.332 0c.055.194.084.4.084.612v0a.75.75 0 01-.75.75H9a.75.75 0 01-.75-.75v0c0-.212.03-.418.084-.612m7.332 0c.646.049 1.288.11 1.927.184 1.1.128 1.907 1.077 1.907 2.185V19.5a2.25 2.25 0 01-2.25 2.25H6.75A2.25 2.25 0 014.5 19.5V6.257c0-1.108.806-2.057 1.907-2.185a48.208 48.208 0 011.927-.184"/>
         </svg>
       </button>
     </div>
 
     {% if api_token.last_used %}
-    <p class="text-gray-600 text-xs mb-4">Last used: {{ api_token.last_used|date:"d M Y H:i" }} IST</p>
+    <p class="pf-muted" style="margin-bottom:14px">Last used: {{ api_token.last_used|date:"d M Y H:i" }} IST</p>
     {% else %}
-    <p class="text-gray-600 text-xs mb-4">Never used</p>
+    <p class="pf-muted" style="margin-bottom:14px">Never used</p>
     {% endif %}
 
     <form method="post" onsubmit="return confirm('This will invalidate your current token. Continue?')">
       {% csrf_token %}
       <input type="hidden" name="action" value="regenerate_token"/>
-      <button type="submit"
-              class="bg-red-900 hover:bg-red-800 text-red-300 font-semibold px-4 py-2 rounded-lg text-sm border border-red-800">
-        Regenerate Token
-      </button>
+      <button type="submit" class="pf-btn danger">Regenerate Token</button>
     </form>
 
-    <div class="mt-4 bg-gray-800 rounded-lg p-3 text-xs text-gray-500">
-      <strong class="text-gray-400">API Usage:</strong>
-      <code class="block mt-1 text-blue-400 break-all">
-        POST /auth/token/ → {"token": "your-token"} → logs you in
-      </code>
+    <div class="pf-note">
+      <strong>API Usage:</strong>
+      <code>POST /auth/token/ → {"token": "your-token"} → logs you in</code>
     </div>
   </div>
 
   <!-- Quick Login PIN -->
-  <div class="bg-gray-900 border border-gray-700 rounded-xl p-6 mt-6">
-    <div class="flex items-center justify-between mb-4">
+  <div class="pf-card">
+    <div class="pf-card-hdr">
       <div>
-        <h2 class="text-lg font-semibold">Quick Login PIN</h2>
-        <p class="text-gray-500 text-xs mt-1">Set a 4–8 character PIN to log in without your password. Use it with the <strong>PIN tab</strong> on the login page.</p>
+        <h2>Quick Login PIN</h2>
+        <div class="pf-sub">Set a 4–8 character PIN to log in without your password. Use it with the <strong>PIN tab</strong> on the login page.</div>
       </div>
-      <span id="pinStatusBadge" class="text-xs px-2 py-1 rounded-full font-bold {% if profile.login_pin_enabled %}bg-green-900 text-green-300{% else %}bg-gray-800 text-gray-500{% endif %}">
+      <span id="pinStatusBadge" class="pf-badge {% if profile.login_pin_enabled %}on{% else %}off{% endif %}">
         {% if profile.login_pin_enabled %}PIN ENABLED{% else %}PIN OFF{% endif %}
       </span>
     </div>
 
     <div id="pinSetForm">
       {% if profile.login_pin_enabled %}
-      <div class="form-field mb-3">
-        <label class="block text-xs text-gray-400 mb-1 font-semibold uppercase tracking-wide">Current PIN</label>
-        <input type="password" id="currentPinInput" maxlength="8" placeholder="Enter current PIN" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500" style="letter-spacing:4px;font-size:18px;text-align:center"/>
+      <div class="pf-field">
+        <label for="currentPinInput">Current PIN</label>
+        <input type="password" id="currentPinInput" maxlength="8" placeholder="Enter current PIN" class="pf-input pin"/>
       </div>
       {% endif %}
-      <div class="form-field mb-3">
-        <label class="block text-xs text-gray-400 mb-1 font-semibold uppercase tracking-wide">New PIN (4–8 characters)</label>
-        <input type="password" id="newPinInput" maxlength="8" placeholder="Choose a PIN" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500" style="letter-spacing:4px;font-size:18px;text-align:center"/>
+      <div class="pf-field">
+        <label for="newPinInput">New PIN (4–8 characters)</label>
+        <input type="password" id="newPinInput" maxlength="8" placeholder="Choose a PIN" class="pf-input pin"/>
       </div>
-      <div class="form-field mb-4">
-        <label class="block text-xs text-gray-400 mb-1 font-semibold uppercase tracking-wide">Confirm PIN</label>
-        <input type="password" id="confirmPinInput" maxlength="8" placeholder="Repeat your PIN" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500" style="letter-spacing:4px;font-size:18px;text-align:center"/>
+      <div class="pf-field">
+        <label for="confirmPinInput">Confirm PIN</label>
+        <input type="password" id="confirmPinInput" maxlength="8" placeholder="Repeat your PIN" class="pf-input pin"/>
       </div>
-      <p id="pinMsg" class="text-xs mb-3 hidden"></p>
-      <div class="flex gap-3">
-        <button onclick="savePIN()" id="savePinBtn" class="bg-blue-700 hover:bg-blue-600 text-white font-semibold px-4 py-2 rounded-lg text-sm flex items-center gap-2">
-          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+      <p id="pinMsg" class="pf-msg hidden"></p>
+      <div class="pf-actions">
+        <button onclick="savePIN()" id="savePinBtn" class="pf-btn primary" type="button">
           {% if profile.login_pin_enabled %}Update PIN{% else %}Set PIN{% endif %}
         </button>
         {% if profile.login_pin_enabled %}
-        <button onclick="disablePIN()" class="bg-red-900 hover:bg-red-800 text-red-300 font-semibold px-4 py-2 rounded-lg text-sm border border-red-800">
-          Disable PIN
-        </button>
+        <button onclick="disablePIN()" class="pf-btn danger" type="button">Disable PIN</button>
         {% endif %}
       </div>
     </div>
 
-    <div class="mt-4 bg-gray-800 rounded-lg p-3 text-xs text-gray-500">
-      <strong class="text-gray-400">How it works:</strong> On the login page, click the <strong>PIN</strong> tab, enter your email + PIN. Fast &amp; secure — your PIN is stored as a one-way hash, never readable.
+    <div class="pf-note">
+      <strong>How it works:</strong> On the login page, click the <strong>PIN</strong> tab, enter your email + PIN. Fast &amp; secure — your PIN is stored as a one-way hash, never readable.
     </div>
   </div>
 
-  <div class="mt-6 text-center">
-    <a href="/auth/logout/" class="text-gray-500 text-sm hover:text-red-400">Sign Out</a>
-  </div>
+  <div class="pf-signout"><a href="/auth/logout/">Sign Out</a></div>
 </div>
+{% endblock %}
 
+{% block extra_js %}
 <script>
   const FULL_TOKEN = "{{ api_token.key }}";
   let revealed = false;
@@ -202,7 +236,7 @@
     navigator.clipboard.writeText(FULL_TOKEN).then(() => {
       const btn = document.getElementById('copyBtn');
       btn.title = 'Copied!';
-      btn.style.color = '#4ade80';
+      btn.style.color = 'var(--green)';
       setTimeout(() => { btn.style.color = ''; btn.title = 'Copy token'; }, 2000);
     });
   }
@@ -212,7 +246,7 @@
     const m = document.cookie.match('(^|;) ?csrftoken=([^;]*)(;|$)');
     return m ? m[2] : '';
   }
-  document.querySelectorAll('form').forEach(function (f) {
+  document.querySelectorAll('.pf-wrap form').forEach(function (f) {
     f.addEventListener('submit', function () {
       const tok = getCsrfFromCookie();
       if (tok) {
@@ -226,8 +260,13 @@
   function showPinMsg(msg, isError) {
     const el = document.getElementById('pinMsg');
     el.textContent = msg;
-    el.className = 'text-xs mb-3 ' + (isError ? 'text-red-400' : 'text-green-400');
-    el.classList.remove('hidden');
+    el.className = 'pf-msg ' + (isError ? 'err' : 'ok');
+  }
+
+  function setPinBadge(on) {
+    const b = document.getElementById('pinStatusBadge');
+    b.textContent = on ? 'PIN ENABLED' : 'PIN OFF';
+    b.className = 'pf-badge ' + (on ? 'on' : 'off');
   }
 
   function savePIN() {
@@ -241,7 +280,7 @@
     if (newPin !== confirmPin) { showPinMsg('PINs do not match.', true); return; }
 
     btn.disabled = true;
-    btn.innerHTML = '<svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg> Saving…';
+    btn.textContent = 'Saving…';
 
     fetch('/api/pin/update/', {
       method: 'POST',
@@ -252,17 +291,16 @@
     .then(data => {
       if (data.ok) {
         showPinMsg('PIN saved! You can now log in with PIN on the login page.', false);
-        document.getElementById('pinStatusBadge').textContent = 'PIN ENABLED';
-        document.getElementById('pinStatusBadge').className = 'text-xs px-2 py-1 rounded-full font-bold bg-green-900 text-green-300';
-        btn.innerHTML = '✓ PIN Updated';
-        setTimeout(() => { btn.disabled=false; btn.innerHTML='Update PIN'; }, 2000);
+        setPinBadge(true);
+        btn.textContent = '✓ PIN Updated';
+        setTimeout(() => { btn.disabled=false; btn.textContent='Update PIN'; }, 2000);
       } else {
         showPinMsg(data.error || 'Failed to save PIN.', true);
         btn.disabled = false;
-        btn.innerHTML = 'Set PIN';
+        btn.textContent = 'Set PIN';
       }
     })
-    .catch(() => { showPinMsg('Network error. Try again.', true); btn.disabled=false; btn.innerHTML='Set PIN'; });
+    .catch(() => { showPinMsg('Network error. Try again.', true); btn.disabled=false; btn.textContent='Set PIN'; });
   }
 
   function disablePIN() {
@@ -276,13 +314,11 @@
     .then(data => {
       if (data.ok) {
         showPinMsg('PIN login disabled.', false);
-        document.getElementById('pinStatusBadge').textContent = 'PIN OFF';
-        document.getElementById('pinStatusBadge').className = 'text-xs px-2 py-1 rounded-full font-bold bg-gray-800 text-gray-500';
+        setPinBadge(false);
       } else {
         showPinMsg(data.error || 'Failed to disable PIN.', true);
       }
     });
   }
 </script>
-</body>
-</html>
+{% endblock %}

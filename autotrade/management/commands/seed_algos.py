@@ -2,6 +2,13 @@ from django.core.management.base import BaseCommand
 from autotrade.models import PreBuiltAlgo, AlgoComponent
 
 
+UNVERIFIED_PERFORMANCE_FIELDS = (
+    "win_rate", "profit_factor", "max_drawdown",
+    "return_6m", "return_1y", "return_2y", "return_3y", "dm_return",
+    "is_highest_win_rate", "is_most_profitable", "is_most_deployed", "deployed_users",
+)
+
+
 def _resolve_algo_plugin(d: dict) -> str:
     """Map category + name/slug to the correct BaseStrategy plugin slug."""
     category = d.get("category", "")
@@ -1844,6 +1851,12 @@ class Command(BaseCommand):
             slug = d["slug"]
             meta = ALGO_META.get(slug, {})
             defaults = {**d, **meta}
+            # Performance is never seeded: win rate, returns and the badges
+            # derived from them come only from verified live trades
+            # (autotrade.refresh_vault_live_stats). Seeded figures reached
+            # customers labelled "(live)".
+            for _f in UNVERIFIED_PERFORMANCE_FIELDS:
+                defaults.pop(_f, None)
             if "strategy_plugin" not in defaults:
                 defaults["strategy_plugin"] = _resolve_algo_plugin(defaults)
             obj, is_new = PreBuiltAlgo.objects.update_or_create(

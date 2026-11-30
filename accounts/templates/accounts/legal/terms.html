@@ -1,0 +1,24 @@
+{% extends "accounts/legal/_base.html" %}
+{% block body %}
+<p>These terms govern your use of {{ L.brand }} (the “Service”), operated by {% if L.company %}{{ L.company }}{% else %}<span class="fill">company name — to be filled</span>{% endif %}. By creating an account or paying for a plan you agree to them.</p>
+<h2>1. The Service</h2>
+<p>The Service provides market data views, analysis and trade ideas for index options, optional alerts (Telegram, email) and optional paper or broker-connected automation. Read the <a href="/risk-disclosure/">Risk Disclosure</a> — it forms part of these terms.</p>
+<h2>2. No guarantee, no personal advice</h2>
+<p>Content is general and not tailored to you. We do not guarantee accuracy, profits or availability. Trading decisions and their results are yours alone.</p>
+<h2>3. Accounts</h2>
+<ul><li>You must be 18+ and resident in India, and provide accurate details.</li>
+<li>One person per account; one active session at a time. Sharing, reselling or redistributing calls or content (including in Telegram/WhatsApp groups) is prohibited and may lead to termination without refund.</li>
+<li>Keep your credentials secure. We never ask for your broker password or OTP.</li></ul>
+<h2>4. Plans and payments</h2>
+<p>Paid plans are billed in Indian Rupees through Razorpay. Prices and features are shown on the <a href="/pricing/">pricing page</a> at the time of purchase. Renewals, cancellations and refunds follow the <a href="/refund/">Refund &amp; Cancellation Policy</a>.</p>
+<h2>5. Broker connections and AutoTrade</h2>
+<p>If you connect a broker, you authorise the Service to place the orders you have configured. New profiles start in paper mode; live trading is your explicit choice. You must monitor your positions; the Service is not liable for losses from broker, exchange, network, data or software failures.</p>
+<h2>6. Acceptable use</h2>
+<p>No scraping, reverse engineering, abuse of APIs, or attempts to bypass the paywall or security. We may suspend accounts that do so.</p>
+<h2>7. Liability</h2>
+<p>To the extent permitted by law, our total liability for any claim is limited to the fees you paid in the three months before the claim. We are not liable for trading losses or indirect losses.</p>
+<h2>8. Changes and termination</h2>
+<p>We may update the Service or these terms; material changes will be notified by email or in-app. You may close your account at any time from your profile.</p>
+<h2>9. Governing law</h2>
+<p>These terms are governed by the laws of India; courts at {% if L.jurisdiction %}{{ L.jurisdiction }}{% else %}<span class="fill">city — to be filled</span>{% endif %} have jurisdiction. Grievances: see <a href="/contact/">Contact &amp; Grievances</a>.</p>
+{% endblock %}

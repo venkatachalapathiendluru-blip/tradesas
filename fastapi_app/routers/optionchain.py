@@ -18,6 +18,7 @@ from fastapi_app.signal_helpers import (
     stability_score01,
 )
 from starlette.concurrency import run_in_threadpool
+from optionchain import vix as _vixmod
 
 router = APIRouter(prefix="/api/v2", tags=["optionchain"])
 
@@ -185,7 +186,7 @@ async def option_chain(index: str, width: int = 10):
         index=index,
         spot=spot,
         atm=atm,
-        vix=float(data.get("vix") or 0),
+        **_vixmod.api_fields(data),
         pcr=float(data.get("pcr") or 0),
         expiry=data.get("expiry", ""),
         max_pain=int(data.get("max_pain") or 0),

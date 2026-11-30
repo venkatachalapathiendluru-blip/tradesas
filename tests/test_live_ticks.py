@@ -100,3 +100,60 @@ def test_channels_tick_payload_uses_string_strike_keys(monkeypatch):
     _, payload = outbound.get_nowait()
 
     assert list(payload["ltps"]) == ["23650"]
+
+
+V6 = (10, 1, 6, "", ("2406:da1a::1", 443))   # AF_INET6 == 10 on Linux
+V4 = (2, 1, 6, "", ("10.0.0.5", 443))        # AF_INET == 2
+
+
+def _ws_lookup(monkeypatch, addrinfo, reachable):
+    """Run websocket-client's lookup inside the context with a fake resolver
+    and a fake TCP probe that only connects for `reachable` families."""
+    from websocket import _http as ws_http
+
+    monkeypatch.setattr(ws_http, "_get_addrinfo_list", lambda h, p, s, x: (list(addrinfo), False, None))
+
+    class FakeSock:
+        def __init__(self, fam, *_):
+            self.fam = fam
+
+        def settimeout(self, _):
+            pass
+
+        def connect(self, _):
+            if self.fam not in reachable:
+                raise OSError(110, "timed out")
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(upstox_ws.socket, "socket", FakeSock)
+    upstox_ws._family_cache.clear()
+    with upstox_ws._prefer_reachable_family():
+        return ws_http._get_addrinfo_list("wsfeeder-api.upstox.com", 443, True, None)[0]
+
+
+def test_feed_uses_ipv4_when_ipv6_is_blackholed(monkeypatch):
+    """Earlier failure: AAAA first, IPv6 route dead → every reconnect hung."""
+    assert _ws_lookup(monkeypatch, [V6, V4], reachable={2})[0] == V4
+
+
+def test_feed_uses_ipv6_when_ipv4_is_blackholed(monkeypatch):
+    """19 Oct 2026: IPv4 to Upstox timed out; the old IPv4-only patch broke the feed."""
+    assert _ws_lookup(monkeypatch, [V4, V6], reachable={10})[0] == V6
+
+
+def test_feed_keeps_resolver_order_when_nothing_probes(monkeypatch):
+    assert _ws_lookup(monkeypatch, [V6, V4], reachable=set()) == [V6, V4]
+
+
+def test_feed_context_never_touches_process_resolver(monkeypatch):
+    """The old patch replaced socket.getaddrinfo for the whole Daphne process,
+    so a dead IPv4 route hung every Upstox REST call (pages took 30-60 s)."""
+    import socket as socket_mod
+    from websocket import _http as ws_http
+
+    before, ws_before = socket_mod.getaddrinfo, ws_http._get_addrinfo_list
+    with upstox_ws._prefer_reachable_family():
+        assert socket_mod.getaddrinfo is before
+    assert ws_http._get_addrinfo_list is ws_before

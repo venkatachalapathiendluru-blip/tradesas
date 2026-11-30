@@ -30,6 +30,7 @@ import time
 import datetime
 
 import requests as _req
+from optionchain import vix as _vixmod
 
 logger = logging.getLogger(__name__)
 
@@ -47,24 +48,73 @@ _last_update_id = 0
 
 
 # ── Core send functions ────────────────────────────────────────────────────────
+
+
+def _pts(entry, level):
+    """'+55 pts' from entry to level (accounts.signal_pnl); '—' when unknown."""
+    from accounts.signal_pnl import fmt_points, points
+
+    try:
+        return fmt_points(points(float(entry or 0), float(level or 0))) or "—"
+    except (TypeError, ValueError):
+        return "—"
+
+def _vix_txt(payload):
+    """VIX for a message: the current reading to 1 dp, else 'N/A' — a 0 or a
+    stale value is never sent as today's VIX (optionchain/vix.py)."""
+    try:
+        f = _vixmod.display_fields(_vixmod.from_payload(payload))
+        return _vixmod.format_value(f["vix"], f["vix_status"], 1)
+    except Exception:
+        return "N/A"
+
 def send(chat_id, text: str, parse_mode: str = "HTML") -> bool:
+    """Send one message. Never raises.
+
+    * legacy ``parse_mode="Markdown"`` callers are converted to safe HTML (the
+      Telegram Markdown parser rejects any stray _ * ` in dynamic text);
+    * HTTP 400 on HTML -> resent as plain text instead of dropping the alert;
+    * HTTP 429 -> waits the advised time (max 5 s) and retries;
+    * HTTP 403 (user blocked the bot) -> chat is skipped for a day.
+    """
     if not BOT_TOKEN:
         return False
-    try:
-        r = _req.post(
-            f"{API_BASE}/sendMessage",
-            json={
-                "chat_id": chat_id,
-                "text": text,
-                "parse_mode": parse_mode,
-                "disable_web_page_preview": True,
-            },
-            timeout=8,
-        )
-        return r.status_code == 200
-    except Exception as e:
-        logger.warning("Telegram send failed: %s", e)
+    from accounts import telegram_access as _acc
+    from accounts import telegram_format as _fmt
+
+    if _acc.is_blocked(chat_id):
         return False
+    if parse_mode == "Markdown":
+        text, parse_mode = _fmt.markdown_to_html(text), "HTML"
+    payload = {"chat_id": chat_id, "text": text, "disable_web_page_preview": True}
+    if parse_mode:
+        payload["parse_mode"] = parse_mode
+    for _ in range(3):
+        try:
+            r = _req.post(f"{API_BASE}/sendMessage", json=payload, timeout=8)
+        except Exception as e:
+            logger.warning("Telegram send failed: %s", e)
+            return False
+        if r.status_code == 200:
+            return True
+        try:
+            body = r.json()
+        except Exception:
+            body = {}
+        desc = str(body.get("description", ""))
+        if r.status_code == 429:
+            time.sleep(min(float((body.get("parameters") or {}).get("retry_after", 1)), 5))
+            continue
+        if r.status_code == 403:
+            _acc.mark_blocked(chat_id)
+            logger.warning("Telegram chat %s blocked the bot - paused for 24h", chat_id)
+            return False
+        if r.status_code == 400 and payload.get("parse_mode") and "parse" in desc.lower():
+            payload = {"chat_id": chat_id, "text": _fmt.strip_tags(text), "disable_web_page_preview": True}
+            continue
+        logger.warning("Telegram send rejected for %s: HTTP %s %s", chat_id, r.status_code, desc[:120])
+        return False
+    return False
 
 
 def _send_keyboard(
@@ -125,22 +175,84 @@ def _answer_callback(callback_id: str, text: str = ""):
         pass
 
 
+MUTED_CACHE_KEY = "tg_muted_chat_ids"
+
+
+def muted_chat_ids() -> set:
+    """Chat IDs whose owner turned off Telegram or signal alerts on the
+    Trader Profile page. Cached 60s; the settings save clears the cache.
+    Fail-open (empty set) so a DB hiccup never silences everyone."""
+    try:
+        from django.core.cache import cache
+
+        cached = cache.get(MUTED_CACHE_KEY)
+        if cached is not None:
+            return set(cached)
+        from django.db.models import Q
+
+        from accounts.models import UserProfile
+
+        ids = {
+            str(c)
+            for c in UserProfile.objects.exclude(telegram_chat_id="")
+            .exclude(telegram_chat_id__isnull=True)
+            .filter(Q(notify_telegram=False) | Q(notify_signals=False))
+            .values_list("telegram_chat_id", flat=True)
+        }
+        cache.set(MUTED_CACHE_KEY, list(ids), 60)
+        return ids
+    except Exception:
+        return set()
+
+
+def _fan_out(index, text: str, parse_mode: str):
+    """One watermarked copy per recipient (owner chat gets the plain text)."""
+    from accounts import telegram_access as _acc
+    from accounts.sharing_risk import watermark_tag
+    from accounts.telegram_format import apply_watermark
+
+    sent = set()
+    for cid, uid in _acc.recipients(index, with_users=True):
+        body = apply_watermark(text, watermark_tag(uid)) if parse_mode == "HTML" else text
+        send(cid, body, parse_mode)
+        sent.add(cid)
+    owner = os.environ.get("TELEGRAM_OWNER_CHAT_ID", "").strip()
+    if owner and owner not in sent:
+        send(owner, text, parse_mode)
+
+
 def broadcast(text: str, parse_mode: str = "HTML"):
-    """Send to all registered chat IDs."""
-    _ensure_prefs_loaded()
-    with _prefs_lock:
-        ids = list(_chat_prefs.keys())
-    for cid in ids:
-        send(cid, text, parse_mode)
+    """Send to every entitled, linked chat, each copy watermarked (see telegram_access)."""
+    _fan_out(None, text, parse_mode)
 
 
 def broadcast_to_index(index: str, text: str, parse_mode: str = "HTML"):
-    """Send only to users subscribed to this index."""
-    _ensure_prefs_loaded()
-    with _prefs_lock:
-        targets = [cid for cid, subs in _chat_prefs.items() if index in subs]
-    for cid in targets:
-        send(cid, text, parse_mode)
+    """Send only to entitled chats subscribed to this index, each copy watermarked."""
+    _fan_out(index, text, parse_mode)
+
+
+def notify_user(user, text: str, kind: str = "order", parse_mode: str = "HTML") -> bool:
+    """
+    Telegram message to ONE user, honouring their notification settings.
+      kind="order"    → needs notify_telegram AND notify_order_alerts
+      kind="critical" → always sent (positions that could not be closed etc.)
+    Returns True when a message was sent.
+    """
+    try:
+        from accounts.models import UserProfile
+
+        p = UserProfile.objects.filter(user=user).first()
+        if not p or not p.telegram_chat_id:
+            return False
+        if kind != "critical":
+            if not p.notify_telegram:
+                return False
+            if kind == "order" and not p.notify_order_alerts:
+                return False
+        return bool(send(p.telegram_chat_id, text, parse_mode))
+    except Exception as e:
+        logger.warning("notify_user failed for %s: %s", getattr(user, "pk", user), e)
+        return False
 
 
 # ── Subscription / preference management ──────────────────────────────────────
@@ -177,16 +289,17 @@ def _load_prefs_from_db():
 
 
 def _get_user_indices(chat_id: str) -> set:
-    _ensure_prefs_loaded()
-    with _prefs_lock:
-        return set(_chat_prefs.get(str(chat_id), {"NIFTY", "SENSEX"}))
+    from accounts import telegram_access as _acc
+
+    prof = _acc.chat_profile(chat_id)
+    if prof is None:
+        return {"NIFTY", "SENSEX"}
+    return _acc.user_indices(prof) & VALID_INDICES
 
 
 def _set_user_indices(chat_id: str, indices: set):
-    """Update in-memory prefs and persist to DB."""
+    """Persist the chosen indices on the linked profile."""
     indices = indices & VALID_INDICES
-    with _prefs_lock:
-        _chat_prefs[str(chat_id)] = indices
     try:
         from accounts.models import UserProfile
 
@@ -199,26 +312,10 @@ def _set_user_indices(chat_id: str, indices: set):
 
 
 def _register_chat_id(chat_id: str, username: str = ""):
-    """Save a new chat_id with default NIFTY + SENSEX subscriptions."""
-    with _prefs_lock:
-        if str(chat_id) in _chat_prefs:
-            return
-    with _prefs_lock:
-        _chat_prefs[str(chat_id)] = {"NIFTY", "SENSEX"}
-    try:
-        from django.contrib.auth.models import User
-        from accounts.models import UserProfile
-
-        superusers = User.objects.filter(is_superuser=True).order_by("id")
-        if superusers.exists():
-            profile, _ = UserProfile.objects.get_or_create(user=superusers.first())
-            profile.telegram_chat_id = str(chat_id)
-            if not profile.telegram_indices:
-                profile.telegram_indices = "NIFTY,SENSEX"
-            profile.save(update_fields=["telegram_chat_id", "telegram_indices"])
-            logger.info("Saved Telegram chat_id %s for superuser", chat_id)
-    except Exception as e:
-        logger.warning("Could not save chat_id: %s", e)
+    """Retired. Chats were auto-registered here (and the first superuser's chat id
+    was overwritten) for anyone who sent /start. Linking now happens only through
+    the logged-in website (telegram_access.link_chat)."""
+    logger.info("Ignoring unlinked /start from chat %s", chat_id)
 
 
 # ── Inline keyboard builders ───────────────────────────────────────────────────
@@ -344,11 +441,11 @@ def fmt_entry_signal(alert) -> str:
         f"<b>ENTRY ZONE</b>",
         f"  {_r(entry_lo, 1)} – {_r(entry_hi, 1)}",
         "",
-        f"<b>STOP LOSS:</b>  {_r(sl, 1)}  <i>({pct(sl):.0f}%)</i>",
+        f"<b>STOP LOSS:</b>  {_r(sl, 1)}  <i>({pct(sl):.0f}% · {_pts(entry_mid, sl)})</i>",
         "",
         f"<b>TARGETS</b>",
-        f"  T1 {_r(t1, 1)}  <i>(+{pct(t1):.0f}%)</i>  → Book 50%",
-        f"  T2 {_r(t2, 1)}  <i>(+{pct(t2):.0f}%)</i>  → Exit full",
+        f"  T1 {_r(t1, 1)}  <i>(+{pct(t1):.0f}% · {_pts(entry_mid, t1)})</i>  → Book 50%",
+        f"  T2 {_r(t2, 1)}  <i>(+{pct(t2):.0f}% · {_pts(entry_mid, t2)})</i>  → Exit full",
         "",
         f"<b>CONFIDENCE:</b>  {conf_int}%",
         f"<code>{bar}</code>",
@@ -448,7 +545,7 @@ def fmt_target_hit(alert, level: str, current_price: float) -> str:
             f"<b>INDEX:</b>    {idx}",
             f"<b>POSITION:</b> {strike} {side}",
             f"<b>HIT AT:</b>   {_r(current_price, 1)}",
-            f"<b>GAIN:</b>     +{gain_pct:.1f}%",
+            f"<b>GAIN:</b>     +{gain_pct:.1f}%  ·  {_pts(entry_hi, current_price)}",
             "",
         ]
         + action_lines
@@ -492,14 +589,14 @@ def fmt_setup_summary(index: str, data: dict) -> str:
             f"{be_icon} <b>Bias: {bias}</b>  ·  {cl}  ·  {conf}%",
             "",
             f"  Spot      <b>{_r(data.get('spot', 0), 0)}</b>",
-            f"  VIX       <b>{data.get('vix', 0):.1f}</b>",
+            f"  VIX       <b>{_vix_txt(data)}</b>",
             f"  PCR       <b>{data.get('pcr', 0):.2f}</b>",
             f"  Max Pain  <b>{data.get('max_pain', 0):,}</b>",
             "",
             trade_line,
-            f"  Stop Loss   <b>{_r(sl, 2)}</b>",
-            f"  Target 1    <b>{_r(t1, 2)}</b>",
-            f"  Target 2    <b>{_r(t2, 2)}</b>",
+            f"  Stop Loss   <b>{_r(sl, 2)}</b>  ({_pts(prem, sl)})",
+            f"  Target 1    <b>{_r(t1, 2)}</b>  ({_pts(prem, t1)})",
+            f"  Target 2    <b>{_r(t2, 2)}</b>  ({_pts(prem, t2)})",
             f"  Break-even  <b>{be:,.0f}</b>",
             "",
             f"  🧱 Resistance  <b>{ce_w:,}</b>  ·  🛡 Support  <b>{pe_w:,}</b>",
@@ -537,7 +634,7 @@ def fmt_status(index: str = "NIFTY") -> str:
                 "━" * 24,
                 f"  Spot     <b>{_r(data['spot'], 0)}</b>",
                 f"  ATM      <b>{data['atm']:,}</b>",
-                f"  VIX      <b>{data['vix']:.1f}</b>",
+                f"  VIX      <b>{_vix_txt(data)}</b>",
                 f"  PCR      <b>{data['pcr']:.2f}</b>",
                 f"  Max Pain <b>{data['max_pain']:,}</b>",
                 "",
@@ -617,10 +714,71 @@ WELCOME = (
 
 
 # ── Command handler ────────────────────────────────────────────────────────────
-def handle_command(chat_id: str, text: str, username: str = ""):
+def esc_site(url: str) -> str:
+    return str(url).replace("&", "&amp;").replace("<", "&lt;")
+
+
+def _site() -> str:
+    try:
+        from django.conf import settings
+
+        return str(getattr(settings, "SITE_URL", "") or "").rstrip("/")
+    except Exception:
+        return ""
+
+
+def _authorized(chat_id):
+    """(profile | None, allowed). Allowed = linked to an account with an active
+    plan (or admin), or the owner chat from the environment."""
+    from accounts import telegram_access as _acc
+
+    prof = _acc.chat_profile(chat_id)
+    if _acc.is_owner_chat(chat_id):
+        return prof, True
+    if prof is None:
+        return None, False
+    return prof, _acc.is_entitled(prof.user)
+
+
+_LINK_FAIL = {
+    "bad_token": "⚠️ That link expired or was already used. Start again from <b>Profile → Connect Telegram</b>.",
+    "not_private": "⚠️ Link TradeAssist in a <b>private chat</b> with the bot, not in a group or channel.",
+    "taken": "⚠️ This Telegram account is already linked to another TradeAssist account. Each account needs its own Telegram.",
+}
+
+
+def handle_command(chat_id: str, text: str, username: str = "", chat_type: str = "private"):
+    from accounts import telegram_access as _acc
+
     parts = (text or "").strip().split()
+    if not parts:
+        return
     cmd = parts[0].lower().split("@")[0]
     args = parts[1:]
+
+    # /start <token>: the ONLY way a chat gets linked (token issued to a logged-in user).
+    if cmd in ("/start", "start") and args:
+        ok, code = _acc.link_chat(args[0], chat_id, chat_type)
+        if not ok:
+            send(chat_id, _LINK_FAIL.get(code, _LINK_FAIL["bad_token"]))
+            return
+        send(chat_id, "✅ <b>Telegram connected</b> to your TradeAssist account.")
+        prof, allowed = _authorized(chat_id)
+        if allowed:
+            send(chat_id, WELCOME)
+            kb_text, kb = _subscription_keyboard_data(_get_user_indices(chat_id))
+            _send_keyboard(chat_id, kb_text, kb)
+        else:
+            send(chat_id, f"⭐ Your plan doesn't include Telegram alerts yet. Upgrade at {esc_site(_site())}/pricing/ to start receiving them.")
+        return
+
+    prof, allowed = _authorized(chat_id)
+    if not allowed:
+        if prof is None:
+            send(chat_id, "🔒 <b>This bot is private.</b>\nSign in on the website, open <b>Profile → Connect Telegram</b> and tap the link there to receive your alerts.\n" + esc_site(_site()) + "/profile/")
+        else:
+            send(chat_id, f"⭐ <b>Your plan doesn't include Telegram alerts.</b>\nUpgrade at {esc_site(_site())}/pricing/ to receive signals and trade alerts here.")
+        return
 
     if cmd in ("/start", "start"):
         _register_chat_id(chat_id, username)
@@ -700,6 +858,9 @@ def handle_callback(
     callback_id: str, chat_id: str, data: str, username: str = "", msg_id: int = None
 ):
     _answer_callback(callback_id)
+    _prof, _allowed = _authorized(chat_id)
+    if not _allowed:
+        return                                   # unlinked / lapsed chats cannot change settings
 
     if data.startswith("toggle_"):
         index = data[7:].upper()
@@ -770,7 +931,7 @@ def fmt_master_prediction(index: str) -> str:
                 return (
                     f"<b>🔮 {index} Prediction  —  {now_str}</b>\n"
                     f"━━━━━━━━━━━━━━━━━━━━━━━━\n"
-                    f"Spot: <b>{_r(dc.get('spot', 0), 0)}</b>  VIX: <b>{dc.get('vix', 0):.1f}</b>\n"
+                    f"Spot: <b>{_r(dc.get('spot', 0), 0)}</b>  VIX: <b>{_vix_txt(dc)}</b>\n"
                     f"Signal: <b>WAIT</b> — market too neutral, no clear edge.\n"
                     f"PCR {dc.get('pcr', 0):.2f} · Max Pain {dc.get('max_pain', 0):,}\n"
                     f"<i>Try again after 10:30 AM when noise settles.</i>"
@@ -810,13 +971,13 @@ def fmt_master_prediction(index: str) -> str:
         f"",
         f"  Entry  <b>{_r(entry_lo, 1)} – {_r(entry_hi, 1)}</b>",
         f"  SL     <b>{_r(stop_loss, 1)}</b>  ({round((entry_lo - stop_loss) / entry_lo * 100, 0):.0f}% risk)",
-        f"  T1     <b>{_r(t1, 1)}</b>  T2 <b>{_r(t2, 1)}</b>",
+        f"  T1     <b>{_r(t1, 1)}</b> ({_pts((entry_lo + entry_hi) / 2, t1)})  T2 <b>{_r(t2, 1)}</b> ({_pts((entry_lo + entry_hi) / 2, t2)})",
         f"",
         f"  Confidence  <b>{conf_score}%</b> [{conf}]",
         f"  {conf_bar}",
         f"  Grade   {grade_emoji} <b>{grade}</b> — {glabel}",
         f"",
-        f"  Spot {_r(spot, 0)}  ·  VIX {vix:.1f}  ·  PCR {pcr:.2f}  ·  DTE {dte}d",
+        f"  Spot {_r(spot, 0)}  ·  VIX {_vixmod.format_value(vix, sig.get('vix_status', 'available'), 1)}  ·  PCR {pcr:.2f}  ·  DTE {dte}d",
     ]
 
     # 3 scenarios
@@ -1096,17 +1257,42 @@ def _poll_loop():
             time.sleep(10)
 
 
+def _rate_limited(chat_id: str, limit: int = 20) -> bool:
+    """More than ``limit`` commands a minute from one chat are ignored."""
+    try:
+        from django.core.cache import cache
+
+        key = f"tg_rl:{chat_id}"
+        n = cache.get(key) or 0
+        cache.set(key, n + 1, 60)
+        return n >= limit
+    except Exception:
+        return False
+
+
 def _handle_update(upd: dict):
     """Dispatch a single Telegram update."""
     msg = upd.get("message", {})
     cb = upd.get("callback_query", {})
 
     if msg:
-        chat_id = str(msg["chat"]["id"])
+        chat = msg.get("chat", {})
+        chat_id = str(chat.get("id", ""))
         username = msg.get("from", {}).get("username", "")
         text = msg.get("text", "")
-        if text and text.startswith("/"):
-            handle_command(chat_id, text, username)
+        if not chat_id or not (text and text.startswith("/")):
+            return
+        if _rate_limited(chat_id):
+            return
+        if chat.get("type") != "private":
+            # Alerts are never delivered to groups or channels (one paid account must not
+            # feed a whole group). Say so once a minute, then stay silent.
+            from django.core.cache import cache
+
+            if cache.add(f"tg_group_note:{chat_id}", 1, 60):
+                send(chat_id, "ℹ️ TradeAssist works only in a private chat with the bot.")
+            return
+        handle_command(chat_id, text, username, chat.get("type", "private"))
 
     elif cb:
         from_info = cb.get("from", {})
@@ -1143,18 +1329,19 @@ def notify_ai_eod_summary(summaries: list, trade_date) -> None:
     date_str = trade_date.strftime("%d %b %Y") if hasattr(trade_date, "strftime") else str(trade_date)
 
     try:
-        from accounts.models import UserProfile, Subscription
+        from accounts.models import UserProfile, entitled_user_ids
 
-        # Fetch Pro telegram IDs
-        pro_users = (
-            Subscription.objects.filter(
-                status="active",
-                plan__in=("monthly", "yearly", "lifetime"),
-            )
-            .select_related("user__userprofile")
-            .values_list("user__userprofile__telegram_chat_id", flat=True)
-        )
-        pro_chat_ids = [cid for cid in pro_users if cid]
+        # Pro telegram IDs (paid, trial, admins). The old filter joined
+        # `user__userprofile`, but the reverse accessor is `profile`, so it
+        # raised and nobody got the EOD summary.
+        pro_chat_ids = [
+            cid
+            for cid in UserProfile.objects.filter(user_id__in=entitled_user_ids())
+            .exclude(telegram_chat_id__isnull=True)
+            .exclude(telegram_chat_id="")
+            .values_list("telegram_chat_id", flat=True)
+            if cid
+        ]
     except Exception as e:
         logger.warning("notify_ai_eod_summary: could not fetch Pro users: %s", e)
         pro_chat_ids = []

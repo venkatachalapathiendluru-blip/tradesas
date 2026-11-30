@@ -164,3 +164,51 @@ class TestAPIKeyManagementViews:
         assert resp.status_code == 200
         assert resp.data["ok"]
         assert not resp.data["is_active"]
+
+
+class TestNewsApiAuthentication:
+    def test_unauthenticated_get_redirects(self):
+        from django.test import Client
+
+        c = Client()
+        resp = c.get("/marketdata/api/news/")
+        assert resp.status_code == 302
+        assert "/login/" in resp.url
+
+    def test_authenticated_get_returns_json(self):
+        from django.test import Client
+        from django.contrib.auth.models import User
+
+        c = Client()
+        user = User.objects.create_user("newsuser", "news@test.com", "pass")
+        c.force_login(user)
+        resp = c.get("/marketdata/api/news/")
+        assert resp.status_code == 200
+        assert resp.json().get("ok") is True or resp.json().get("error") is not None
+
+    def test_unauthenticated_refresh_redirects(self):
+        from django.test import Client
+
+        c = Client()
+        resp = c.get("/marketdata/api/news/?refresh=1")
+        assert resp.status_code == 302
+        assert "/login/" in resp.url
+
+    def test_authenticated_refresh_gets_data(self):
+        from django.test import Client
+        from django.contrib.auth.models import User
+
+        c = Client()
+        user = User.objects.create_user("newsuser2", "news2@test.com", "pass")
+        c.force_login(user)
+        resp = c.get("/marketdata/api/news/?refresh=1")
+        assert resp.status_code == 200
+        assert resp.json().get("ok") is True or resp.json().get("error") is not None
+
+    def test_ajax_unauthenticated_also_redirects(self):
+        from django.test import Client
+
+        c = Client(HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+        resp = c.get("/marketdata/api/news/")
+        assert resp.status_code == 302
+        assert "/login/" in resp.url

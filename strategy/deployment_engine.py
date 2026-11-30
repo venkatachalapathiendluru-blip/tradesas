@@ -112,6 +112,12 @@ def _process_one(dep):
         _check_strategy_exit(dep, strategy, existing_algo_trade or existing_auto_trade)
         return
 
+    # No NEW entry on a weekend / exchange holiday (exits above still run).
+    from marketdata.holidays import closed_day_reason
+
+    if closed_day_reason():
+        return
+
     # 3. Max 1 trade per day per deployment
     trade_exists = (
         AlgoTrade.objects.filter(
@@ -218,6 +224,14 @@ def _process_one(dep):
     qty = lots * lot_size
 
     instrument_key, _ = _instrument_key(index, atm, option_type)
+
+    # Event protection (shared gate; fails closed) — before any record or order
+    from autotrade.services.buyer_protection import event_entry_gate
+
+    _ev_ok, _ev_reason = event_entry_gate()
+    if not _ev_ok:
+        logger.warning("[DEPLOY ENGINE] %s entry blocked: %s", dep.user.username, _ev_reason)
+        return
 
     # 7. Create AlgoTrade record
     notes = f"strategy:{dep.id}:{strategy.id}"
@@ -403,6 +417,7 @@ def _check_strategy_exit(dep, strategy, trade):
         auto_trade.status = "CLOSED"
         auto_trade.exit_reason = exit_reason
         auto_trade.closed_at = timezone.now()
+        auto_trade.apply_net_pnl()
         auto_trade.save()
 
     logger.info(

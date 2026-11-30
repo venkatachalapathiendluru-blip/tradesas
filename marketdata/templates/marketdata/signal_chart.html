@@ -46,7 +46,7 @@
 .sc-tf.act{background:var(--blue-d,rgba(59,130,246,.12));color:var(--blue,#3B82F6);border-color:var(--blue,#3B82F6)}
 
 .sc-live{display:flex;align-items:center;gap:5px;font-size:10px;font-weight:700;
-  color:#22C55E;background:rgba(34,197,94,.1);padding:3px 9px;border-radius:20px;white-space:nowrap}
+  color:light-dark(#15803D,#22C55E);background:rgba(34,197,94,.1);padding:3px 9px;border-radius:20px;white-space:nowrap}
 .sc-live::before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;
   background:#22C55E;animation:pulse 1.5s infinite}
 .sc-pro-badge{font-size:9px;font-weight:900;
@@ -61,14 +61,14 @@
   padding:7px 14px;display:none;align-items:center;gap:10px;flex-wrap:wrap;flex-shrink:0}
 .sc-strip.show{display:flex}
 .sc-strip-dir{font-size:12px;font-weight:900;padding:3px 12px;border-radius:20px;white-space:nowrap}
-.sc-strip-dir.ce{background:rgba(34,197,94,.15);color:#22C55E}
-.sc-strip-dir.pe{background:rgba(239,68,68,.15);color:#EF4444}
+.sc-strip-dir.ce{background:rgba(34,197,94,.15);color:light-dark(#15803D,#22C55E)}
+.sc-strip-dir.pe{background:rgba(239,68,68,.15);color:light-dark(#B91C1C,#EF4444)}
 .sc-strip-cell{display:flex;flex-direction:column;align-items:center;min-width:55px}
 .sc-strip-lbl{font-size:7px;color:var(--sc-txt3);font-weight:700;letter-spacing:.5px;text-transform:uppercase;margin-bottom:1px}
 .sc-strip-val{font-size:11px;font-weight:800;font-family:var(--mono,'JetBrains Mono',monospace);color:var(--sc-txt)}
-.sc-strip-val.sl{color:#ef4444}
-.sc-strip-val.t1{color:#22c55e}
-.sc-strip-val.t2{color:#16a34a}
+.sc-strip-val.sl{color:light-dark(#B91C1C,#ef4444)}
+.sc-strip-val.t1{color:light-dark(#15803D,#22c55e)}
+.sc-strip-val.t2{color:light-dark(#15803D,#16a34a)}
 .sc-strip-sep{width:1px;height:28px;background:var(--sc-border);flex-shrink:0}
 .sc-strip-out{font-size:10px;font-weight:800;padding:3px 9px;border-radius:20px;white-space:nowrap}
 .sc-strip-out.win2,.sc-strip-out.win1{background:rgba(34,197,94,.15);color:var(--green)}
@@ -78,18 +78,18 @@
   font-size:16px;cursor:pointer;padding:2px 6px;flex-shrink:0}
 
 /* ── Chart container ── */
-#sc-chart-wrap{ position:relative; background:#0A0E1A; }
+#sc-chart-wrap{ position:relative; background:var(--bg,#0A0E1A); }
 #sc-chart{ width:100%; }
 
 /* OHLC tooltip */
 .sc-ohlc{position:absolute;top:10px;left:12px;z-index:10;pointer-events:none;
   font-family:var(--mono);font-size:11px;font-weight:700;line-height:1.9;
-  background:rgba(10,14,26,.88);padding:6px 10px;border-radius:8px;
-  border:1px solid rgba(255,255,255,.08);display:none}
+  background:color-mix(in srgb,var(--card,rgb(10,14,26)) 88%,transparent);padding:6px 10px;border-radius:8px;
+  border:1px solid var(--border-2,rgba(255,255,255,.08));display:none}
 
 /* Spinner */
 .sc-spinner{position:absolute;inset:0;display:flex;flex-direction:column;
-  align-items:center;justify-content:center;gap:12px;background:#0A0E1A;z-index:20}
+  align-items:center;justify-content:center;gap:12px;background:var(--bg,#0A0E1A);z-index:20}
 .sc-spin{width:32px;height:32px;border:3px solid rgba(59,130,246,.2);
   border-top-color:#3B82F6;border-radius:50%;animation:spin 0.8s linear infinite}
 .sc-spin-txt{font-size:12px;color:var(--sc-txt2);font-weight:600}
@@ -97,7 +97,7 @@
 
 /* Free upgrade overlay */
 .sc-lock{position:absolute;bottom:0;left:0;right:0;height:30%;
-  background:linear-gradient(transparent,rgba(10,14,26,.97));
+  background:linear-gradient(transparent,color-mix(in srgb,var(--card,rgb(10,14,26)) 97%,transparent));
   display:flex;flex-direction:column;align-items:center;justify-content:flex-end;
   padding-bottom:16px;z-index:15;pointer-events:auto}
 .sc-lock-txt{font-size:11px;color:var(--sc-txt2)}
@@ -107,27 +107,27 @@
 
 /* ── Hover tooltip ── */
 #sc-tt{display:none;position:absolute;z-index:50;pointer-events:none;
-  background:#0A0E1A;border:1px solid rgba(255,255,255,.09);border-left:3px solid #22C55E;
+  background:var(--bg,#0A0E1A);border:1px solid var(--border-2,rgba(255,255,255,.09));border-left:3px solid #22C55E;
   border-radius:10px;padding:11px 14px;width:236px;
   box-shadow:0 16px 48px rgba(0,0,0,.8),0 0 0 1px rgba(255,255,255,.03);
   font-family:'Inter',-apple-system,sans-serif}
 .tt-hdr{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
 .tt-dir{font-size:13px;font-weight:900}
 .tt-out{font-size:10px;font-weight:800;padding:1px 7px;border-radius:20px}
-.tt-out.win2,.tt-out.win1{background:rgba(34,197,94,.15);color:#22C55E}
-.tt-out.loss{background:rgba(239,68,68,.15);color:#EF4444}
-.tt-out.neut{background:rgba(255,255,255,.07);color:#6B7280}
-.tt-out.open{background:rgba(96,165,250,.12);color:#60A5FA}
-.tt-meta{font-size:9px;color:#4B5563;margin-bottom:8px}
-.tt-rows{border-top:1px solid rgba(255,255,255,.06);padding-top:8px}
+.tt-out.win2,.tt-out.win1{background:rgba(34,197,94,.15);color:light-dark(#15803D,#22C55E)}
+.tt-out.loss{background:rgba(239,68,68,.15);color:light-dark(#B91C1C,#EF4444)}
+.tt-out.neut{background:color-mix(in srgb,var(--text,#FFFFFF) 7%,transparent);color:var(--muted,#6B7280)}
+.tt-out.open{background:rgba(96,165,250,.12);color:light-dark(#1D4ED8,#60A5FA)}
+.tt-meta{font-size:9px;color:var(--muted,#4B5563);margin-bottom:8px}
+.tt-rows{border-top:1px solid var(--border,rgba(255,255,255,.06));padding-top:8px}
 .tt-row{display:flex;justify-content:space-between;margin-bottom:5px}
-.tt-lbl{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:#4B5563}
-.tt-val{font-size:11px;font-weight:800;font-family:'JetBrains Mono',monospace;color:#E5E7EB}
-.tt-val.red{color:#EF4444}.tt-val.g1{color:#22C55E}.tt-val.g2{color:#16A34A}
+.tt-lbl{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--muted,#4B5563)}
+.tt-val{font-size:11px;font-weight:800;font-family:'JetBrains Mono',monospace;color:var(--text,#E5E7EB)}
+.tt-val.red{color:light-dark(#B91C1C,#EF4444)}.tt-val.g1{color:light-dark(#15803D,#22C55E)}.tt-val.g2{color:light-dark(#15803D,#16A34A)}
 .tt-foot{display:flex;justify-content:space-between;
-  border-top:1px solid rgba(255,255,255,.06);padding-top:6px;margin-top:3px}
-.tt-chip{font-size:9px;font-weight:700;color:#4B5563;text-align:center}
-.tt-chip b{display:block;font-size:11px;color:#9CA3AF;font-family:'JetBrains Mono',monospace}
+  border-top:1px solid var(--border,rgba(255,255,255,.06));padding-top:6px;margin-top:3px}
+.tt-chip{font-size:9px;font-weight:700;color:var(--muted,#4B5563);text-align:center}
+.tt-chip b{display:block;font-size:11px;color:var(--text-3,#9CA3AF);font-family:'JetBrains Mono',monospace}
 /* ── Volume Profile ── */
 #vp-canvas{position:absolute;top:0;left:0;pointer-events:none;z-index:5;display:none}
 .sc-vp-badge{display:none;align-items:center;gap:5px;font-size:9px;font-weight:700;
@@ -136,8 +136,8 @@
 .vp-dot{width:7px;height:7px;border-radius:2px;flex-shrink:0}
 
 /* ── hint text ── */
-.sc-hover-hint{font-size:9px;color:#374151;padding:3px 14px 3px;text-align:right;
-  background:var(--bg-card);border-top:1px solid rgba(255,255,255,.04)}
+.sc-hover-hint{font-size:9px;color:light-dark(#374151,#64748B);padding:3px 14px 3px;text-align:right;
+  background:var(--bg-card);border-top:1px solid var(--border,rgba(255,255,255,.04))}
 
 /* ── Legend ── */
 .sc-legend{display:flex;align-items:center;gap:12px;padding:6px 14px;
@@ -236,10 +236,10 @@
     <div id="sc-chart"></div>
     <div id="sc-tt"></div>
     <div class="sc-ohlc" id="sc-ohlc">
-      <div><span style="color:#6B7280">O&thinsp;</span><span id="oc-o" style="color:#9CA3AF">—</span></div>
-      <div><span style="color:#22C55E">H&thinsp;</span><span id="oc-h" style="color:#22C55E">—</span></div>
-      <div><span style="color:#EF4444">L&thinsp;</span><span id="oc-l" style="color:#EF4444">—</span></div>
-      <div><span style="color:#E5E7EB">C&thinsp;</span><span id="oc-c">—</span></div>
+      <div><span style="color:var(--muted,#6B7280)">O&thinsp;</span><span id="oc-o" style="color:var(--text-3,#9CA3AF)">—</span></div>
+      <div><span style="color:light-dark(#15803D,#22C55E)">H&thinsp;</span><span id="oc-h" style="color:light-dark(#15803D,#22C55E)">—</span></div>
+      <div><span style="color:light-dark(#B91C1C,#EF4444)">L&thinsp;</span><span id="oc-l" style="color:light-dark(#B91C1C,#EF4444)">—</span></div>
+      <div><span style="color:var(--text,#E5E7EB)">C&thinsp;</span><span id="oc-c">—</span></div>
     </div>
     <div class="sc-spinner" id="sc-spin">
       <div class="sc-spin"></div>
@@ -255,17 +255,17 @@
 
   {# ── Legend ── #}
   <div class="sc-legend">
-    <span class="sc-leg"><span style="color:#22C55E;font-size:13px">▲</span> CE (green = call)</span>
-    <span class="sc-leg"><span style="color:#EF4444;font-size:13px">▼</span> PE (red = put)</span>
+    <span class="sc-leg"><span style="color:light-dark(#15803D,#22C55E);font-size:13px">▲</span> CE (green = call)</span>
+    <span class="sc-leg"><span style="color:light-dark(#B91C1C,#EF4444);font-size:13px">▼</span> PE (red = put)</span>
     <span class="sc-leg"><span style="font-size:10px">▲T1&nbsp;▲T2</span> Win — bright arrow</span>
     <span class="sc-leg"><span style="font-size:11px">●</span> SL Hit — dim circle</span>
-    <span class="sc-leg"><span style="font-size:11px;opacity:.5">●</span> Expired — faded circle</span>
+    <span class="sc-leg"><span style="font-size:11px;opacity:.5">●</span> Exit at time — faded circle (green profit / red loss)</span>
     <span class="sc-leg" id="vp-legend" style="display:none">
       <span style="display:inline-block;width:10px;height:10px;background:#EAB308;border-radius:2px;opacity:.8"></span> POC
       <span style="display:inline-block;width:10px;height:10px;background:#14B8A6;border-radius:2px;opacity:.6;margin-left:6px"></span> Value Area
       <span style="display:inline-block;width:10px;height:10px;background:rgba(99,102,241,.4);border-radius:2px;margin-left:6px"></span> Low Vol
     </span>
-    <span class="sc-leg" style="margin-left:auto;font-size:8px;color:#374151">Click → signal details</span>
+    <span class="sc-leg" style="margin-left:auto;font-size:8px;color:light-dark(#374151,#64748B)">Click → signal details</span>
   </div>
 
 </div>
@@ -696,7 +696,8 @@
       WIN_T2: { lbl:'★★ T2 Hit', bg:'rgba(34,197,94,.18)',   fg:'#22C55E' },
       WIN_T1: { lbl:'★ T1 Hit',  bg:'rgba(34,197,94,.18)',   fg:'#22C55E' },
       LOSS:   { lbl:'✗ SL Hit',  bg:'rgba(239,68,68,.18)',   fg:'#EF4444' },
-      EXPIRED:{ lbl:'Expired',   bg:'rgba(107,114,128,.18)', fg:'#9CA3AF' },
+      EXPIRED: sig.pnl > 0 ? { lbl:'Time exit (profit)', bg:'rgba(34,197,94,.18)', fg:'#22C55E' }
+                           : { lbl:'Time exit (loss)',   bg:'rgba(239,68,68,.18)', fg:'#EF4444' },
       PENDING:{ lbl:'Open',      bg:'rgba(96,165,250,.15)',  fg:'#60A5FA' },
     }[sig.outcome] || { lbl:sig.outcome, bg:'rgba(107,114,128,.18)', fg:'#9CA3AF' };
     var pnlStr = sig.pnl !== 0 ? (sig.pnl > 0 ? ' +' : ' ') + sig.pnl + '%' : '';
@@ -728,7 +729,7 @@
     function ttChip(lbl, val){
       return '<div style="text-align:center">' +
                '<div style="' + S_lbl + '">' + lbl + '</div>' +
-               '<span style="display:block;' + S_mono + ';color:#CBD5E1;margin-top:1px">' + val + '</span>' +
+               '<span style="display:block;' + S_mono + ';color:var(--text-2,#CBD5E1);margin-top:1px">' + val + '</span>' +
              '</div>';
     }
 
@@ -737,14 +738,14 @@
         '<span style="font-size:13px;font-weight:900;color:' + dirCol + '">' + (isCE ? '▲ BUY CE' : '▼ BUY PE') + '</span>' +
         '<span style="font-size:10px;font-weight:800;padding:2px 8px;border-radius:20px;background:' + outMeta.bg + ';color:' + outMeta.fg + '">' + outMeta.lbl + pnlStr + '</span>' +
       '</div>' +
-      '<div style="font-size:9px;color:#6B7280;margin-bottom:8px">Strike ' + sig.strike + ' · ' + sig.conf + '% conf · ' + dateStr + '</div>' +
-      '<div style="border-top:1px solid rgba(255,255,255,.08);padding-top:8px;margin-bottom:4px">' +
+      '<div style="font-size:9px;color:var(--muted,#6B7280);margin-bottom:8px">Strike ' + sig.strike + ' · ' + sig.conf + '% conf · ' + dateStr + '</div>' +
+      '<div style="border-top:1px solid var(--border-2,rgba(255,255,255,.08));padding-top:8px;margin-bottom:4px">' +
         ttRow('Entry Zone', '₹' + sig.entry_lo + '–' + sig.entry_hi, '#E5E7EB') +
         ttRow('Stop Loss',  '₹' + sig.stop_loss + ' <span style="font-size:9px;opacity:.7">(−' + slPct + '%)</span>', '#EF4444') +
         ttRow('Target 1',   '₹' + sig.target1 + ' <span style="font-size:9px;opacity:.7">(+' + t1Pct + '%)</span>', '#22C55E') +
         ttRow('Target 2',   '₹' + sig.target2, '#16A34A') +
       '</div>' +
-      '<div style="display:flex;justify-content:space-between;border-top:1px solid rgba(255,255,255,.08);padding-top:7px">' +
+      '<div style="display:flex;justify-content:space-between;border-top:1px solid var(--border-2,rgba(255,255,255,.08));padding-top:7px">' +
         ttChip('R:R',     rr) +
         ttChip('Capital', '₹' + capital.toLocaleString('en-IN')) +
         ttChip('VIX',     sig.vix + vixWarn) +
@@ -803,8 +804,8 @@
     document.getElementById('sd-t2').textContent     = sig.target2;
     document.getElementById('sd-conf').textContent   = sig.conf + '%';
     const outEl  = document.getElementById('sd-out');
-    const labels = {WIN_T2:'T2 Hit ★★', WIN_T1:'T1 Hit ★', LOSS:'SL Hit ✗', EXPIRED:'Expired', PENDING:'Open'};
-    const cssCls = {WIN_T2:'win2',       WIN_T1:'win1',     LOSS:'loss',     EXPIRED:'neut',   PENDING:'neut'};
+    const labels = {WIN_T2:'T2 Hit ★★', WIN_T1:'T1 Hit ★', LOSS:'SL Hit ✗', EXPIRED:(sig.pnl > 0 ? 'Time exit (profit)' : 'Time exit (loss)'), PENDING:'Open'};
+    const cssCls = {WIN_T2:'win2',       WIN_T1:'win1',     LOSS:'loss',     EXPIRED:(sig.pnl > 0 ? 'win1' : 'loss'), PENDING:'neut'};
     outEl.textContent  = (labels[sig.outcome] || sig.outcome) + (sig.pnl !== 0 ? '  ' + (sig.pnl > 0 ? '+' : '') + sig.pnl + '%' : '');
     outEl.className    = 'sc-strip-out ' + (cssCls[sig.outcome] || 'neut');
     document.getElementById('sc-strip').classList.add('show');

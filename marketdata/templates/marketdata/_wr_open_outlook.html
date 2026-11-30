@@ -1,0 +1,150 @@
+{% load humanize %}{% comment %} War Room · Opening outlook — the first card on the page.
+   Gap call from news_predict_engine (News × Futures) + close→open news from
+   news_since_close. Display only: no signal, no order. Element ids nxf-* are
+   refreshed by buildNxf() in unified_setup.html. {% endcomment %}
+{% with p=wr_news_predict s=since_close %}
+<section class="sc oo {% if p.ok %}{% if 'UP' in p.direction %}oo-up{% elif 'DOWN' in p.direction %}oo-dn{% else %}oo-flat{% endif %}{% else %}oo-flat{% endif %}" id="wr-nxf" data-move="{{ p.predicted_move|default:0|stringformat:'s' }}" aria-label="Opening outlook">
+  <div class="oo-head">
+    <span class="oo-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3M5.6 5.6l2.1 2.1M3 12h3M18 12h3M16.3 7.7l2.1-2.1"/><path d="M7 16a5 5 0 0 1 10 0"/><path d="M2 20h20"/></svg></span>
+    <div class="oo-title">
+      <span class="sc-title">Opening outlook</span>
+      <small>{% if p.ok %}<span id="nxfHorizon">{{ p.horizon }}</span> · {% endif %}News × Futures{% if s %} · {{ s.window_label }}{% endif %}</small>
+    </div>
+    <button type="button" class="oo-refresh" onclick="nxfRefresh()" title="Refresh the opening outlook"><span aria-hidden="true">⟳</span> <span id="nxfUpdated">{{ p.updated|default:"—" }}</span></button>
+  </div>
+
+  <div class="oo-grid">
+    {# ── 1 · The call: gap up / flat / gap down ── #}
+    <div class="oo-cell oo-call">
+      <span class="oo-k">Expected open</span>
+      {% if p.ok %}
+      <div class="oo-dir" id="nxf-direction">{{ p.display_label|default:p.direction_label }}</div>
+      <div class="oo-move mono" id="nxf-move">{% if p.predicted_move > 0 %}+{% endif %}{{ p.predicted_move|floatformat:2 }}% move</div>
+      <div class="oo-gauge" role="img" aria-label="Predicted open {{ p.predicted_move|floatformat:2 }} percent on a scale from gap-down to gap-up">
+        <div class="oo-track"><i class="oo-zone"></i><span class="oo-marker" id="oo-marker"></span></div>
+        <div class="oo-scale"><span>Gap down</span><span>Flat</span><span>Gap up</span></div>
+      </div>
+      <p class="oo-call-note{% if p.display_conflict %} warn{% endif %}" id="nxf-note"{% if not p.display_note %} hidden{% endif %}>{{ p.display_note }}</p>
+      {% if wr_open_record %}<p class="oo-call-rec">Track record: gap call right {{ wr_open_record.hit }} of {{ wr_open_record.n }} opens{% if wr_open_record.mae is not None %} · average miss {{ wr_open_record.mae|floatformat:2 }}%{% endif %} · <a href="/marketdata/news/track-record/?index={{ index }}">details</a></p>{% endif %}
+      {% else %}
+      <div class="oo-dir">—</div>
+      <div class="oo-move" id="nxf-card-body">Prediction unavailable — {{ p.reason|default:"retrying…" }}</div>
+      {% endif %}
+    </div>
+
+    {# ── 3 · What the news since the close says ── #}
+    <div class="oo-cell">
+      <span class="oo-k">{% if s.mode == 'OPENED' %}News that set today's open{% else %}News since the close{% endif %}</span>
+      {% if s %}
+      <span class="oo-lean {% if s.lean == 'BULLISH' %}bullish{% elif s.lean == 'BEARISH' %}bearish{% else %}mixed{% endif %}">{% if s.lean == 'BULLISH' %}▲ Bullish news{% elif s.lean == 'BEARISH' %}▼ Bearish news{% elif s.lean == 'MIXED' %}● Mixed news{% else %}● No clear lean{% endif %}</span>
+      <div class="oo-split" role="img" aria-label="{{ s.counts.bear }} bearish and {{ s.counts.bull }} bullish of {{ s.counts.major }} major stories">
+        <i class="b" style="flex:{{ s.counts.bear|default:0 }}"></i><i class="u" style="flex:{{ s.counts.bull|default:0 }}"></i>
+      </div>
+      <div class="oo-counts"><b class="dn">▼ {{ s.counts.bear }}</b> bearish · <b class="up">▲ {{ s.counts.bull }}</b> bullish · {{ s.counts.major }} major</div>
+      {% else %}
+      <p class="oo-note">No close→open news window yet.</p>
+      {% endif %}
+    </div>
+    {# ── 2 · Global & Indian cues since India's close, each tagged with the side it helps ── #}
+    <div class="oo-cell oo-global">
+      <div class="oo-k-row">
+        <span class="oo-k">Global &amp; India cues since the close</span>
+        {% if p.favour_tally %}<span class="oo-tally" title="How many of these moves favour calls vs puts for {{ index }}"><b class="up">CE {{ p.favour_tally.CE }}</b> · <b class="dn">PE {{ p.favour_tally.PE }}</b></span>{% endif %}
+      </div>
+      {% if p.since_close_quotes %}
+      <div class="oo-quotes oo-quotes-lvl">
+        {% if p.gift_real %}
+        <div class="oo-q oo-q-gift" title="Real GIFT Nifty (NSE IX) from Upstox. {{ p.gift_real.ref }} at India's close → {{ p.gift_real.price }} now. Last trade {{ p.gift_real.at_label }} IST; GIFT reopens 6:30 AM IST on trading days. NIFTY usually opens near this % move.">
+          <span>GIFT Nifty <em class="oo-live-dot">live</em></span>
+          <b class="mono">{{ p.gift_real.price|floatformat:1|intcomma }}</b>
+          <em class="mono {% if p.gift_real.pts > 0 %}up{% elif p.gift_real.pts < 0 %}dn{% endif %}">{% if p.gift_real.pts > 0 %}+{% endif %}{{ p.gift_real.pts|floatformat:0 }} · {% if p.gift_real.pct > 0 %}+{% endif %}{{ p.gift_real.pct|floatformat:2 }}%</em>
+          <i class="oo-fav {% if p.gift_real.pct >= 0.2 %}ce{% elif p.gift_real.pct <= -0.2 %}pe{% else %}none{% endif %}">{% if p.gift_real.pct >= 0.2 %}CE ↑{% elif p.gift_real.pct <= -0.2 %}PE ↑{% else %}Neutral{% endif %}</i>
+          <small class="oo-q-us">last trade {{ p.gift_real.at_label }}{% if p.implied_us is not None %} · US-only est. {% if p.implied_us > 0 %}+{% endif %}{{ p.implied_us|floatformat:2 }}%{% endif %}</small>
+        </div>
+        {% elif p.open_est %}
+        <div class="oo-q oo-q-gift" title="Not the GIFT Nifty quote. Our estimate: {{ index }} close {{ p.open_est.close|intcomma }} × (½ × the US-futures move since India's close = {{ p.gift_nifty.pct|floatformat:2 }}%). Real GIFT Nifty (NSE IX) also prices news and Asia — check it before the open; it needs a paid feed to show here.">
+          <span>US-implied open{% if index != 'NIFTY' %} · {{ index }}{% endif %}</span>
+          <b class="mono">{{ p.open_est.level|intcomma }}</b>
+          <em class="mono {% if p.open_est.pts > 0 %}up{% elif p.open_est.pts < 0 %}dn{% endif %}">{% if p.open_est.pts > 0 %}+{% endif %}{{ p.open_est.pts }} · {% if p.gift_nifty.pct > 0 %}+{% endif %}{{ p.gift_nifty.pct|floatformat:2 }}%</em>
+          <i class="oo-fav {{ p.open_est.favours|default:'none'|lower }}">{% if p.open_est.favours %}{{ p.open_est.favours }} ↑{% else %}Neutral{% endif %}</i>
+        </div>
+        {% endif %}
+        {% for q in p.since_close_quotes %}
+        <div class="oo-q{% if q.group == 'oil' %} oo-q-oil{% endif %}" title="{{ q.name }}{% if q.note %} ({{ q.note }}){% endif %}: {{ q.ref }} → {{ q.price }}. {% if q.group == 'oil' %}Oil up = costlier imports = negative for Indian markets.{% elif q.group == 'fx' %}USD/INR up = weaker rupee = FII outflow risk.{% else %}Moves with the Indian open.{% endif %}">
+          <span>{% if q.name == 'S&P 500 fut' %}S&amp;P 500 fut{% elif q.name == 'Crude oil' %}WTI crude{% else %}{{ q.name }}{% endif %}</span>
+          <b class="mono">{% if q.inr %}₹{{ q.price|floatformat:0|intcomma }}{% elif q.group == 'oil' %}${{ q.price|floatformat:2 }}{% elif q.group == 'fx' %}₹{{ q.price|floatformat:2 }}{% else %}{{ q.price|floatformat:0|intcomma }}{% endif %}</b>
+          {% if q.pct_us is not None %}
+          {# US futures: headline = change since the US close, as market sites show it #}
+          <em class="mono {% if q.pct_us > 0 %}up{% elif q.pct_us < 0 %}dn{% endif %}">{% if q.chg_us > 0 %}+{% endif %}{{ q.chg_us|floatformat:0|intcomma }} · {% if q.pct_us > 0 %}+{% endif %}{{ q.pct_us|floatformat:2 }}%</em>
+          <i class="oo-fav {{ q.favours_us|default:'none'|lower }}">{% if q.favours_us %}{{ q.favours_us }} ↑{% else %}Neutral{% endif %}</i>
+          <small class="oo-q-us" title="Since India's close (Fri 3:30 PM IST) — includes Friday's US session, which happened after NSE shut.">since India close {% if q.pct > 0 %}+{% endif %}{{ q.pct|floatformat:2 }}%</small>
+          {% else %}
+          <em class="mono {% if q.favours == 'CE' %}up{% elif q.favours == 'PE' %}dn{% endif %}">{% if q.chg > 0 %}+{% endif %}{% if q.group == 'oil' and not q.inr or q.group == 'fx' %}{{ q.chg|floatformat:2 }}{% else %}{{ q.chg|floatformat:0|intcomma }}{% endif %} · {% if q.pct > 0 %}+{% endif %}{{ q.pct|floatformat:2 }}%</em>
+          <i class="oo-fav {{ q.favours|default:'none'|lower }}">{% if q.favours %}{{ q.favours }} ↑{% else %}Neutral{% endif %}</i>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      <p class="oo-note">US futures show the change since the US close, as market sites do (small line: since India's close, {{ p.futures_basis|cut:"since India close ("|cut:")" }}). Oil and the rupee show the change since India's close. US futures trade a little above the cash index, so their level is higher than a "Dow" CFD quote. MCX crude is its last session. <b class="up">CE ↑</b> = the move helps calls, <b class="dn">PE ↑</b> = helps puts — US / Asian markets up help CE; oil up and a weaker rupee help PE.</p>
+      {% elif p.ok %}
+      <div class="oo-quotes">
+        {% for name, q in p.futures.items %}{% if name == 'dow' or name == 'sp500' or name == 'nasdaq' %}
+        <div class="oo-q"><span>{% if name == 'dow' %}Dow fut{% elif name == 'sp500' %}S&amp;P fut{% else %}Nasdaq fut{% endif %}</span>{% if q.price %}<b class="mono">{{ q.price|floatformat:0|intcomma }}</b>{% endif %}<em class="mono {% if q.change_pct > 0 %}up{% elif q.change_pct < 0 %}dn{% endif %}">{% if q.change_pct is not None %}{% if q.change_pct > 0 %}+{% endif %}{{ q.change_pct|floatformat:2 }}% today{% else %}—{% endif %}</em></div>
+        {% endif %}{% endfor %}
+        <div class="oo-q oo-q-gift"><span{% if p.gift_nifty.is_estimate %} title="Estimated from the US-futures move — not the live GIFT Nifty quote"{% endif %}>GIFT Nifty{% if p.gift_nifty.is_estimate %} est.{% endif %}</span><b class="mono {% if p.gift_nifty.pct > 0 %}up{% elif p.gift_nifty.pct < 0 %}dn{% endif %}">{% if p.gift_nifty %}{% if p.gift_nifty.pct > 0 %}+{% endif %}{{ p.gift_nifty.pct|floatformat:2 }}%{% else %}—{% endif %}</b></div>
+      </div>
+      {% endif %}
+    </div>
+
+  </div>
+
+  {% if s.read.text %}<p class="oo-read">{{ s.read.text }}</p>{% endif %}
+
+  {# ── Running headline ticker (pauses on hover / focus; static if reduced motion) ── #}
+  {% if s.latest %}
+  <div class="oo-ticker" tabindex="0" aria-label="Major stories since the close">
+    <div class="oo-tape">
+      {% for dup in "ab" %}
+      <ul{% if forloop.counter == 2 %} aria-hidden="true"{% endif %}>
+        {% for a in s.latest %}
+        <li class="{% if a.sentiment == 'BULLISH' %}up{% elif a.sentiment == 'BEARISH' %}dn{% endif %}">
+          <span class="m">{% if a.sentiment == 'BULLISH' %}▲{% elif a.sentiment == 'BEARISH' %}▼{% else %}●{% endif %}</span>
+          {% if a.url %}<a href="{{ a.url }}" target="_blank" rel="noopener noreferrer"{% if forloop.parentloop.counter == 2 %} tabindex="-1"{% endif %}>{{ a.title }}</a>{% else %}{{ a.title }}{% endif %}
+          <small>{{ a.day }} {{ a.time }} · {{ a.source }}</small>
+        </li>
+        {% endfor %}
+      </ul>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  {% if p.ok %}
+  <div class="oo-foot">
+    <div class="oo-conf" title="How many of the engine's inputs (news, US futures, GIFT Nifty, news score, no opposing headline) point the same way — 50 plus 8 per agreeing input. Not a probability: see the gap-call track record above for how often the open call was right.">
+      <span class="oo-k">Inputs agree</span>
+      <div class="oo-bar"><i id="nxf-confbar" class="{% if p.conf_pct >= 60 %}hi{% elif p.conf_pct >= 45 %}mid{% else %}lo{% endif %}" style="width:{{ p.conf_pct }}%"></i></div>
+      <b class="mono" id="nxf-conf">{{ p.conf_pct }}%</b>
+    </div>
+    <span class="oo-opt {% if p.option == 'BUY_CE' %}up{% elif p.option == 'BUY_PE' %}dn{% elif p.option == 'STRADDLE' %}ac{% else %}wn{% endif %}" id="nxf-option">{{ p.option_label }}</span>
+    <span class="oo-sev" id="nxf-severity">{{ p.severity }} · Score {{ p.score }}/100</span>
+  </div>
+  <div class="oo-setup" id="nxf-setup-top">▶ {{ p.setup }}</div>
+  <details class="nxf-more">
+    <summary>Why — gates, takeaway &amp; headlines the engine read</summary>
+    <div id="nxf-gates" class="oo-gates">
+      {% for g in p.gates %}{% for k, v in p.gate_vals.items %}{% if k == g.key %}
+      <span class="nxf-gate {% if v %}ok{% else %}no{% endif %}" data-key="{{ k }}"><span>{{ g.label }}</span><b>{% if v %}✓{% else %}✗{% endif %}</b></span>
+      {% endif %}{% endfor %}{% endfor %}
+    </div>
+    <div id="nxf-takeaway" class="oo-take">{{ p.takeaway }}</div>
+    <div class="oo-heads">
+      <div><span class="oo-k up">▲ Bull headlines</span>{% for h in p.top_bulls %}<p>{{ h.title }} <small>({{ h.score }})</small></p>{% empty %}<p class="muted">None in window</p>{% endfor %}</div>
+      <div><span class="oo-k dn">▼ Bear headlines</span>{% for h in p.top_bears %}<p>{{ h.title }} <small>({{ h.score }})</small></p>{% empty %}<p class="muted">None in window</p>{% endfor %}</div>
+    </div>
+    <div id="nxf-setup" hidden>▶ {{ p.setup }}</div>
+  </details>
+  {% endif %}
+  {% if s %}<a class="oo-more" href="/marketdata/news/#nwSinceClose">All {{ s.counts.major }} major stories, themes and sectors →</a>{% endif %}
+</section>
+{% endwith %}

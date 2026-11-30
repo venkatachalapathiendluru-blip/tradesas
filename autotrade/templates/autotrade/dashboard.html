@@ -4,92 +4,92 @@
 <style>
   /* Greeting header */
   .dash-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px}
-  .dash-greeting{font-size:20px;font-weight:900;color:#e2e8f0}
-  .dash-date{font-size:11px;color:#4b5563;margin-top:3px}
+  .dash-greeting{font-size:20px;font-weight:900;color:var(--text,#e2e8f0)}
+  .dash-date{font-size:11px;color:var(--muted,#4b5563);margin-top:3px}
   .dash-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
   .dash-btn{padding:7px 14px;border-radius:7px;font-size:12px;font-weight:700;text-decoration:none;border:1px solid;transition:.15s;cursor:pointer;font-family:inherit}
-  .dash-btn.blue{background:rgba(59,130,246,.1);border-color:rgba(59,130,246,.25);color:#60a5fa}
-  .dash-btn.ghost{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.1);color:#6b7280}
+  .dash-btn.blue{background:rgba(59,130,246,.1);border-color:rgba(59,130,246,.25);color:light-dark(#1D4ED8,#60a5fa)}
+  .dash-btn.ghost{background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);border-color:var(--border-2,rgba(255,255,255,.1));color:var(--muted,#6b7280)}
   [data-theme="light"] .dash-btn.ghost{background:rgba(0,0,0,.03);border-color:rgba(0,0,0,.12);color:#374151}
 
   /* Market bar */
-  .mkt-bar{display:flex;gap:0;margin-bottom:18px;background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:11px;overflow:hidden}
-  .mkt-item{padding:10px 18px;display:flex;flex-direction:column;gap:3px;border-right:1px solid rgba(255,255,255,.05);flex:1;min-width:0}
+  .mkt-bar{display:flex;gap:0;margin-bottom:18px;background:var(--card,#111827);border:1px solid var(--border,rgba(255,255,255,.07));border-radius:11px;overflow:hidden}
+  .mkt-item{padding:10px 18px;display:flex;flex-direction:column;gap:3px;border-right:1px solid var(--border,rgba(255,255,255,.05));flex:1;min-width:0}
   .mkt-item:last-child{border-right:none}
-  .mkt-label{font-size:9px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:#4b5563}
-  .mkt-val{font-size:14px;font-weight:800;font-family:monospace;color:#e2e8f0;white-space:nowrap}
+  .mkt-label{font-size:9px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--muted,#4b5563)}
+  .mkt-val{font-size:14px;font-weight:800;font-family:monospace;color:var(--text,#e2e8f0);white-space:nowrap}
   .mkt-chg{font-size:10px;font-family:monospace;font-weight:700}
   .mkt-sentiment{background:rgba(34,197,94,.08);border-left:1px solid rgba(34,197,94,.2);padding:10px 18px;display:flex;flex-direction:column;gap:3px;min-width:120px}
 
   /* Alert */
   .alert-box{padding:10px 14px;border-radius:8px;font-size:12px;margin-bottom:14px;display:flex;align-items:center;gap:8px}
-  .alert-warn{background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.2);color:#f59e0b}
-  .alert-info{background:rgba(59,130,246,.07);border:1px solid rgba(59,130,246,.15);color:#93c5fd}
+  .alert-warn{background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.2);color:light-dark(#B45309,#f59e0b)}
+  .alert-info{background:rgba(59,130,246,.07);border:1px solid rgba(59,130,246,.15);color:light-dark(#1D4ED8,#93c5fd)}
 
   /* Two-column */
   .dash-grid{display:grid;grid-template-columns:1.15fr 1fr;gap:16px;margin-bottom:20px}
   @media(max-width:900px){.dash-grid{grid-template-columns:1fr}}
 
   /* Left: Overall P&L card */
-  .pnl-card{background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:13px;padding:20px;height:100%}
-  .pnl-tabs{display:flex;gap:0;border:1px solid rgba(255,255,255,.1);border-radius:8px;overflow:hidden;width:fit-content;margin-bottom:16px}
-  .pnl-tab{padding:5px 14px;font-size:11px;font-weight:700;cursor:pointer;background:transparent;border:none;color:#4b5563;font-family:inherit;transition:.15s}
-  .pnl-tab.active{background:rgba(59,130,246,.15);color:#60a5fa}
+  .pnl-card{background:var(--card,#111827);border:1px solid var(--border,rgba(255,255,255,.07));border-radius:13px;padding:20px;height:100%}
+  .pnl-tabs{display:flex;gap:0;border:1px solid var(--border-2,rgba(255,255,255,.1));border-radius:8px;overflow:hidden;width:fit-content;margin-bottom:16px}
+  .pnl-tab{padding:5px 14px;font-size:11px;font-weight:700;cursor:pointer;background:transparent;border:none;color:var(--muted,#4b5563);font-family:inherit;transition:.15s}
+  .pnl-tab.active{background:rgba(59,130,246,.15);color:light-dark(#1D4ED8,#60a5fa)}
   .pnl-big{font-size:30px;font-weight:900;font-family:monospace;margin-bottom:3px}
-  .pnl-meta{font-size:11px;color:#4b5563;margin-bottom:16px}
+  .pnl-meta{font-size:11px;color:var(--muted,#4b5563);margin-bottom:16px}
   .pnl-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:16px}
-  .pnl-kpi{background:#0f172a;border-radius:8px;padding:10px 12px}
+  .pnl-kpi{background:var(--card,#0f172a);border-radius:8px;padding:10px 12px}
   .pnl-kpi-v{font-size:14px;font-weight:800;font-family:monospace;margin-bottom:2px}
-  .pnl-kpi-l{font-size:9px;color:#4b5563;text-transform:uppercase;letter-spacing:.3px}
+  .pnl-kpi-l{font-size:9px;color:var(--muted,#4b5563);text-transform:uppercase;letter-spacing:.3px}
 
   /* Algo table */
   .atbl{width:100%;border-collapse:collapse;font-size:12px}
-  .atbl th{font-size:9px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:#374151;padding:7px 10px;border-bottom:1px solid rgba(255,255,255,.05);text-align:left;background:rgba(255,255,255,.015)}
-  .atbl td{padding:9px 10px;border-bottom:1px solid rgba(255,255,255,.03);vertical-align:middle}
+  .atbl th{font-size:9px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:light-dark(#374151,#64748B);padding:7px 10px;border-bottom:1px solid var(--border,rgba(255,255,255,.05));text-align:left;background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent)}
+  .atbl td{padding:9px 10px;border-bottom:1px solid var(--border,rgba(255,255,255,.03));vertical-align:middle}
   .atbl tr:last-child td{border-bottom:none}
-  .atbl tr:hover td{background:rgba(255,255,255,.015)}
+  .atbl tr:hover td{background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent)}
   .st-chip{font-size:9px;font-weight:800;padding:2px 8px;border-radius:4px;white-space:nowrap}
-  .st-chip.RUNNING{background:rgba(34,197,94,.1);color:#4ade80;border:1px solid rgba(34,197,94,.2)}
-  .st-chip.WAITING{background:rgba(245,158,11,.1);color:#fbbf24;border:1px solid rgba(245,158,11,.2)}
-  .st-chip.PAUSED{background:rgba(100,116,139,.1);color:#94a3b8;border:1px solid rgba(100,116,139,.2)}
-  .st-chip.STOPPED{background:rgba(239,68,68,.08);color:#f87171;border:1px solid rgba(239,68,68,.15)}
+  .st-chip.RUNNING{background:rgba(34,197,94,.1);color:light-dark(#047857,#4ade80);border:1px solid rgba(34,197,94,.2)}
+  .st-chip.WAITING{background:rgba(245,158,11,.1);color:light-dark(#B45309,#fbbf24);border:1px solid rgba(245,158,11,.2)}
+  .st-chip.PAUSED{background:rgba(100,116,139,.1);color:var(--text-3,#94a3b8);border:1px solid rgba(100,116,139,.2)}
+  .st-chip.STOPPED{background:rgba(239,68,68,.08);color:light-dark(#B91C1C,#f87171);border:1px solid rgba(239,68,68,.15)}
 
   /* Right: Deployed Algos panel */
-  .dep-panel{background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:13px;padding:20px;height:100%}
+  .dep-panel{background:var(--card,#111827);border:1px solid var(--border,rgba(255,255,255,.07));border-radius:13px;padding:20px;height:100%}
   .dep-panel-hdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:8px}
   .dep-ftabs{display:flex;gap:4px;flex-wrap:wrap}
-  .dep-ftab{font-size:10px;font-weight:700;padding:3px 10px;border-radius:6px;border:1px solid rgba(255,255,255,.08);background:transparent;color:#4b5563;cursor:pointer;font-family:inherit;transition:.15s}
-  .dep-ftab.active{background:rgba(59,130,246,.15);border-color:rgba(59,130,246,.3);color:#60a5fa}
-  .dep-pcard{background:#0f172a;border:1px solid rgba(255,255,255,.05);border-radius:9px;padding:12px;margin-bottom:8px}
+  .dep-ftab{font-size:10px;font-weight:700;padding:3px 10px;border-radius:6px;border:1px solid var(--border-2,rgba(255,255,255,.08));background:transparent;color:var(--muted,#4b5563);cursor:pointer;font-family:inherit;transition:.15s}
+  .dep-ftab.active{background:rgba(59,130,246,.15);border-color:rgba(59,130,246,.3);color:light-dark(#1D4ED8,#60a5fa)}
+  .dep-pcard{background:var(--card,#0f172a);border:1px solid var(--border,rgba(255,255,255,.05));border-radius:9px;padding:12px;margin-bottom:8px}
   .dep-pcard:last-child{margin-bottom:0}
   .dep-pc-top{display:flex;align-items:center;gap:9px;margin-bottom:9px}
-  .dep-pc-icon{width:32px;height:32px;border-radius:7px;background:linear-gradient(135deg,#1e3a8a,#1e40af);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:900;color:#60a5fa;font-family:monospace;flex-shrink:0}
-  .dep-pc-name{font-size:12px;font-weight:700;color:#e2e8f0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
-  .dep-pc-meta{font-size:9px;color:#4b5563}
+  .dep-pc-icon{width:32px;height:32px;border-radius:7px;background:linear-gradient(135deg,#1e3a8a,#1e40af);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:900;color:light-dark(#1D4ED8,#60a5fa);font-family:monospace;flex-shrink:0}
+  .dep-pc-name{font-size:12px;font-weight:700;color:var(--text,#e2e8f0);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+  .dep-pc-meta{font-size:9px;color:var(--muted,#4b5563)}
   .dep-pc-pnls{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-  .dep-pc-pnl{background:#0a0e1a;border-radius:5px;padding:6px 8px}
+  .dep-pc-pnl{background:var(--bg,#0a0e1a);border-radius:5px;padding:6px 8px}
   .dep-pc-pnl-v{font-size:13px;font-weight:800;font-family:monospace;margin-bottom:1px}
-  .dep-pc-pnl-l{font-size:8px;color:#4b5563;text-transform:uppercase;letter-spacing:.3px}
+  .dep-pc-pnl-l{font-size:8px;color:var(--muted,#4b5563);text-transform:uppercase;letter-spacing:.3px}
 
   /* Section tables */
-  .sec-card{background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:12px;margin-bottom:16px;overflow:hidden}
-  .sec-hdr{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid rgba(255,255,255,.05)}
-  .sec-title{font-size:10px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:#4b5563;font-family:monospace}
+  .sec-card{background:var(--card,#111827);border:1px solid var(--border,rgba(255,255,255,.07));border-radius:12px;margin-bottom:16px;overflow:hidden}
+  .sec-hdr{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border,rgba(255,255,255,.05))}
+  .sec-title{font-size:10px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--muted,#4b5563);font-family:monospace}
   .sec-count{font-size:9px;padding:2px 7px;border-radius:10px;font-weight:700}
-  .sc-open{background:rgba(59,130,246,.1);color:#60a5fa;border:1px solid rgba(59,130,246,.2)}
-  .sc-history{background:rgba(100,116,139,.1);color:#64748b;border:1px solid rgba(100,116,139,.15)}
+  .sc-open{background:rgba(59,130,246,.1);color:light-dark(#1D4ED8,#60a5fa);border:1px solid rgba(59,130,246,.2)}
+  .sc-history{background:rgba(100,116,139,.1);color:var(--muted,#64748b);border:1px solid rgba(100,116,139,.15)}
   .ttbl{width:100%;border-collapse:collapse;font-size:12px}
-  .ttbl th{font-size:9px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:#374151;padding:8px 12px;border-bottom:1px solid rgba(255,255,255,.05);text-align:left;background:rgba(255,255,255,.01)}
-  .ttbl td{padding:9px 12px;border-bottom:1px solid rgba(255,255,255,.04);vertical-align:middle}
+  .ttbl th{font-size:9px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:light-dark(#374151,#64748B);padding:8px 12px;border-bottom:1px solid var(--border,rgba(255,255,255,.05));text-align:left;background:color-mix(in srgb,var(--text,#FFFFFF) 1%,transparent)}
+  .ttbl td{padding:9px 12px;border-bottom:1px solid var(--border,rgba(255,255,255,.04));vertical-align:middle}
   .ttbl tr:last-child td{border-bottom:none}
-  .ttbl tr:hover td{background:rgba(255,255,255,.02)}
-  .ce{color:#22c55e;font-weight:700;font-family:monospace;font-size:10px}
-  .pe{color:#ef4444;font-weight:700;font-family:monospace;font-size:10px}
-  .ptag{font-size:8px;color:#f59e0b;background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.15);padding:1px 5px;border-radius:3px;font-family:monospace}
-  .ltag{font-size:8px;color:#ef4444;background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.15);padding:1px 5px;border-radius:3px;font-family:monospace}
-  .exit-btn{background:transparent;border:1px solid rgba(239,68,68,.3);color:#ef4444;padding:3px 10px;border-radius:5px;font-size:10px;cursor:pointer;transition:.15s}
+  .ttbl tr:hover td{background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent)}
+  .ce{color:light-dark(#15803D,#22c55e);font-weight:700;font-family:monospace;font-size:10px}
+  .pe{color:light-dark(#B91C1C,#ef4444);font-weight:700;font-family:monospace;font-size:10px}
+  .ptag{font-size:8px;color:light-dark(#B45309,#f59e0b);background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.15);padding:1px 5px;border-radius:3px;font-family:monospace}
+  .ltag{font-size:8px;color:light-dark(#B91C1C,#ef4444);background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.15);padding:1px 5px;border-radius:3px;font-family:monospace}
+  .exit-btn{background:transparent;border:1px solid rgba(239,68,68,.3);color:light-dark(#B91C1C,#ef4444);padding:3px 10px;border-radius:5px;font-size:10px;cursor:pointer;transition:.15s}
   .exit-btn:hover{background:rgba(239,68,68,.1)}
-  .no-t{text-align:center;padding:32px;color:#4b5563;font-size:12px}
+  .no-t{text-align:center;padding:32px;color:var(--muted,#4b5563);font-size:12px}
 
   /* Toggle */
   .tog-btn{width:44px;height:22px;border-radius:11px;border:none;cursor:pointer;position:relative;transition:background .2s;flex-shrink:0}
@@ -100,34 +100,34 @@
   /* Insights */
   .insight-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:20px}
   @media(max-width:700px){.insight-row{grid-template-columns:1fr}}
-  .ic{background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:16px}
+  .ic{background:var(--card,#111827);border:1px solid var(--border,rgba(255,255,255,.07));border-radius:12px;padding:16px}
 
   /* ── Groww-style Positions ─────────────────────────────────────── */
-  .gw-section{background:#0f172a;border:1px solid rgba(255,255,255,.07);border-radius:14px;margin-bottom:16px;overflow:hidden}
+  .gw-section{background:var(--card,#0f172a);border:1px solid var(--border,rgba(255,255,255,.07));border-radius:14px;margin-bottom:16px;overflow:hidden}
 
   /* Header */
   .gw-hdr{display:flex;align-items:center;justify-content:space-between;padding:14px 18px 12px;flex-wrap:wrap;gap:8px}
   .gw-hdr-left{display:flex;align-items:center;gap:10px}
-  .gw-hdr-title{font-size:14px;font-weight:800;color:#f1f5f9}
-  .gw-hdr-count{font-size:11px;font-weight:700;background:rgba(245,158,11,.12);color:#fbbf24;border:1px solid rgba(245,158,11,.2);padding:2px 8px;border-radius:20px}
+  .gw-hdr-title{font-size:14px;font-weight:800;color:var(--text,#f1f5f9)}
+  .gw-hdr-count{font-size:11px;font-weight:700;background:rgba(245,158,11,.12);color:light-dark(#B45309,#fbbf24);border:1px solid rgba(245,158,11,.2);padding:2px 8px;border-radius:20px}
   .gw-hdr-links{display:flex;gap:7px}
-  .gw-hdr-link{font-size:10px;font-weight:700;text-decoration:none;padding:5px 11px;border-radius:7px;border:1px solid rgba(255,255,255,.1);color:#94a3b8;background:rgba(255,255,255,.03);transition:.12s}
-  .gw-hdr-link:hover{border-color:rgba(59,130,246,.4);color:#60a5fa}
+  .gw-hdr-link{font-size:10px;font-weight:700;text-decoration:none;padding:5px 11px;border-radius:7px;border:1px solid var(--border-2,rgba(255,255,255,.1));color:var(--text-3,#94a3b8);background:color-mix(in srgb,var(--text,#FFFFFF) 3%,transparent);transition:.12s}
+  .gw-hdr-link:hover{border-color:rgba(59,130,246,.4);color:light-dark(#1D4ED8,#60a5fa)}
 
   /* Summary strip */
-  .gw-summary{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid rgba(255,255,255,.05);border-bottom:1px solid rgba(255,255,255,.05)}
+  .gw-summary{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--border,rgba(255,255,255,.05));border-bottom:1px solid var(--border,rgba(255,255,255,.05))}
   @media(max-width:580px){.gw-summary{grid-template-columns:1fr 1fr}}
-  .gw-sum-item{padding:12px 16px;border-right:1px solid rgba(255,255,255,.04)}
+  .gw-sum-item{padding:12px 16px;border-right:1px solid var(--border,rgba(255,255,255,.04))}
   .gw-sum-item:last-child{border-right:none}
-  .gw-sum-label{font-size:9px;font-weight:600;color:#4b5563;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px}
-  .gw-sum-val{font-size:15px;font-weight:800;font-family:monospace;color:#e2e8f0}
-  .gw-sum-val.profit{color:#22c55e}.gw-sum-val.loss{color:#ef4444}.gw-sum-val.blue{color:#60a5fa}
+  .gw-sum-label{font-size:9px;font-weight:600;color:var(--muted,#4b5563);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px}
+  .gw-sum-val{font-size:15px;font-weight:800;font-family:monospace;color:var(--text,#e2e8f0)}
+  .gw-sum-val.profit{color:light-dark(#15803D,#22c55e)}.gw-sum-val.loss{color:light-dark(#B91C1C,#ef4444)}.gw-sum-val.blue{color:light-dark(#1D4ED8,#60a5fa)}
 
   /* Position rows — Groww style */
   .gw-positions{padding:4px 0}
-  .gw-pos{display:flex;align-items:stretch;border-bottom:1px solid rgba(255,255,255,.04);transition:background .12s;cursor:default}
+  .gw-pos{display:flex;align-items:stretch;border-bottom:1px solid var(--border,rgba(255,255,255,.04));transition:background .12s;cursor:default}
   .gw-pos:last-child{border-bottom:none}
-  .gw-pos:hover{background:rgba(255,255,255,.02)}
+  .gw-pos:hover{background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent)}
   /* Left accent bar */
   .gw-pos-bar{width:4px;flex-shrink:0;border-radius:0 0 0 0}
   .gw-pos-bar.profit{background:#22c55e}.gw-pos-bar.loss{background:#ef4444}.gw-pos-bar.flat{background:#3b82f6}
@@ -135,70 +135,70 @@
   .gw-pos-body{flex:1;padding:14px 16px;display:flex;flex-direction:column;gap:8px;min-width:0}
   /* Row 1: name + LTP */
   .gw-pos-r1{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
-  .gw-pos-name{font-size:13px;font-weight:800;color:#f1f5f9;white-space:nowrap}
+  .gw-pos-name{font-size:13px;font-weight:800;color:var(--text,#f1f5f9);white-space:nowrap}
   .gw-pos-type{display:inline-flex;align-items:center;padding:1px 6px;border-radius:4px;font-size:9px;font-weight:800;margin-left:6px;vertical-align:middle}
-  .gw-pos-type.CE{background:rgba(34,197,94,.12);color:#4ade80;border:1px solid rgba(34,197,94,.2)}
-  .gw-pos-type.PE{background:rgba(239,68,68,.12);color:#f87171;border:1px solid rgba(239,68,68,.2)}
+  .gw-pos-type.CE{background:rgba(34,197,94,.12);color:light-dark(#047857,#4ade80);border:1px solid rgba(34,197,94,.2)}
+  .gw-pos-type.PE{background:rgba(239,68,68,.12);color:light-dark(#B91C1C,#f87171);border:1px solid rgba(239,68,68,.2)}
   .gw-pos-ltp-wrap{text-align:right;flex-shrink:0}
-  .gw-pos-ltp{font-size:15px;font-weight:900;font-family:monospace;color:#f1f5f9}
-  .gw-pos-ltp-label{font-size:9px;color:#4b5563;font-weight:600;text-transform:uppercase;letter-spacing:.3px}
+  .gw-pos-ltp{font-size:15px;font-weight:900;font-family:monospace;color:var(--text,#f1f5f9)}
+  .gw-pos-ltp-label{font-size:9px;color:var(--muted,#4b5563);font-weight:600;text-transform:uppercase;letter-spacing:.3px}
   /* Row 2: meta + pnl */
   .gw-pos-r2{display:flex;align-items:center;justify-content:space-between;gap:8px}
-  .gw-pos-meta{font-size:11px;color:#64748b;display:flex;gap:10px;flex-wrap:wrap}
+  .gw-pos-meta{font-size:11px;color:var(--muted,#64748b);display:flex;gap:10px;flex-wrap:wrap}
   .gw-pos-meta span{white-space:nowrap}
   .gw-pos-pnl-wrap{text-align:right;flex-shrink:0}
   .gw-pos-pnl{font-size:14px;font-weight:800;font-family:monospace}
-  .gw-pos-pnl.profit{color:#22c55e}.gw-pos-pnl.loss{color:#ef4444}.gw-pos-pnl.flat{color:#64748b}
+  .gw-pos-pnl.profit{color:light-dark(#15803D,#22c55e)}.gw-pos-pnl.loss{color:light-dark(#B91C1C,#ef4444)}.gw-pos-pnl.flat{color:var(--muted,#64748b)}
   .gw-pos-pnl-pct{font-size:10px;font-weight:700;padding:1px 6px;border-radius:4px;margin-left:5px;font-family:monospace}
-  .gw-pos-pnl-pct.profit{background:rgba(34,197,94,.1);color:#22c55e}
-  .gw-pos-pnl-pct.loss{background:rgba(239,68,68,.1);color:#ef4444}
-  .gw-pos-pnl-pct.flat{background:rgba(100,116,139,.1);color:#64748b}
+  .gw-pos-pnl-pct.profit{background:rgba(34,197,94,.1);color:light-dark(#15803D,#22c55e)}
+  .gw-pos-pnl-pct.loss{background:rgba(239,68,68,.1);color:light-dark(#B91C1C,#ef4444)}
+  .gw-pos-pnl-pct.flat{background:rgba(100,116,139,.1);color:var(--muted,#64748b)}
   /* Row 3: levels + progress + exit */
   .gw-pos-r3{display:flex;align-items:center;gap:10px}
   .gw-pos-pills{display:flex;gap:5px;flex-wrap:wrap;flex:1}
   .gw-pill{font-size:9px;font-weight:700;padding:2px 7px;border-radius:4px;font-family:monospace;white-space:nowrap}
-  .gw-pill-sl{background:rgba(239,68,68,.08);color:#f87171;border:1px solid rgba(239,68,68,.15)}
-  .gw-pill-t1{background:rgba(34,197,94,.08);color:#4ade80;border:1px solid rgba(34,197,94,.15)}
-  .gw-pill-entry{background:rgba(59,130,246,.08);color:#60a5fa;border:1px solid rgba(59,130,246,.15)}
-  .gw-pill-time{background:rgba(100,116,139,.07);color:#64748b;border:1px solid rgba(100,116,139,.1)}
+  .gw-pill-sl{background:rgba(239,68,68,.08);color:light-dark(#B91C1C,#f87171);border:1px solid rgba(239,68,68,.15)}
+  .gw-pill-t1{background:rgba(34,197,94,.08);color:light-dark(#047857,#4ade80);border:1px solid rgba(34,197,94,.15)}
+  .gw-pill-entry{background:rgba(59,130,246,.08);color:light-dark(#1D4ED8,#60a5fa);border:1px solid rgba(59,130,246,.15)}
+  .gw-pill-time{background:rgba(100,116,139,.07);color:var(--muted,#64748b);border:1px solid rgba(100,116,139,.1)}
   /* Progress bar */
   .gw-prog{flex:1;max-width:120px}
-  .gw-prog-track{height:4px;background:rgba(255,255,255,.06);border-radius:2px;position:relative;overflow:hidden}
+  .gw-prog-track{height:4px;background:color-mix(in srgb,var(--text,#FFFFFF) 6%,transparent);border-radius:2px;position:relative;overflow:hidden}
   .gw-prog-fill{height:100%;border-radius:2px;transition:width .4s ease}
   .gw-prog-fill.profit{background:linear-gradient(90deg,#16a34a,#22c55e)}
   .gw-prog-fill.loss{background:linear-gradient(90deg,#dc2626,#ef4444)}
-  .gw-prog-labels{display:flex;justify-content:space-between;font-size:8px;color:#374151;font-family:monospace;margin-top:2px}
+  .gw-prog-labels{display:flex;justify-content:space-between;font-size:8px;color:light-dark(#374151,#64748B);font-family:monospace;margin-top:2px}
   /* Exit button */
-  .gw-exit-btn{padding:5px 12px;border-radius:7px;font-size:10px;font-weight:700;cursor:pointer;border:1px solid rgba(239,68,68,.3);color:#ef4444;background:transparent;transition:.12s;font-family:inherit;white-space:nowrap;flex-shrink:0}
+  .gw-exit-btn{padding:5px 12px;border-radius:7px;font-size:10px;font-weight:700;cursor:pointer;border:1px solid rgba(239,68,68,.3);color:light-dark(#B91C1C,#ef4444);background:transparent;transition:.12s;font-family:inherit;white-space:nowrap;flex-shrink:0}
   .gw-exit-btn:hover{background:rgba(239,68,68,.1);border-color:#ef4444}
 
   /* Closed today rows */
-  .gw-closed{border-top:1px solid rgba(255,255,255,.05)}
-  .gw-closed-hdr{display:flex;align-items:center;justify-content:space-between;padding:9px 18px;border-bottom:1px solid rgba(255,255,255,.04)}
-  .gw-closed-hdr-title{font-size:9px;font-weight:700;color:#4b5563;text-transform:uppercase;letter-spacing:.6px}
-  .gw-closed-row{display:flex;align-items:center;gap:8px;padding:10px 18px;border-bottom:1px solid rgba(255,255,255,.03);font-size:11px}
+  .gw-closed{border-top:1px solid var(--border,rgba(255,255,255,.05))}
+  .gw-closed-hdr{display:flex;align-items:center;justify-content:space-between;padding:9px 18px;border-bottom:1px solid var(--border,rgba(255,255,255,.04))}
+  .gw-closed-hdr-title{font-size:9px;font-weight:700;color:var(--muted,#4b5563);text-transform:uppercase;letter-spacing:.6px}
+  .gw-closed-row{display:flex;align-items:center;gap:8px;padding:10px 18px;border-bottom:1px solid var(--border,rgba(255,255,255,.03));font-size:11px}
   .gw-closed-row:last-child{border-bottom:none}
   .gw-closed-inst{flex:1;min-width:0}
-  .gw-closed-name{font-size:12px;font-weight:700;color:#cbd5e1;font-family:monospace}
-  .gw-closed-meta{font-size:10px;color:#4b5563;margin-top:1px}
+  .gw-closed-name{font-size:12px;font-weight:700;color:var(--text-2,#cbd5e1);font-family:monospace}
+  .gw-closed-meta{font-size:10px;color:var(--muted,#4b5563);margin-top:1px}
   .gw-closed-pnl{text-align:right;flex-shrink:0}
   .gw-closed-pnl-val{font-size:13px;font-weight:800;font-family:monospace}
-  .gw-closed-pnl-val.profit{color:#22c55e}.gw-closed-pnl-val.loss{color:#ef4444}.gw-closed-pnl-val.flat{color:#64748b}
+  .gw-closed-pnl-val.profit{color:light-dark(#15803D,#22c55e)}.gw-closed-pnl-val.loss{color:light-dark(#B91C1C,#ef4444)}.gw-closed-pnl-val.flat{color:var(--muted,#64748b)}
   .gw-closed-reason{font-size:8px;font-weight:700;padding:1px 5px;border-radius:3px;margin-top:2px;display:inline-block}
-  .gw-closed-reason.TARGET{background:rgba(34,197,94,.1);color:#4ade80}
-  .gw-closed-reason.SL,.gw-closed-reason.TRAIL_SL{background:rgba(239,68,68,.1);color:#f87171}
-  .gw-closed-reason.MANUAL,.gw-closed-reason.EOD{background:rgba(100,116,139,.1);color:#64748b}
+  .gw-closed-reason.TARGET{background:rgba(34,197,94,.1);color:light-dark(#047857,#4ade80)}
+  .gw-closed-reason.SL,.gw-closed-reason.TRAIL_SL{background:rgba(239,68,68,.1);color:light-dark(#B91C1C,#f87171)}
+  .gw-closed-reason.MANUAL,.gw-closed-reason.EOD{background:rgba(100,116,139,.1);color:var(--muted,#64748b)}
 
   /* Empty state */
-  .gw-empty{padding:36px;text-align:center;color:#374151;font-size:12px;line-height:1.7}
-  .gw-empty a{color:#60a5fa;text-decoration:none}
+  .gw-empty{padding:36px;text-align:center;color:light-dark(#374151,#64748B);font-size:12px;line-height:1.7}
+  .gw-empty a{color:light-dark(#1D4ED8,#60a5fa);text-decoration:none}
 
   /* Legacy aliases (used in history table section) */
-  .ptag{font-size:8px;color:#f59e0b;background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.15);padding:1px 5px;border-radius:3px;font-family:monospace}
-  .ltag{font-size:8px;color:#ef4444;background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.15);padding:1px 5px;border-radius:3px;font-family:monospace}
-  .pt-exit-btn{padding:5px 13px;border-radius:6px;font-size:10px;font-weight:700;cursor:pointer;border:1px solid rgba(239,68,68,.35);color:#f87171;background:rgba(239,68,68,.06);transition:.15s;font-family:inherit}
+  .ptag{font-size:8px;color:light-dark(#B45309,#f59e0b);background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.15);padding:1px 5px;border-radius:3px;font-family:monospace}
+  .ltag{font-size:8px;color:light-dark(#B91C1C,#ef4444);background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.15);padding:1px 5px;border-radius:3px;font-family:monospace}
+  .pt-exit-btn{padding:5px 13px;border-radius:6px;font-size:10px;font-weight:700;cursor:pointer;border:1px solid rgba(239,68,68,.35);color:light-dark(#B91C1C,#f87171);background:rgba(239,68,68,.06);transition:.15s;font-family:inherit}
   .pt-exit-btn:hover{background:rgba(239,68,68,.14);border-color:#ef4444}
-  .pt-empty{text-align:center;padding:24px;color:#374151;font-size:12px}
+  .pt-empty{text-align:center;padding:24px;color:light-dark(#374151,#64748B);font-size:12px}
 </style>
 
 <!-- ══════════════════════════════════════════════════════════════
@@ -208,8 +208,8 @@
 <div style="display:flex;align-items:center;gap:12px;background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.2);border-radius:10px;padding:12px 16px;margin-bottom:14px;flex-wrap:wrap;">
   <span style="font-size:18px;">🔑</span>
   <div style="flex:1;">
-    <div style="font-size:12px;font-weight:800;color:#f87171;">Upstox Session Expired (UDAPI100016)</div>
-    <div style="font-size:11px;color:#6b7280;margin-top:2px;">Your access token has expired. Re-authenticate every morning before 9:15 AM to keep algo trading active.</div>
+    <div style="font-size:12px;font-weight:800;color:light-dark(#B91C1C,#f87171);">Upstox Session Expired (UDAPI100016)</div>
+    <div style="font-size:11px;color:var(--muted,#6b7280);margin-top:2px;">Your access token has expired. Re-authenticate every morning before 9:15 AM to keep algo trading active.</div>
   </div>
   <a href="{% url 'upstox_auth' %}" style="padding:8px 18px;border-radius:8px;background:#ef4444;color:#fff;font-size:12px;font-weight:700;text-decoration:none;white-space:nowrap;">🔒 Re-Auth Now</a>
 </div>
@@ -220,26 +220,26 @@
      ══════════════════════════════════════════════════════════════ -->
 <style>
 /* Setup Wizard */
-.setup-wizard{background:#0d1117;border:1px solid rgba(59,130,246,.15);border-radius:14px;padding:18px;margin-bottom:18px;}
+.setup-wizard{background:var(--card,#0d1117);border:1px solid rgba(59,130,246,.15);border-radius:14px;padding:18px;margin-bottom:18px;}
 .sw-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px;}
-.sw-title{font-size:14px;font-weight:900;color:#e2e8f0;display:flex;align-items:center;gap:8px;}
-.sw-progress{font-size:11px;color:#4b5563;}
-.sw-bar{height:4px;background:rgba(255,255,255,.06);border-radius:2px;overflow:hidden;margin-bottom:14px;}
+.sw-title{font-size:14px;font-weight:900;color:var(--text,#e2e8f0);display:flex;align-items:center;gap:8px;}
+.sw-progress{font-size:11px;color:var(--muted,#4b5563);}
+.sw-bar{height:4px;background:color-mix(in srgb,var(--text,#FFFFFF) 6%,transparent);border-radius:2px;overflow:hidden;margin-bottom:14px;}
 .sw-bar-fill{height:100%;border-radius:2px;background:linear-gradient(90deg,#2563eb,#22c55e);transition:width .5s ease;}
 .sw-steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;}
-.sw-step{background:#111827;border:1px solid rgba(255,255,255,.06);border-radius:10px;padding:12px;position:relative;transition:.15s;}
+.sw-step{background:var(--card,#111827);border:1px solid var(--border,rgba(255,255,255,.06));border-radius:10px;padding:12px;position:relative;transition:.15s;}
 .sw-step.done{border-color:rgba(34,197,94,.2);background:rgba(34,197,94,.03);}
 .sw-step.next{border-color:rgba(59,130,246,.3);background:rgba(59,130,246,.04);box-shadow:0 0 0 1px rgba(59,130,246,.15);}
-.sw-step-num{font-size:9px;font-weight:800;color:#374151;margin-bottom:6px;letter-spacing:.3px;}
-.sw-step.done .sw-step-num{color:#22c55e;}
-.sw-step.next .sw-step-num{color:#60a5fa;}
-.sw-step-label{font-size:11px;font-weight:700;color:#6b7280;margin-bottom:3px;}
-.sw-step.done .sw-step-label{color:#e2e8f0;}
-.sw-step.next .sw-step-label{color:#e2e8f0;}
-.sw-step-detail{font-size:9px;color:#374151;line-height:1.5;}
-.sw-step.done::before{content:'✓';position:absolute;top:8px;right:10px;font-size:11px;color:#22c55e;font-weight:900;}
-.sw-step.next::before{content:'→';position:absolute;top:8px;right:10px;font-size:11px;color:#60a5fa;font-weight:900;}
-.sw-step-cta{display:inline-block;margin-top:7px;font-size:10px;font-weight:700;color:#60a5fa;text-decoration:none;padding:3px 8px;border:1px solid rgba(59,130,246,.3);border-radius:5px;background:rgba(59,130,246,.08);}
+.sw-step-num{font-size:9px;font-weight:800;color:light-dark(#374151,#64748B);margin-bottom:6px;letter-spacing:.3px;}
+.sw-step.done .sw-step-num{color:light-dark(#15803D,#22c55e);}
+.sw-step.next .sw-step-num{color:light-dark(#1D4ED8,#60a5fa);}
+.sw-step-label{font-size:11px;font-weight:700;color:var(--muted,#6b7280);margin-bottom:3px;}
+.sw-step.done .sw-step-label{color:var(--text,#e2e8f0);}
+.sw-step.next .sw-step-label{color:var(--text,#e2e8f0);}
+.sw-step-detail{font-size:9px;color:light-dark(#374151,#64748B);line-height:1.5;}
+.sw-step.done::before{content:'✓';position:absolute;top:8px;right:10px;font-size:11px;color:light-dark(#15803D,#22c55e);font-weight:900;}
+.sw-step.next::before{content:'→';position:absolute;top:8px;right:10px;font-size:11px;color:light-dark(#1D4ED8,#60a5fa);font-weight:900;}
+.sw-step-cta{display:inline-block;margin-top:7px;font-size:10px;font-weight:700;color:light-dark(#1D4ED8,#60a5fa);text-decoration:none;padding:3px 8px;border:1px solid rgba(59,130,246,.3);border-radius:5px;background:rgba(59,130,246,.08);}
 .sw-step-cta:hover{background:rgba(59,130,246,.15);}
 
 /* Go Live button */
@@ -249,11 +249,11 @@
 .go-live-btn.ready:hover{background:linear-gradient(135deg,#15803d,#16a34a);box-shadow:0 6px 28px rgba(34,197,94,.4);}
 .go-live-btn.activate{background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;box-shadow:0 4px 20px rgba(37,99,235,.3);}
 .go-live-btn.activate:hover{opacity:.9;}
-.go-live-btn.virtual{background:rgba(100,116,139,.1);border:1px solid rgba(100,116,139,.2);color:#94a3b8;}
-.go-live-note{font-size:10px;color:#4b5563;line-height:1.6;}
+.go-live-btn.virtual{background:rgba(100,116,139,.1);border:1px solid rgba(100,116,139,.2);color:var(--text-3,#94a3b8);}
+.go-live-note{font-size:10px;color:var(--muted,#4b5563);line-height:1.6;}
 .live-indicator{display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:700;padding:4px 10px;border-radius:20px;}
-.live-indicator.live{background:rgba(239,68,68,.1);color:#f87171;border:1px solid rgba(239,68,68,.2);}
-.live-indicator.virtual{background:rgba(245,158,11,.08);color:#fbbf24;border:1px solid rgba(245,158,11,.15);}
+.live-indicator.live{background:rgba(239,68,68,.1);color:light-dark(#B91C1C,#f87171);border:1px solid rgba(239,68,68,.2);}
+.live-indicator.virtual{background:rgba(245,158,11,.08);color:light-dark(#B45309,#fbbf24);border:1px solid rgba(245,158,11,.15);}
 .live-dot{width:5px;height:5px;border-radius:50%;animation:pulse-dot 1.4s ease-in-out infinite;}
 @keyframes pulse-dot{0%,100%{opacity:1}50%{opacity:.3}}
 .live-indicator.live .live-dot{background:#ef4444;}
@@ -309,84 +309,84 @@
 </div>
 {% else %}
 <!-- All steps done — show compact status bar -->
-<div style="display:flex;align-items:center;gap:14px;background:#0d1117;border:1px solid rgba(34,197,94,.15);border-radius:10px;padding:12px 18px;margin-bottom:16px;flex-wrap:wrap;">
+<div style="display:flex;align-items:center;gap:14px;background:var(--card,#0d1117);border:1px solid rgba(34,197,94,.15);border-radius:10px;padding:12px 18px;margin-bottom:16px;flex-wrap:wrap;">
   <span style="font-size:16px;">✅</span>
   <div style="flex:1;">
-    <div style="font-size:12px;font-weight:800;color:#4ade80;">Algo Trading LIVE</div>
-    <div style="font-size:10px;color:#4b5563;margin-top:1px;">Broker connected · Algos deployed · Real orders active</div>
+    <div style="font-size:12px;font-weight:800;color:light-dark(#047857,#4ade80);">Algo Trading LIVE</div>
+    <div style="font-size:10px;color:var(--muted,#4b5563);margin-top:1px;">Broker connected · Algos deployed · Real orders active</div>
   </div>
   <span class="live-indicator live"><div class="live-dot"></div>LIVE</span>
-  <button onclick="switchVirtual()" style="padding:6px 14px;border-radius:7px;font-size:11px;font-weight:700;border:1px solid rgba(100,116,139,.2);background:transparent;color:#6b7280;cursor:pointer;font-family:inherit;">Pause to Virtual</button>
+  <button onclick="switchVirtual()" style="padding:6px 14px;border-radius:7px;font-size:11px;font-weight:700;border:1px solid rgba(100,116,139,.2);background:transparent;color:var(--muted,#6b7280);cursor:pointer;font-family:inherit;">Pause to Virtual</button>
 </div>
 {% endif %}
 
 <!-- ══════ TODAY'S SIGNAL STATUS CARD ══════ -->
 {% if today_signals %}
-<div style="background:#0d1117;border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:14px 18px;margin-bottom:16px">
+<div style="background:var(--card,#0d1117);border:1px solid var(--border-2,rgba(255,255,255,.08));border-radius:12px;padding:14px 18px;margin-bottom:16px">
   <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:6px">
-    <div style="font-size:10px;font-weight:900;color:#6b7280;letter-spacing:.8px;text-transform:uppercase">📡 Today's Signals</div>
+    <div style="font-size:10px;font-weight:900;color:var(--muted,#6b7280);letter-spacing:.8px;text-transform:uppercase">📡 Today's Signals</div>
     <div style="display:flex;align-items:center;gap:8px">
       {% if is_live and algo_enabled %}
-      <span style="font-size:9px;background:rgba(34,197,94,.1);color:#4ade80;border:1px solid rgba(34,197,94,.2);padding:2px 8px;border-radius:4px;font-weight:700">⚡ AUTO-EXECUTING</span>
+      <span style="font-size:9px;background:rgba(34,197,94,.1);color:light-dark(#047857,#4ade80);border:1px solid rgba(34,197,94,.2);padding:2px 8px;border-radius:4px;font-weight:700">⚡ AUTO-EXECUTING</span>
       {% elif algo_enabled %}
-      <span style="font-size:9px;background:rgba(245,158,11,.08);color:#fbbf24;border:1px solid rgba(245,158,11,.15);padding:2px 8px;border-radius:4px;font-weight:700">📄 PAPER MODE</span>
+      <span style="font-size:9px;background:rgba(245,158,11,.08);color:light-dark(#B45309,#fbbf24);border:1px solid rgba(245,158,11,.15);padding:2px 8px;border-radius:4px;font-weight:700">📄 PAPER MODE</span>
       {% else %}
-      <span style="font-size:9px;background:rgba(100,116,139,.08);color:#94a3b8;border:1px solid rgba(100,116,139,.15);padding:2px 8px;border-radius:4px;font-weight:700">🖐 MANUAL — You must place orders</span>
+      <span style="font-size:9px;background:rgba(100,116,139,.08);color:var(--text-3,#94a3b8);border:1px solid rgba(100,116,139,.15);padding:2px 8px;border-radius:4px;font-weight:700">🖐 MANUAL — You must place orders</span>
       {% endif %}
-      <a href="/marketdata/war-room/" style="font-size:9px;color:#60a5fa;text-decoration:none;font-weight:700">View Daily Setup →</a>
+      <a href="/marketdata/war-room/" style="font-size:9px;color:light-dark(#1D4ED8,#60a5fa);text-decoration:none;font-weight:700">View Daily Setup →</a>
     </div>
   </div>
 
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px">
     {% for idx, sig in today_signals.items %}
-    <div style="background:#111827;border:1px solid rgba({% if sig.direction == 'CE' %}34,197,94{% elif sig.direction == 'PE' %}239,68,68{% else %}100,116,139{% endif %},.18);border-radius:9px;padding:12px 14px">
+    <div style="background:var(--card,#111827);border:1px solid rgba({% if sig.direction == 'CE' %}34,197,94{% elif sig.direction == 'PE' %}239,68,68{% else %}100,116,139{% endif %},.18);border-radius:9px;padding:12px 14px">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
         <div style="display:flex;align-items:center;gap:6px">
-          <span style="font-size:11px;font-weight:900;color:#9ca3af">{{ idx }}</span>
-          <span style="font-size:9px;font-weight:800;padding:2px 7px;border-radius:4px;{% if sig.direction == 'CE' %}background:rgba(34,197,94,.1);color:#4ade80;border:1px solid rgba(34,197,94,.2){% elif sig.direction == 'PE' %}background:rgba(239,68,68,.1);color:#f87171;border:1px solid rgba(239,68,68,.2){% else %}background:rgba(100,116,139,.08);color:#94a3b8;border:1px solid rgba(100,116,139,.15){% endif %}">
+          <span style="font-size:11px;font-weight:900;color:var(--text-3,#9ca3af)">{{ idx }}</span>
+          <span style="font-size:9px;font-weight:800;padding:2px 7px;border-radius:4px;{% if sig.direction == 'CE' %}background:rgba(34,197,94,.1);color:light-dark(#047857,#4ade80);border:1px solid rgba(34,197,94,.2){% elif sig.direction == 'PE' %}background:rgba(239,68,68,.1);color:light-dark(#B91C1C,#f87171);border:1px solid rgba(239,68,68,.2){% else %}background:rgba(100,116,139,.08);color:var(--text-3,#94a3b8);border:1px solid rgba(100,116,139,.15){% endif %}">
             {% if sig.direction == 'CE' %}BUY CALL{% elif sig.direction == 'PE' %}BUY PUT{% else %}WAIT{% endif %}
           </span>
         </div>
-        <span style="font-size:8px;color:#4b5563">{{ sig.time }} IST</span>
+        <span style="font-size:8px;color:var(--muted,#4b5563)">{{ sig.time }} IST</span>
       </div>
 
       {% if sig.direction != 'WAIT' %}
       <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-bottom:8px">
-        <div style="background:rgba(255,255,255,.04);border-radius:5px;padding:4px 6px;text-align:center">
-          <div style="font-size:8px;color:#4b5563;margin-bottom:1px">STRIKE</div>
-          <div style="font-size:11px;font-weight:800;color:#e2e8f0;font-family:monospace">{{ sig.strike }}</div>
+        <div style="background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);border-radius:5px;padding:4px 6px;text-align:center">
+          <div style="font-size:8px;color:var(--muted,#4b5563);margin-bottom:1px">STRIKE</div>
+          <div style="font-size:11px;font-weight:800;color:var(--text,#e2e8f0);font-family:monospace">{{ sig.strike }}</div>
         </div>
         <div style="background:rgba(59,130,246,.06);border-radius:5px;padding:4px 6px;text-align:center">
-          <div style="font-size:8px;color:#4b5563;margin-bottom:1px">ENTRY</div>
-          <div style="font-size:9px;font-weight:800;color:#60a5fa;font-family:monospace">{{ sig.entry_lo|floatformat:0 }}-{{ sig.entry_hi|floatformat:0 }}</div>
+          <div style="font-size:8px;color:var(--muted,#4b5563);margin-bottom:1px">ENTRY</div>
+          <div style="font-size:9px;font-weight:800;color:light-dark(#1D4ED8,#60a5fa);font-family:monospace">{{ sig.entry_lo|floatformat:0 }}-{{ sig.entry_hi|floatformat:0 }}</div>
         </div>
         <div style="background:rgba(239,68,68,.06);border-radius:5px;padding:4px 6px;text-align:center">
-          <div style="font-size:8px;color:#4b5563;margin-bottom:1px">SL</div>
-          <div style="font-size:11px;font-weight:800;color:#f87171;font-family:monospace">{{ sig.sl|floatformat:0 }}</div>
+          <div style="font-size:8px;color:var(--muted,#4b5563);margin-bottom:1px">SL</div>
+          <div style="font-size:11px;font-weight:800;color:light-dark(#B91C1C,#f87171);font-family:monospace">{{ sig.sl|floatformat:0 }}</div>
         </div>
         <div style="background:rgba(34,197,94,.06);border-radius:5px;padding:4px 6px;text-align:center">
-          <div style="font-size:8px;color:#4b5563;margin-bottom:1px">T1</div>
-          <div style="font-size:11px;font-weight:800;color:#4ade80;font-family:monospace">{{ sig.t1|floatformat:0 }}</div>
+          <div style="font-size:8px;color:var(--muted,#4b5563);margin-bottom:1px">T1</div>
+          <div style="font-size:11px;font-weight:800;color:light-dark(#047857,#4ade80);font-family:monospace">{{ sig.t1|floatformat:0 }}</div>
         </div>
       </div>
 
       {# Execution instruction #}
       {% if is_live and algo_enabled %}
-      <div style="font-size:9px;color:#4ade80;display:flex;align-items:center;gap:5px">
+      <div style="font-size:9px;color:light-dark(#047857,#4ade80);display:flex;align-items:center;gap:5px">
         <span>⚡</span> Auto-placed at 9:15 AM · SL set immediately · EOD exit 3:28 PM
       </div>
       {% elif algo_enabled %}
-      <div style="font-size:9px;color:#fbbf24;display:flex;align-items:center;gap:5px">
-        <span>📄</span> Runs virtually · Monitor below · <a href="/autotrade/broker-setup/" style="color:#60a5fa">Go Live →</a>
+      <div style="font-size:9px;color:light-dark(#B45309,#fbbf24);display:flex;align-items:center;gap:5px">
+        <span>📄</span> Runs virtually · Monitor below · <a href="/autotrade/broker-setup/" style="color:light-dark(#1D4ED8,#60a5fa)">Go Live →</a>
       </div>
       {% else %}
-      <div style="background:rgba(239,68,68,.06);border:1px solid rgba(239,68,68,.12);border-radius:5px;padding:5px 8px;font-size:9px;color:#fca5a5;margin-top:2px">
+      <div style="background:rgba(239,68,68,.06);border:1px solid rgba(239,68,68,.12);border-radius:5px;padding:5px 8px;font-size:9px;color:light-dark(#B91C1C,#fca5a5);margin-top:2px">
         ⚠ Manual action needed — open your broker app and place this order.<br>
-        <span style="color:#6b7280">Search: <strong style="color:#9ca3af;font-family:monospace">{{ idx }} {{ sig.strike }} {{ sig.direction }}</strong></span>
+        <span style="color:var(--muted,#6b7280)">Search: <strong style="color:var(--text-3,#9ca3af);font-family:monospace">{{ idx }} {{ sig.strike }} {{ sig.direction }}</strong></span>
       </div>
       {% endif %}
       {% else %}
-      <div style="font-size:9px;color:#6b7280">No signal today — conditions not met. Check again after 9:15 AM.</div>
+      <div style="font-size:9px;color:var(--muted,#6b7280)">No signal today — conditions not met. Check again after 9:15 AM.</div>
       {% endif %}
     </div>
     {% endfor %}
@@ -408,7 +408,7 @@
   <div class="dash-actions">
     <div style="display:flex;align-items:center;gap:7px">
       <button class="tog-btn {% if profile.enabled %}on{% else %}off{% endif %}" id="togBtn" onclick="doToggle()"></button>
-      <span style="font-size:12px;color:#94a3b8" id="togLabel">{% if profile.enabled %}Enabled{% else %}Disabled{% endif %}</span>
+      <span style="font-size:12px;color:var(--text-3,#94a3b8)" id="togLabel">{% if profile.enabled %}Enabled{% else %}Disabled{% endif %}</span>
     </div>
     <a href="{% url 'autotrade:portfolio' %}" class="dash-btn blue">📊 Portfolio</a>
     <a href="{% url 'autotrade:settings' %}" class="dash-btn ghost">⚙ Settings</a>
@@ -420,42 +420,42 @@
   <div class="mkt-item">
     <div class="mkt-label">NIFTY</div>
     <div class="mkt-val" id="mktN">—</div>
-    <div class="mkt-chg" id="mktNc" style="color:#4b5563">—</div>
+    <div class="mkt-chg" id="mktNc" style="color:var(--muted,#4b5563)">—</div>
   </div>
   <div class="mkt-item">
     <div class="mkt-label">SENSEX</div>
     <div class="mkt-val" id="mktS">—</div>
-    <div class="mkt-chg" id="mktSc" style="color:#4b5563">—</div>
+    <div class="mkt-chg" id="mktSc" style="color:var(--muted,#4b5563)">—</div>
   </div>
   <div class="mkt-item">
     <div class="mkt-label">INDIA VIX</div>
     <div class="mkt-val" id="mktV">—</div>
-    <div class="mkt-chg" id="mktVc" style="color:#4b5563">—</div>
+    <div class="mkt-chg" id="mktVc" style="color:var(--muted,#4b5563)">—</div>
   </div>
   <div class="mkt-item">
     <div class="mkt-label">AutoTrade</div>
-    {% if profile.enabled %}{% if profile.paper_mode %}<div class="mkt-val" style="color:#f59e0b">PAPER</div><div class="mkt-chg" style="color:#f59e0b">Paper Mode</div>{% else %}<div class="mkt-val" style="color:#ef4444">LIVE</div><div class="mkt-chg" style="color:#ef4444">Live Trading</div>{% endif %}{% else %}<div class="mkt-val" style="color:#6b7280">OFF</div><div class="mkt-chg" style="color:#6b7280">Disabled</div>{% endif %}
+    {% if profile.enabled %}{% if profile.paper_mode %}<div class="mkt-val" style="color:light-dark(#B45309,#f59e0b)">PAPER</div><div class="mkt-chg" style="color:light-dark(#B45309,#f59e0b)">Paper Mode</div>{% else %}<div class="mkt-val" style="color:light-dark(#B91C1C,#ef4444)">LIVE</div><div class="mkt-chg" style="color:light-dark(#B91C1C,#ef4444)">Live Trading</div>{% endif %}{% else %}<div class="mkt-val" style="color:var(--muted,#6b7280)">OFF</div><div class="mkt-chg" style="color:var(--muted,#6b7280)">Disabled</div>{% endif %}
   </div>
   {% if profile.paper_mode %}
   <div class="mkt-item">
     <div class="mkt-label">Virtual Balance</div>
-    <div class="mkt-val" style="color:#60a5fa">₹{{ profile.virtual_balance|floatformat:0 }}</div>
-    <div class="mkt-chg" style="color:#4b5563">of ₹{{ profile.virtual_balance_initial|floatformat:0 }}</div>
+    <div class="mkt-val" style="color:light-dark(#1D4ED8,#60a5fa)">₹{{ profile.virtual_balance|floatformat:0 }}</div>
+    <div class="mkt-chg" style="color:var(--muted,#4b5563)">of ₹{{ profile.virtual_balance_initial|floatformat:0 }}</div>
   </div>
   {% else %}
   <div class="mkt-sentiment">
     <div class="mkt-label">Sentiment</div>
-    <div class="mkt-val" style="color:#4ade80;font-size:13px">Bullish 📈</div>
-    <div class="mkt-chg" style="color:#4b5563">Market</div>
+    <div class="mkt-val" style="color:light-dark(#047857,#4ade80);font-size:13px">Bullish 📈</div>
+    <div class="mkt-chg" style="color:var(--muted,#4b5563)">Market</div>
   </div>
   {% endif %}
 </div>
 
 {% if not profile.is_connected and not profile.paper_mode %}
-<div class="alert-box alert-warn">⚠ Live mode requires Upstox connected — <a href="{% url 'autotrade:settings' %}" style="color:#f59e0b;font-weight:700">connect in Settings</a>.</div>
+<div class="alert-box alert-warn">⚠ Live mode requires Upstox connected — <a href="{% url 'autotrade:settings' %}" style="color:light-dark(#B45309,#f59e0b);font-weight:700">connect in Settings</a>.</div>
 {% endif %}
 {% if profile.paper_mode %}
-<div class="alert-box alert-info">ℹ Running in <b>Paper Mode</b> — no real orders are placed. Go Live in <a href="{% url 'autotrade:settings' %}" style="color:#93c5fd;font-weight:700">Settings</a>.</div>
+<div class="alert-box alert-info">ℹ Running in <b>Paper Mode</b> — no real orders are placed. Go Live in <a href="{% url 'autotrade:settings' %}" style="color:light-dark(#1D4ED8,#93c5fd);font-weight:700">Settings</a>.</div>
 {% endif %}
 
 <!-- Two-column -->
@@ -465,7 +465,7 @@
   <div>
     <div class="pnl-card">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;gap:8px">
-        <div style="font-size:13px;font-weight:800;color:#e2e8f0">Overall Profit / Loss</div>
+        <div style="font-size:13px;font-weight:800;color:var(--text,#e2e8f0)">Overall Profit / Loss</div>
         <div class="pnl-tabs">
           <button class="pnl-tab {% if not profile.paper_mode %}active{% endif %}">📊 Live</button>
           <button class="pnl-tab {% if profile.paper_mode %}active{% endif %}">📄 Virtual</button>
@@ -480,15 +480,15 @@
         </div>
         <div class="pnl-kpi">
           <div class="pnl-kpi-v" style="color:{% if stats.running_pnl >= 0 %}#4ade80{% else %}#f87171{% endif %}">{% if stats.running_pnl >= 0 %}+{% endif %}₹{{ stats.running_pnl|floatformat:0 }}</div>
-          <div class="pnl-kpi-l">Running P&L</div>
+          <div class="pnl-kpi-l" title="Marked at the last quote — not an executable price">Running P&L · indicative</div>
         </div>
         <div class="pnl-kpi">
-          <div class="pnl-kpi-v" style="color:#60a5fa">{{ stats.active_deps }}</div>
+          <div class="pnl-kpi-v" style="color:light-dark(#1D4ED8,#60a5fa)">{{ stats.active_deps }}</div>
           <div class="pnl-kpi-l">Deployed Algos</div>
         </div>
       </div>
 
-      <div style="font-size:10px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;color:#374151;margin-bottom:8px">Algo Name</div>
+      <div style="font-size:10px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;color:light-dark(#374151,#64748B);margin-bottom:8px">Algo Name</div>
       {% if deployments %}
       <div style="overflow-x:auto">
         <table class="atbl">
@@ -499,10 +499,10 @@
             {% for dep in deployments %}
             <tr>
               <td>
-                <a href="{% if dep.algo_slug %}{% url 'autotrade:prebuilt_detail' dep.algo_slug %}{% else %}{% url 'autotrade:my_algos' %}{% endif %}" style="color:#e2e8f0;font-weight:700;text-decoration:none;font-size:12px">{{ dep.algo_name }}</a>
+                <a href="{% if dep.algo_slug %}{% url 'autotrade:prebuilt_detail' dep.algo_slug %}{% else %}{% url 'autotrade:my_algos' %}{% endif %}" style="color:var(--text,#e2e8f0);font-weight:700;text-decoration:none;font-size:12px">{{ dep.algo_name }}</a>
                 {% if dep.order_type == 'LIVE' %}<span class="ltag" style="margin-left:4px">LIVE</span>{% else %}<span class="ptag" style="margin-left:4px">VIRTUAL</span>{% endif %}
               </td>
-              <td style="font-family:monospace;color:#f59e0b;font-size:11px;font-weight:700">{{ dep.multiplier }}x</td>
+              <td style="font-family:monospace;color:light-dark(#B45309,#f59e0b);font-size:11px;font-weight:700">{{ dep.multiplier }}x</td>
               <td><span class="st-chip {{ dep.status }}">{{ dep.status }}</span></td>
               <td style="font-family:monospace;font-weight:800;font-size:13px;color:{% if dep.today_pnl >= 0 %}#4ade80{% else %}#f87171{% endif %}">{% if dep.today_pnl >= 0 %}+{% endif %}₹{{ dep.today_pnl|floatformat:0 }}</td>
             </tr>
@@ -511,8 +511,8 @@
         </table>
       </div>
       {% else %}
-      <div style="text-align:center;padding:24px;color:#4b5563;font-size:12px">
-        No algos deployed yet. <a href="{% url 'autotrade:prebuilt_overview' %}" style="color:#60a5fa;text-decoration:none;font-weight:700">Browse Marketplace →</a>
+      <div style="text-align:center;padding:24px;color:var(--muted,#4b5563);font-size:12px">
+        No algos deployed yet. <a href="{% url 'autotrade:prebuilt_overview' %}" style="color:light-dark(#1D4ED8,#60a5fa);text-decoration:none;font-weight:700">Browse Marketplace →</a>
       </div>
       {% endif %}
     </div>
@@ -522,8 +522,8 @@
   <div>
     <div class="dep-panel">
       <div class="dep-panel-hdr">
-        <div style="font-size:13px;font-weight:800;color:#e2e8f0">Deployed Algos</div>
-        <a href="{% url 'autotrade:my_algos' %}" style="font-size:10px;color:#60a5fa;text-decoration:none;font-weight:600">View All →</a>
+        <div style="font-size:13px;font-weight:800;color:var(--text,#e2e8f0)">Deployed Algos</div>
+        <a href="{% url 'autotrade:my_algos' %}" style="font-size:10px;color:light-dark(#1D4ED8,#60a5fa);text-decoration:none;font-weight:600">View All →</a>
       </div>
       <div class="dep-ftabs" style="margin-bottom:14px">
         <button class="dep-ftab active" onclick="filterDeps('ALL',this)">All</button>
@@ -556,9 +556,9 @@
         </div>
         {% endfor %}
       {% else %}
-        <div style="text-align:center;padding:40px 20px;color:#4b5563;font-size:12px">
+        <div style="text-align:center;padding:40px 20px;color:var(--muted,#4b5563);font-size:12px">
           <div style="font-size:36px;margin-bottom:10px">🤖</div>
-          No algos deployed yet.<br><a href="{% url 'autotrade:prebuilt_overview' %}" style="color:#60a5fa;text-decoration:none;font-weight:700">Browse Marketplace →</a>
+          No algos deployed yet.<br><a href="{% url 'autotrade:prebuilt_overview' %}" style="color:light-dark(#1D4ED8,#60a5fa);text-decoration:none;font-weight:700">Browse Marketplace →</a>
         </div>
       {% endif %}
     </div>
@@ -572,7 +572,7 @@
     <div class="gw-hdr-left">
       <div class="gw-hdr-title">Positions</div>
       <span class="gw-hdr-count">{{ paper_open|length }} Open</span>
-      <span style="font-size:10px;color:#4b5563">· Paper</span>
+      <span style="font-size:10px;color:var(--muted,#4b5563)">· Paper</span>
     </div>
     <div class="gw-hdr-links">
       <a href="/marketdata/war-room/" class="gw-hdr-link">+ Signal</a>
@@ -587,7 +587,7 @@
       <div class="gw-sum-val blue">₹{{ paper_stats.invested|default:"0"|floatformat:0 }}</div>
     </div>
     <div class="gw-sum-item">
-      <div class="gw-sum-label">Running P&L</div>
+      <div class="gw-sum-label" title="Marked at the last quote — not an executable price">Running P&L · indicative</div>
       <div class="gw-sum-val {% if paper_stats.running_pnl >= 0 %}profit{% else %}loss{% endif %}">
         {% if paper_stats.running_pnl >= 0 %}+{% endif %}₹{{ paper_stats.running_pnl|floatformat:0 }}
       </div>
@@ -713,8 +713,8 @@
 {% if live_open %}
 <div class="sec-card" style="border-color:rgba(239,68,68,.2)">
   <div class="sec-hdr" style="background:rgba(239,68,68,.03)">
-    <div class="sec-title" style="color:#f87171">⚡ Live Open Positions</div>
-    <span class="sec-count" style="background:rgba(239,68,68,.1);color:#f87171;border-color:rgba(239,68,68,.2)">{{ live_open|length }}</span>
+    <div class="sec-title" style="color:light-dark(#B91C1C,#f87171)">⚡ Live Open Positions</div>
+    <span class="sec-count" style="background:rgba(239,68,68,.1);color:light-dark(#B91C1C,#f87171);border-color:rgba(239,68,68,.2)">{{ live_open|length }}</span>
   </div>
   <div style="overflow-x:auto">
     <table class="ttbl">
@@ -724,14 +724,14 @@
         <tr id="tr-{{ t.id }}">
           <td>
             <span class="{% if t.option_type == 'CE' %}ce{% else %}pe{% endif %}">{{ t.option_type }}</span>
-            <span style="font-weight:700;color:#e2e8f0;margin-left:5px">{{ t.index }}</span>
-            <span style="font-family:monospace;color:#9ca3af;margin-left:3px">{{ t.strike }}</span>
-            <div style="font-size:10px;color:#374151;margin-top:1px">{{ t.lots }}L × {{ t.lot_size }} · OID {{ t.buy_order_id }}</div>
+            <span style="font-weight:700;color:var(--text,#e2e8f0);margin-left:5px">{{ t.index }}</span>
+            <span style="font-family:monospace;color:var(--text-3,#9ca3af);margin-left:3px">{{ t.strike }}</span>
+            <div style="font-size:10px;color:light-dark(#374151,#64748B);margin-top:1px">{{ t.lots }}L × {{ t.lot_size }} · OID {{ t.buy_order_id }}</div>
           </td>
-          <td style="font-family:monospace;color:#60a5fa;font-weight:700">₹{{ t.entry_price }}</td>
-          <td style="font-family:monospace;color:#f87171">₹{{ t.sl_price }}</td>
-          <td style="font-family:monospace;color:#4ade80">₹{{ t.target_price }}</td>
-          <td style="font-size:11px;color:#4b5563">{{ t.created_at|date:"d M H:i" }}</td>
+          <td style="font-family:monospace;color:light-dark(#1D4ED8,#60a5fa);font-weight:700">₹{{ t.entry_price }}</td>
+          <td style="font-family:monospace;color:light-dark(#B91C1C,#f87171)">₹{{ t.sl_price }}</td>
+          <td style="font-family:monospace;color:light-dark(#047857,#4ade80)">₹{{ t.target_price }}</td>
+          <td style="font-size:11px;color:var(--muted,#4b5563)">{{ t.created_at|date:"d M H:i" }}</td>
           <td><button class="exit-btn" onclick="exitT({{ t.id }},this)">Exit</button></td>
         </tr>
         {% endfor %}
@@ -747,8 +747,8 @@
     <div class="sec-title">Trade History</div>
     <div style="display:flex;gap:6px">
       <span id="hist-tab-all" class="sec-count sc-history" style="cursor:pointer" onclick="filterHist('all',this)">All</span>
-      <span id="hist-tab-paper" class="sec-count" style="cursor:pointer;background:rgba(245,158,11,.08);color:#fbbf24;border:1px solid rgba(245,158,11,.15)" onclick="filterHist('paper',this)">📋 Paper</span>
-      <span id="hist-tab-live" class="sec-count" style="cursor:pointer;background:rgba(239,68,68,.06);color:#f87171;border:1px solid rgba(239,68,68,.12)" onclick="filterHist('live',this)">⚡ Live</span>
+      <span id="hist-tab-paper" class="sec-count" style="cursor:pointer;background:rgba(245,158,11,.08);color:light-dark(#B45309,#fbbf24);border:1px solid rgba(245,158,11,.15)" onclick="filterHist('paper',this)">📋 Paper</span>
+      <span id="hist-tab-live" class="sec-count" style="cursor:pointer;background:rgba(239,68,68,.06);color:light-dark(#B91C1C,#f87171);border:1px solid rgba(239,68,68,.12)" onclick="filterHist('live',this)">⚡ Live</span>
     </div>
   </div>
   {% if closed_trades %}
@@ -760,15 +760,15 @@
         <tr data-mode="{% if t.paper_trade %}paper{% else %}live{% endif %}">
           <td>
             <span class="{% if t.option_type == 'CE' %}ce{% else %}pe{% endif %}">{{ t.option_type }}</span>
-            <span style="font-weight:700;color:#e2e8f0;margin-left:5px">{{ t.index }}</span>
-            <span style="font-family:monospace;color:#9ca3af;margin-left:3px">{{ t.strike }}</span>
+            <span style="font-weight:700;color:var(--text,#e2e8f0);margin-left:5px">{{ t.index }}</span>
+            <span style="font-family:monospace;color:var(--text-3,#9ca3af);margin-left:3px">{{ t.strike }}</span>
           </td>
-          <td style="font-family:monospace;color:#6b7280">₹{{ t.entry_price }}</td>
-          <td style="font-family:monospace;color:#9ca3af">₹{{ t.exit_price|default:"—" }}</td>
-          <td>{% if t.pnl >= 0 %}<span style="color:#22c55e;font-family:monospace;font-weight:700">+₹{{ t.pnl|floatformat:0 }}</span>{% else %}<span style="color:#ef4444;font-family:monospace;font-weight:700">₹{{ t.pnl|floatformat:0 }}</span>{% endif %}</td>
+          <td style="font-family:monospace;color:var(--muted,#6b7280)">₹{{ t.entry_price }}</td>
+          <td style="font-family:monospace;color:var(--text-3,#9ca3af)">₹{{ t.exit_price|default:"—" }}</td>
+          <td>{% if t.pnl >= 0 %}<span style="color:light-dark(#15803D,#22c55e);font-family:monospace;font-weight:700">+₹{{ t.pnl|floatformat:0 }}</span>{% else %}<span style="color:light-dark(#B91C1C,#ef4444);font-family:monospace;font-weight:700">₹{{ t.pnl|floatformat:0 }}</span>{% endif %}</td>
           <td style="font-size:10px;font-family:monospace;color:{% if t.exit_reason == 'TARGET' %}#22c55e{% elif t.exit_reason == 'SL' or t.exit_reason == 'TRAIL_SL' %}#ef4444{% else %}#6b7280{% endif %}">{{ t.exit_reason }}</td>
           <td>{% if t.paper_trade %}<span class="ptag">PAPER</span>{% else %}<span class="ltag">LIVE</span>{% endif %}</td>
-          <td style="font-size:11px;color:#374151">{{ t.created_at|date:"d M H:i" }}</td>
+          <td style="font-size:11px;color:light-dark(#374151,#64748B)">{{ t.created_at|date:"d M H:i" }}</td>
         </tr>
         {% endfor %}
       </tbody>
@@ -781,46 +781,46 @@
 
 <!-- Insights -->
 {% if stats.total > 0 %}
-<div style="font-size:13px;font-weight:800;color:#e2e8f0;margin-bottom:12px">📊 Insights</div>
+<div style="font-size:13px;font-weight:800;color:var(--text,#e2e8f0);margin-bottom:12px">📊 Insights</div>
 <div class="insight-row">
   <div class="ic">
-    <div style="font-size:10px;color:#4b5563;text-transform:uppercase;letter-spacing:.5px;margin-bottom:12px;font-weight:700">Win / Loss Split</div>
+    <div style="font-size:10px;color:var(--muted,#4b5563);text-transform:uppercase;letter-spacing:.5px;margin-bottom:12px;font-weight:700">Win / Loss Split</div>
     <div style="display:flex;align-items:center;gap:14px">
       <canvas id="donut" width="72" height="72" style="flex-shrink:0"></canvas>
       <div style="flex:1">
         <div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:7px">
-          <span style="color:#22c55e">✓ {{ stats.wins }} wins</span>
-          <span style="color:#ef4444">✗ {{ stats.losses }} losses</span>
+          <span style="color:light-dark(#15803D,#22c55e)">✓ {{ stats.wins }} wins</span>
+          <span style="color:light-dark(#B91C1C,#ef4444)">✗ {{ stats.losses }} losses</span>
         </div>
         <div style="height:5px;border-radius:3px;background:rgba(239,68,68,.2);overflow:hidden;margin-bottom:5px">
           <div style="height:100%;width:{{ stats.win_rate }}%;background:linear-gradient(90deg,#22c55e,#4ade80);border-radius:3px"></div>
         </div>
-        <div style="font-size:12px;font-weight:700;color:#e2e8f0">{{ stats.win_rate }}% Win Rate</div>
-        <div style="font-size:10px;color:#4b5563;margin-top:2px">{{ stats.total }} total trades</div>
+        <div style="font-size:12px;font-weight:700;color:var(--text,#e2e8f0)">{{ stats.win_rate }}% Win Rate</div>
+        <div style="font-size:10px;color:var(--muted,#4b5563);margin-top:2px">{{ stats.total }} total trades</div>
       </div>
     </div>
   </div>
   <div class="ic">
-    <div style="font-size:10px;color:#4b5563;text-transform:uppercase;letter-spacing:.5px;margin-bottom:14px;font-weight:700">Performance Summary</div>
+    <div style="font-size:10px;color:var(--muted,#4b5563);text-transform:uppercase;letter-spacing:.5px;margin-bottom:14px;font-weight:700">Performance Summary</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
       <div>
-        <div style="font-size:10px;color:#4b5563;margin-bottom:3px">Today P&L</div>
+        <div style="font-size:10px;color:var(--muted,#4b5563);margin-bottom:3px">Today P&L</div>
         <div style="font-size:16px;font-weight:800;font-family:monospace;color:{% if stats.daily_pnl >= 0 %}#4ade80{% else %}#f87171{% endif %}">{% if stats.daily_pnl >= 0 %}+{% endif %}₹{{ stats.daily_pnl|floatformat:0 }}</div>
       </div>
       <div>
-        <div style="font-size:10px;color:#4b5563;margin-bottom:3px">All-time P&L</div>
+        <div style="font-size:10px;color:var(--muted,#4b5563);margin-bottom:3px">All-time P&L</div>
         <div style="font-size:16px;font-weight:800;font-family:monospace;color:{% if stats.total_pnl >= 0 %}#4ade80{% else %}#f87171{% endif %}">{% if stats.total_pnl >= 0 %}+{% endif %}₹{{ stats.total_pnl|floatformat:0 }}</div>
       </div>
       <div>
-        <div style="font-size:10px;color:#4b5563;margin-bottom:3px">Daily Limit Used</div>
-        <div style="height:4px;background:rgba(255,255,255,.06);border-radius:2px;overflow:hidden;margin-top:4px">
+        <div style="font-size:10px;color:var(--muted,#4b5563);margin-bottom:3px">Daily Limit Used</div>
+        <div style="height:4px;background:color-mix(in srgb,var(--text,#FFFFFF) 6%,transparent);border-radius:2px;overflow:hidden;margin-top:4px">
           <div style="height:100%;border-radius:2px;background:#ef4444;width:{% if stats.daily_pnl < 0 %}{% widthratio stats.daily_pnl_abs profile.daily_loss_limit 100 %}{% else %}0{% endif %}%"></div>
         </div>
-        <div style="font-size:10px;color:#4b5563;margin-top:4px">₹{{ profile.daily_loss_limit }} limit</div>
+        <div style="font-size:10px;color:var(--muted,#4b5563);margin-top:4px">₹{{ profile.daily_loss_limit }} limit</div>
       </div>
       <div>
-        <div style="font-size:10px;color:#4b5563;margin-bottom:3px">Winners / Losers</div>
-        <div style="font-size:13px;font-weight:800;font-family:monospace"><span style="color:#22c55e">{{ stats.wins }}</span><span style="color:#374151"> / </span><span style="color:#ef4444">{{ stats.losses }}</span></div>
+        <div style="font-size:10px;color:var(--muted,#4b5563);margin-bottom:3px">Winners / Losers</div>
+        <div style="font-size:13px;font-weight:800;font-family:monospace"><span style="color:light-dark(#15803D,#22c55e)">{{ stats.wins }}</span><span style="color:light-dark(#374151,#64748B)"> / </span><span style="color:light-dark(#B91C1C,#ef4444)">{{ stats.losses }}</span></div>
       </div>
     </div>
   </div>
@@ -920,7 +920,9 @@ function getCookie(n){let v=document.cookie.match("(^|;) ?"+n+"=([^;]*)(;|$)");r
 fetch('/marketdata/api/kpi/').then(r=>r.json()).then(d=>{
   if(d.nifty_spot){const v=parseFloat(d.nifty_spot);document.getElementById('mktN').textContent='₹'+v.toLocaleString('en-IN',{maximumFractionDigits:2});}
   if(d.sensex_spot){const v=parseFloat(d.sensex_spot);document.getElementById('mktS').textContent='₹'+v.toLocaleString('en-IN',{maximumFractionDigits:2});}
-  if(d.vix){const v=parseFloat(d.vix);document.getElementById('mktV').textContent=v.toFixed(2);document.getElementById('mktVc').style.color=v<15?'#4ade80':v<20?'#f59e0b':'#f87171';}
+  // Only a current VIX (vix_status 'available') is a number with a low/high colour.
+  if(d.vix_status==='available'&&d.vix>0){const v=parseFloat(d.vix);document.getElementById('mktV').textContent=v.toFixed(2);document.getElementById('mktVc').style.color=v<15?'#4ade80':v<20?'#f59e0b':'#f87171';}
+  else{document.getElementById('mktV').textContent='N/A';document.getElementById('mktV').title='India VIX '+(d.vix_status||'unavailable');}
 }).catch(()=>{});
 </script>
 {% endblock %}

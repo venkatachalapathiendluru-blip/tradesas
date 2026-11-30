@@ -42,9 +42,11 @@ class _FakeEngine:
         confidence="HIGH",
         signal_ref="",
         idempotency_key="",
+        target1_price=None,
     ):
         self.calls.append(
             dict(
+                target1_price=target1_price,
                 instrument_key=instrument_key,
                 lot_size=lot_size,
                 index=index,

@@ -25,6 +25,20 @@ class UserProfile(models.Model):
     # Quick-login PIN (hashed) — 4-8 chars, set by user in Profile → Settings
     login_pin_hash = models.CharField(max_length=256, blank=True, null=True)
     login_pin_enabled = models.BooleanField(default=False)
+    # Notification preferences (Trader Profile → Notifications). Critical
+    # safety alerts (positions that could not be closed) ignore these.
+    notify_signals = models.BooleanField(
+        default=True, help_text="Telegram signal broadcasts (entries, SL/target hits)"
+    )
+    notify_telegram = models.BooleanField(
+        default=True, help_text="Master switch for all non-critical Telegram messages"
+    )
+    notify_morning_digest = models.BooleanField(
+        default=True, help_text="9 AM morning digest email"
+    )
+    notify_order_alerts = models.BooleanField(
+        default=True, help_text="Telegram message when own AutoTrade opens / closes"
+    )
 
     def set_login_pin(self, raw_pin):
         self.login_pin_hash = make_password(raw_pin)
@@ -65,6 +79,26 @@ class TrialGuard(models.Model):
 
     def __str__(self):
         return f"TrialGuard({self.user.email}, flagged={self.flagged})"
+
+
+def entitled_user_ids():
+    """IDs of active users with full (Pro) access: a paid plan or a running
+    trial (Subscription.is_active), plus every superuser/staff account even
+    without a Subscription row. Alert fan-outs used raw status="active" +
+    plan in (monthly, yearly) filters, which dropped trial, lifetime, daily
+    and institutional subscribers and admins."""
+    ids = set(
+        User.objects.filter(is_active=True)
+        .filter(models.Q(is_superuser=True) | models.Q(is_staff=True))
+        .values_list("id", flat=True)
+    )
+    for sub in Subscription.objects.select_related("user").filter(user__is_active=True):
+        try:
+            if sub.is_active:
+                ids.add(sub.user_id)
+        except Exception:
+            continue
+    return ids
 
 
 class Subscription(models.Model):
@@ -350,6 +384,44 @@ class TradeSignal(models.Model):
     atm = models.IntegerField()
     strike = models.IntegerField()
 
+    # ── Immutable exact-contract identity (forensic audit 2026-09-17) ───
+    # The signal is only actionable against ONE specific expiry/key. Without
+    # these fields a later consumer (resolution, paper auto-fill, UI quote)
+    # cannot prove it is looking at the same contract that generated the
+    # entry/target levels. Index+strike+side alone is NOT full identity.
+    expiry = models.DateField(
+        null=True, blank=True, db_index=True,
+        help_text="Exact contract expiry (IST date) the signal levels were built for",
+    )
+    exchange_segment = models.CharField(
+        max_length=16, blank=True, default="",
+        help_text="NSE_FO or BSE_FO — unambiguous exchange/segment",
+    )
+    instrument_key = models.CharField(
+        max_length=64, blank=True, default="", db_index=True,
+        help_text="Exact immutable instrument key (e.g. NSE_FO|69797) at generation",
+    )
+    lot_size = models.IntegerField(
+        null=True, blank=True,
+        help_text="Contract lot size in force at signal generation time",
+    )
+    # Accepted-premium quote provenance: when was the exact quote that the
+    # entry/target levels were computed from actually observed, and how old
+    # was the carrier cache at that instant. This is what makes the
+    # signal → buyer_setup → entry → exit chain auditable.
+    quote_observed_at = models.DateTimeField(
+        null=True, blank=True,
+        help_text="Instant the accepted premium quote was observed (payload time)",
+    )
+    quote_age_s = models.FloatField(
+        null=True, blank=True,
+        help_text="Cache-wrapper refresh age in seconds at generation",
+    )
+    quote_source = models.CharField(
+        max_length=32, blank=True, default="",
+        help_text="Quote source label (upstox / angelone / …)", 
+    )
+
     entry_lo = models.FloatField()
     entry_hi = models.FloatField()
     target1 = models.FloatField()
@@ -370,7 +442,8 @@ class TradeSignal(models.Model):
     is_sent_telegram = models.BooleanField(default=False)
 
     # Signal type — MAIN (swing, 1-session hold) or SCALP (quick 10–20 pt, 15 min)
-    SIGNAL_TYPE_CHOICES = [("MAIN", "Main Swing"), ("SCALP", "Scalp")]
+    # NEWS is written at runtime by marketdata.secondary_signal_tasks (NEWS engine).
+    SIGNAL_TYPE_CHOICES = [("MAIN", "Main Swing"), ("SCALP", "Scalp"), ("NEWS", "News")]
     signal_type = models.CharField(
         max_length=10, choices=SIGNAL_TYPE_CHOICES, default="MAIN"
     )
@@ -384,6 +457,12 @@ class TradeSignal(models.Model):
         ("SMARTMONEY", "Smart Money Signal"),
         ("NIGHTPLAN", "Long-Time Signal"),
         ("HARMONICS", "Harmonics Signal"),
+        # OCCHAIN has been written at runtime by marketdata.oc_chain_engine
+        # since it shipped but was never declared here, so it never appeared in
+        # the signal-log filter and rendered as a raw "OCCHAIN" string in the
+        # option-chain quick-execute menu.
+        ("OCCHAIN", "Option Chain Signal"),
+        ("NEWS", "News Signal"),
     ]
     strategy_source = models.CharField(
         max_length=20,
@@ -446,6 +525,23 @@ class TradeSignal(models.Model):
     def __str__(self):
         return f"{self.index} {self.direction} [{self.confidence}] @ {self.generated_at:%Y-%m-%d %H:%M}"
 
+    def save(self, *args, **kwargs):
+        # Intraday stop cap (autotrade/services/stop_cap.py) — on creation only,
+        # so every save path (master engine, secondary engines, views) publishes
+        # the same stop the algo trades; history is never rewritten.
+        if self._state.adding and self.direction in ("CE", "PE") and self.stop_loss:
+            try:
+                from autotrade.services.stop_cap import MAX_INTRADAY_SL_PCT, cap_signal_stop
+
+                capped = cap_signal_stop(self.entry_lo, self.entry_hi, self.stop_loss, self.strategy_source)
+                if capped != self.stop_loss:
+                    self.reason = (self.reason or "") + (
+                        f" | stop {'capped at ' + format(MAX_INTRADAY_SL_PCT, 'g') + '%' if float(capped) > float(self.stop_loss) else 'widened to the engine minimum'}: ₹{float(self.stop_loss):g} → ₹{float(capped):g}")
+                    self.stop_loss = capped
+            except Exception:
+                pass
+        super().save(*args, **kwargs)
+
     @property
     def confidence_color(self):
         return {"HIGH": "green", "MEDIUM": "yellow", "LOW": "red"}.get(
@@ -483,6 +579,11 @@ class MarketEvent(models.Model):
     event_type = models.CharField(max_length=20, choices=EVENT_TYPE_CHOICES)
     title = models.CharField(max_length=200)
     severity = models.CharField(max_length=10, choices=SEVERITY_CHOICES, default="HIGH")
+    release_time = models.TimeField(
+        null=True,
+        blank=True,
+        help_text="Release time in IST (e.g. 18:00). Blank = the standard time for this event type, if any.",
+    )
     expected_bias = models.CharField(
         max_length=20,
         default="VOLATILE",
@@ -899,3 +1000,98 @@ class OutboundWebhook(models.Model):
 
     def subscribes_to(self, event: str) -> bool:
         return event in self.event_list
+
+
+# ── Site settings (admin-editable, one row) ──────────────────────────────────
+# Business, compliance and price details the owner edits in Django Admin →
+# "Site settings" instead of .env (20 Oct 2026). Seeded with BRACKETED dummy
+# values ("[Company name]"); public pages treat any bracketed value as missing
+# and show "to be filled" — a placeholder is never presented as a real fact.
+
+def is_placeholder(value) -> bool:
+    v = str(value or "").strip()
+    return not v or (v.startswith("[") and v.endswith("]"))
+
+
+def _validate_sebi_ra(value):
+    import re
+
+    from django.core.exceptions import ValidationError
+
+    v = str(value or "").strip()
+    if is_placeholder(v) or re.fullmatch(r"INH\d{9}", v):
+        return
+    raise ValidationError("Enter the SEBI RA number exactly as issued (INH followed by 9 digits), "
+                          "or leave the [placeholder]. A made-up number must never be shown publicly.")
+
+
+class SiteSettings(models.Model):
+    """Singleton (pk=1). Read through get_site_settings(); cache cleared on save."""
+
+    brand = models.CharField(max_length=80, default="TradeAssist Pro")
+    company_name = models.CharField(max_length=160, default="[Registered company name]")
+    address = models.TextField(default="[Registered office address]")
+    support_email = models.EmailField(default="support@tradeassist.in")
+    support_phone = models.CharField(max_length=40, default="[Support phone]")
+    grievance_officer = models.CharField(max_length=120, default="[Grievance officer name]")
+    jurisdiction = models.CharField(max_length=80, default="[City for courts]",
+                                    help_text="City whose courts have jurisdiction (Terms §9)")
+
+    sebi_ra_number = models.CharField(
+        max_length=20, default="[INH000000000]", validators=[_validate_sebi_ra],
+        help_text="SEBI Research Analyst registration (INH + 9 digits). Required before charging for "
+                  "buy/sell calls. While it is a [placeholder], the site says content is education only.")
+
+    legal_reviewed = models.BooleanField(default=False, help_text="Tick once a lawyer has reviewed the legal pages")
+    legal_reviewed_by = models.CharField(max_length=120, blank=True, default="")
+    legal_reviewed_on = models.DateField(null=True, blank=True)
+    legal_updated = models.DateField(default=timezone.localdate, help_text="'Last updated' date on legal pages")
+
+    price_monthly = models.PositiveIntegerField(default=2999, help_text="₹ per month (Razorpay charges this)")
+    price_yearly = models.PositiveIntegerField(default=27999, help_text="₹ per year (Razorpay charges this)")
+    price_lifetime = models.PositiveIntegerField(default=44999, help_text="₹ one-time (Razorpay charges this)")
+
+    # Razorpay plan ids created per (plan, amount) — a price change must never
+    # reuse a plan created at the old amount.
+    razorpay_plan_ids = models.JSONField(default=dict, blank=True, editable=False)
+
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Site settings"
+        verbose_name_plural = "Site settings"
+
+    def __str__(self):
+        return "Site settings"
+
+    def save(self, *args, **kwargs):
+        self.pk = 1
+        super().save(*args, **kwargs)
+        from django.core.cache import cache
+
+        cache.delete(SITE_SETTINGS_CACHE_KEY)
+
+    @property
+    def missing(self):
+        """Fields still holding a placeholder (shown to staff on legal pages)."""
+        names = ("company_name", "address", "support_phone", "grievance_officer", "jurisdiction", "sebi_ra_number")
+        return [n for n in names if is_placeholder(getattr(self, n))]
+
+    def plan_price_paise(self, plan):
+        return {"monthly": self.price_monthly, "yearly": self.price_yearly,
+                "lifetime": self.price_lifetime}.get(plan, 0) * 100
+
+
+SITE_SETTINGS_CACHE_KEY = "site_settings:v1"
+
+
+def get_site_settings():
+    """The settings row (created with dummy values on first use); cached 60 s."""
+    from django.core.cache import cache
+
+    hit = cache.get(SITE_SETTINGS_CACHE_KEY)
+    if hit is not None:
+        return hit
+    obj, _ = SiteSettings.objects.get_or_create(pk=1)
+    cache.set(SITE_SETTINGS_CACHE_KEY, obj, 60)
+    return obj

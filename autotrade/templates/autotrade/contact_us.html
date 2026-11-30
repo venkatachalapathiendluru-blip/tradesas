@@ -2,31 +2,31 @@
 {% block title %}Contact Us — AutoTrade{% endblock %}
 {% block content %}
 <style>
-  .ct-card{background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:13px;padding:24px;margin-bottom:16px}
+  .ct-card{background:var(--card,#111827);border:1px solid var(--border,rgba(255,255,255,.07));border-radius:13px;padding:24px;margin-bottom:16px}
   .ct-action-row{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:16px}
   @media(max-width:640px){.ct-action-row{grid-template-columns:1fr}}
   .ct-btn{display:flex;align-items:center;justify-content:center;gap:9px;padding:13px 16px;border-radius:10px;font-size:13px;font-weight:700;cursor:pointer;text-decoration:none;border:none;font-family:inherit;transition:.15s}
   .ct-btn.ticket{background:#1d4ed8;color:#fff}
   .ct-btn.ticket:hover{background:#2563eb}
-  .ct-btn.call{background:#0f172a;border:1px solid rgba(255,255,255,.12);color:#e2e8f0}
-  .ct-btn.call:hover{background:rgba(255,255,255,.05)}
+  .ct-btn.call{background:var(--card,#0f172a);border:1px solid var(--border-2,rgba(255,255,255,.12));color:var(--text,#e2e8f0)}
+  .ct-btn.call:hover{background:color-mix(in srgb,var(--text,#FFFFFF) 5%,transparent)}
   .ct-btn.whatsapp{background:#16a34a;color:#fff}
   .ct-btn.whatsapp:hover{background:#15803d}
   .ci-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
   @media(max-width:640px){.ci-grid{grid-template-columns:1fr}}
-  .ci-item{display:flex;align-items:center;gap:12px;padding:14px;background:#0f172a;border:1px solid rgba(255,255,255,.06);border-radius:9px}
-  .ci-icon{width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;border:1px solid rgba(255,255,255,.08)}
-  .ci-label{font-size:10px;color:#4b5563;font-weight:700;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px}
-  .ci-val{font-size:13px;font-weight:700;color:#e2e8f0}
+  .ci-item{display:flex;align-items:center;gap:12px;padding:14px;background:var(--card,#0f172a);border:1px solid var(--border,rgba(255,255,255,.06));border-radius:9px}
+  .ci-icon{width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;border:1px solid var(--border-2,rgba(255,255,255,.08))}
+  .ci-label{font-size:10px;color:var(--muted,#4b5563);font-weight:700;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px}
+  .ci-val{font-size:13px;font-weight:700;color:var(--text,#e2e8f0)}
 </style>
 
-<div style="font-size:22px;font-weight:900;color:#e2e8f0;margin-bottom:5px">Need Help?</div>
-<div style="font-size:13px;color:#4b5563;margin-bottom:22px">Facing an issue? We're just a message away.</div>
+<div style="font-size:22px;font-weight:900;color:var(--text,#e2e8f0);margin-bottom:5px">Need Help?</div>
+<div style="font-size:13px;color:var(--muted,#4b5563);margin-bottom:22px">Facing an issue? We're just a message away.</div>
 
 <!-- Get In Touch -->
 <div class="ct-card">
-  <div style="font-size:15px;font-weight:800;color:#e2e8f0;margin-bottom:4px">Get In Touch</div>
-  <div style="font-size:12px;color:#4b5563">Get instant support through WhatsApp or Call</div>
+  <div style="font-size:15px;font-weight:800;color:var(--text,#e2e8f0);margin-bottom:4px">Get In Touch</div>
+  <div style="font-size:12px;color:var(--muted,#4b5563)">Get instant support through WhatsApp or Call</div>
   <div class="ct-action-row">
     <button class="ct-btn ticket" onclick="openTicket()">✉ Raise a ticket</button>
     <a href="tel:+917850934748" class="ct-btn call">📞 Call Us</a>
@@ -36,7 +36,7 @@
 
 <!-- Contact Information -->
 <div class="ct-card">
-  <div style="font-size:14px;font-weight:800;color:#e2e8f0;margin-bottom:16px">Contact Information</div>
+  <div style="font-size:14px;font-weight:800;color:var(--text,#e2e8f0);margin-bottom:16px">Contact Information</div>
   <div class="ci-grid">
     <div class="ci-item">
       <div class="ci-icon" style="background:rgba(59,130,246,.1);border-color:rgba(59,130,246,.2)">📧</div>
@@ -64,22 +64,22 @@
 
 <!-- Ticket modal -->
 <div id="ticket-overlay" style="position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:9000;display:none;align-items:center;justify-content:center;padding:20px" onclick="if(event.target===this)closeTicket()">
-  <div style="background:#111827;border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:26px;max-width:440px;width:100%">
-    <div style="font-size:16px;font-weight:800;color:#e2e8f0;margin-bottom:4px">Raise a Support Ticket</div>
-    <div style="font-size:12px;color:#4b5563;margin-bottom:18px">We'll respond within 24 hours.</div>
+  <div style="background:var(--card,#111827);border:1px solid var(--border-2,rgba(255,255,255,.1));border-radius:14px;padding:26px;max-width:440px;width:100%">
+    <div style="font-size:16px;font-weight:800;color:var(--text,#e2e8f0);margin-bottom:4px">Raise a Support Ticket</div>
+    <div style="font-size:12px;color:var(--muted,#4b5563);margin-bottom:18px">We'll respond within 24 hours.</div>
     <div style="margin-bottom:12px">
-      <div style="font-size:10px;font-weight:700;color:#374151;text-transform:uppercase;letter-spacing:.4px;margin-bottom:5px">Subject</div>
-      <input id="tk-subj" style="width:100%;padding:9px 12px;border-radius:7px;border:1px solid rgba(255,255,255,.1);background:#0f172a;color:#e2e8f0;font-size:13px;font-family:inherit;outline:none;box-sizing:border-box" placeholder="Brief description of your issue">
+      <div style="font-size:10px;font-weight:700;color:light-dark(#374151,#64748B);text-transform:uppercase;letter-spacing:.4px;margin-bottom:5px">Subject</div>
+      <input id="tk-subj" style="width:100%;padding:9px 12px;border-radius:7px;border:1px solid var(--border-2,rgba(255,255,255,.1));background:var(--card,#0f172a);color:var(--text,#e2e8f0);font-size:13px;font-family:inherit;outline:none;box-sizing:border-box" placeholder="Brief description of your issue">
     </div>
     <div style="margin-bottom:18px">
-      <div style="font-size:10px;font-weight:700;color:#374151;text-transform:uppercase;letter-spacing:.4px;margin-bottom:5px">Message</div>
-      <textarea id="tk-msg" style="width:100%;padding:9px 12px;border-radius:7px;border:1px solid rgba(255,255,255,.1);background:#0f172a;color:#e2e8f0;font-size:13px;font-family:inherit;outline:none;box-sizing:border-box;resize:vertical;min-height:90px" placeholder="Describe your issue in detail…"></textarea>
+      <div style="font-size:10px;font-weight:700;color:light-dark(#374151,#64748B);text-transform:uppercase;letter-spacing:.4px;margin-bottom:5px">Message</div>
+      <textarea id="tk-msg" style="width:100%;padding:9px 12px;border-radius:7px;border:1px solid var(--border-2,rgba(255,255,255,.1));background:var(--card,#0f172a);color:var(--text,#e2e8f0);font-size:13px;font-family:inherit;outline:none;box-sizing:border-box;resize:vertical;min-height:90px" placeholder="Describe your issue in detail…"></textarea>
     </div>
     <div style="display:flex;gap:8px">
       <button onclick="submitTicket()" style="flex:1;padding:10px;border-radius:8px;font-size:13px;font-weight:700;border:none;cursor:pointer;background:#2563eb;color:#fff;font-family:inherit">Send Ticket</button>
-      <button onclick="closeTicket()" style="padding:10px 16px;border-radius:8px;font-size:13px;font-weight:700;border:1px solid rgba(255,255,255,.1);background:transparent;color:#6b7280;cursor:pointer;font-family:inherit">Cancel</button>
+      <button onclick="closeTicket()" style="padding:10px 16px;border-radius:8px;font-size:13px;font-weight:700;border:1px solid var(--border-2,rgba(255,255,255,.1));background:transparent;color:var(--muted,#6b7280);cursor:pointer;font-family:inherit">Cancel</button>
     </div>
-    <div id="tk-done" style="display:none;margin-top:10px;font-size:12px;color:#4ade80;font-weight:600">✓ Ticket submitted! We'll get back within 24 hours.</div>
+    <div id="tk-done" style="display:none;margin-top:10px;font-size:12px;color:light-dark(#047857,#4ade80);font-weight:600">✓ Ticket submitted! We'll get back within 24 hours.</div>
   </div>
 </div>
 

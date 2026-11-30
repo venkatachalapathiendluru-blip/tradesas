@@ -1,0 +1,102 @@
+{% load pnl_tags points_tags %}
+{% comment %}
+Shared trade table — the same columns everywhere (P&L Book renders the same
+layout from /autotrade/api/order-history/): Opened · Contract · Qty · Buy price
+· Closed · Sell price (+ points) · Spent · Received · P&L · Status.
+Context: tt_groups = [{label, is_today, pnl, trades: [_trade_row(...)]}],
+         tt_empty  = message when there is nothing to show.
+Trades that carry order legs (Orders page) expand to show each leg.
+{% endcomment %}
+<style>
+.tt{--tt-up:var(--green,#16A34A);--tt-dn:var(--red,#DC2626);--tt-line:var(--border,rgba(127,127,127,.18))}
+.tt-wrap{overflow-x:auto;background:var(--bg-card,var(--card));border:1px solid var(--tt-line);border-radius:12px}
+table.tt-tbl{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+.tt-tbl th{text-align:left;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--text-muted);background:var(--bg-card,var(--card));padding:10px 12px;border-bottom:1px solid var(--tt-line);white-space:nowrap}
+.tt-tbl td{padding:11px 12px;border-bottom:1px solid var(--tt-line);color:var(--text-secondary);white-space:nowrap;vertical-align:top}
+.tt-tbl .r{text-align:right} .tt-tbl .c{text-align:center} .tt-tbl .mono{font-family:var(--mono)}
+.tt-tbl .sm{display:block;font-size:11px;color:var(--text-muted);margin-top:2px}
+.tt .up{color:var(--tt-up)!important} .tt .dn{color:var(--tt-dn)!important} .tt .flat{color:var(--text-muted)!important}
+.tt-day td{background:color-mix(in srgb,var(--text-primary) 3%,transparent);font-size:12px;font-weight:700;color:var(--text-primary);padding:8px 12px}
+.tt-ins{font-weight:700;color:var(--text-primary);font-family:var(--mono)}
+.tt-side{display:inline-block;font-size:11px;font-weight:700;padding:1px 6px;border-radius:5px;margin-left:6px}
+.tt-side.ce{color:var(--tt-up);background:color-mix(in srgb,var(--tt-up) 12%,transparent)}
+.tt-side.pe{color:var(--tt-dn);background:color-mix(in srgb,var(--tt-dn) 12%,transparent)}
+.tt-pnl{font-weight:800;font-family:var(--mono)}
+.tt-badge{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;border:1px solid var(--tt-line);color:var(--text-muted)}
+.tt-badge.open{color:var(--blue,#2563EB);border-color:color-mix(in srgb,var(--blue,#2563EB) 40%,transparent)}
+.tt-row.has-legs{cursor:pointer} .tt-row.has-legs:hover td{background:color-mix(in srgb,var(--text-primary) 4%,transparent)}
+.tt-chev{font-size:10px;color:var(--text-muted);margin-left:6px;transition:transform .15s}
+.tt-row.open .tt-chev{transform:rotate(180deg)}
+.tt-legs td{background:color-mix(in srgb,var(--text-primary) 2.5%,transparent);padding:4px 12px 12px}
+table.tt-legtbl{width:100%;border-collapse:collapse;font-size:12px}
+.tt-legtbl th{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--text-muted);padding:6px 8px;text-align:left;background:transparent;border-bottom:1px solid var(--tt-line)}
+.tt-legtbl td{padding:6px 8px;border-bottom:none;background:transparent!important;font-family:var(--mono)}
+.tt-empty{text-align:center;padding:28px;color:var(--text-muted);font-size:13px}
+</style>
+<div class="tt">
+{% if tt_groups %}
+<div class="tt-wrap">
+<table class="tt-tbl no-vb" aria-label="Trades">
+  <thead><tr>
+    <th>Opened</th><th>Contract</th><th class="r">Qty</th><th class="r">Buy price</th>
+    <th>Closed</th><th class="r">Sell price</th><th class="r">Spent</th><th class="r">Received</th>
+    <th class="r">P&amp;L</th><th class="c">Status</th>
+  </tr></thead>
+  <tbody>
+  {% for g in tt_groups %}
+    {% if g.label %}
+    <tr class="tt-day"><td colspan="10">{{ g.label }}{% if g.pnl is not None %} · booked <span class="{% if g.pnl > 0 %}up{% elif g.pnl < 0 %}dn{% else %}flat{% endif %}">{{ g.pnl|inr }}</span>{% endif %}</td></tr>
+    {% endif %}
+    {% for t in g.trades %}
+    <tr class="tt-row{% if t.legs %} has-legs{% endif %}"{% if t.legs %} tabindex="0" role="button" aria-expanded="false" onclick="ttToggle(this)" onkeydown="if(event.key==='Enter'){ttToggle(this)}"{% endif %}>
+      <td class="mono">{{ t.entry_time }}</td>
+      <td><span class="tt-ins">{{ t.contract_base|default:t.contract }}</span> <span class="tt-side {{ t.option_type|lower }}">{{ t.option_type }}</span>
+        <span class="sm">{% if t.paper %}Virtual{% else %}Live{% endif %}{% if t.strategy and t.strategy != "Manual" %} · {{ t.strategy }}{% endif %}</span></td>
+      <td class="r mono">{{ t.qty }}</td>
+      <td class="r mono">₹{{ t.entry_price|floatformat:2 }}</td>
+      <td class="mono">{% if t.exit_time %}{{ t.exit_time }}{% elif t.is_open %}<span class="flat">still open</span>{% else %}—{% endif %}</td>
+      <td class="r mono">{% if t.exit_price is not None %}₹{{ t.exit_price|floatformat:2 }}<span class="sm">{% pts t.entry_price t.exit_price %}</span>{% if t.is_open %}<span class="sm">live</span>{% endif %}{% else %}—{% endif %}</td>
+      <td class="r mono">{{ t.spent|rupees }}</td>
+      <td class="r mono">{% if t.received is not None %}{{ t.received|rupees }}{% else %}<span class="flat">—</span>{% endif %}</td>
+      <td class="r">{% if t.pnl is not None %}<span class="tt-pnl {% if t.pnl > 0 %}up{% elif t.pnl < 0 %}dn{% else %}flat{% endif %}">{{ t.pnl|inr }}</span>{% if t.pnl_pct is not None %}<span class="sm {% if t.pnl > 0 %}up{% elif t.pnl < 0 %}dn{% endif %}">{% if t.pnl_pct > 0 %}+{% endif %}{{ t.pnl_pct }}%</span>{% endif %}{% if t.is_open %}<span class="sm">running</span>{% endif %}{% if t.peak_pnl %}<span class="sm" title="Best open profit this trade reached before it closed">best {{ t.peak_pnl|inr }}</span>{% endif %}{% else %}<span class="flat">—</span>{% endif %}</td>
+      <td class="c"><span class="tt-badge{% if t.is_open %} open{% endif %}">{{ t.status_label }}</span>{% if t.legs %}<span class="tt-chev" aria-hidden="true">▼</span>{% endif %}</td>
+    </tr>
+    {% if t.legs %}
+    <tr class="tt-legs" hidden><td colspan="10">
+      <table class="tt-legtbl no-vb" aria-label="Order legs">
+        <thead><tr><th>Time</th><th>Order</th><th>Side</th><th class="r">Qty</th><th class="r">Price</th><th class="r">Amount</th><th>State</th><th>Broker order ID</th></tr></thead>
+        <tbody>
+        {% for o in t.legs %}
+        <tr>
+          <td>{% if o.time_unknown %}— <span class="flat">(not recorded)</span>{% else %}{{ o.time_iso|slice:"11:16" }}{% endif %}</td>
+          <td>{% if o.kind == 'ENTRY' %}Entry{% elif o.kind == 'EXIT_T1' %}T1 half{% else %}Exit{% if o.exit_reason %} · {{ o.exit_reason }}{% endif %}{% endif %}</td>
+          <td><span class="{% if o.side == 'BUY' %}dn{% else %}up{% endif %}">{{ o.side }}</span></td>
+          <td class="r">{% if o.fill_qty is not None %}{{ o.fill_qty }}{% else %}{{ o.qty }}{% endif %}</td>
+          <td class="r">{% if o.price %}₹{{ o.price|floatformat:2 }}{% else %}—{% endif %}</td>
+          <td class="r">{% if o.amount_signed is not None %}<span class="{% if o.amount_signed > 0 %}up{% else %}dn{% endif %}">{{ o.amount_signed|inr }}</span>{% else %}—{% endif %}</td>
+          <td>{{ o.state }}</td>
+          <td>{{ o.order_id|default:"—" }}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </td></tr>
+    {% endif %}
+    {% endfor %}
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<div class="tt-wrap"><div class="tt-empty">{{ tt_empty|default:"No trades yet." }}</div></div>
+{% endif %}
+</div>
+<script>
+function ttToggle(row){
+  var next = row.nextElementSibling;
+  if (!next || !next.classList.contains('tt-legs')) return;
+  next.hidden = !next.hidden;
+  row.classList.toggle('open', !next.hidden);
+  row.setAttribute('aria-expanded', String(!next.hidden));
+}
+</script>

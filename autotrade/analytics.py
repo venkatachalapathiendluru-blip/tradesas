@@ -12,6 +12,23 @@ def _ist_now():
     return timezone.now().astimezone(_IST)
 
 
+def _ist_day_range(day=None):
+    """(start_utc, end_utc) covering one IST calendar day.
+
+    ``closed_at__date=X`` is evaluated by the database in UTC, but every
+    "today" on this page is an IST day. Those are different calendar dates for
+    5.5 hours a day (00:00–05:30 IST), so an IST-day filter matched nothing
+    and booked P&L vanished from the day it happened. Always filter on this
+    explicit range instead of ``__date``.
+    """
+    import datetime as _dt
+
+    day = day or _ist_now().date()
+    start = _IST.localize(_dt.datetime.combine(day, _dt.time(0, 0)))
+    start_utc = start.astimezone(_dt.timezone.utc)
+    return start_utc, start_utc + _dt.timedelta(days=1)
+
+
 def compute_strategy_analytics(
     deployment_id, from_date=None, to_date=None, include_charges=False
 ):
@@ -161,9 +178,12 @@ def get_portfolio_summary(user, paper_mode=False):
     open_trades = AutoTrade.objects.filter(
         user=user, paper_trade=paper_mode, status="OPEN"
     )
-    # Today's closed trades
+    # Today's closed trades (explicit IST day range — never __date, see
+    # _ist_day_range: the DB would read that as a UTC date)
+    _day_start, _day_end = _ist_day_range(today)
     closed_today = AutoTrade.objects.filter(
-        user=user, paper_trade=paper_mode, status="CLOSED", closed_at__date=today
+        user=user, paper_trade=paper_mode, status="CLOSED",
+        closed_at__gte=_day_start, closed_at__lt=_day_end,
     )
 
     # Compute live running P&L from LTP for open trades
@@ -173,7 +193,13 @@ def get_portfolio_summary(user, paper_mode=False):
         def _live_pnl(t):
             ltp = _ltp_from_cache(t.index, t.strike, t.option_type)
             if ltp and t.entry_price:
-                return (float(ltp) - float(t.entry_price)) * t.quantity
+                # Mark ONLY what is still open. Using `t.quantity` here
+                # double-counted a T1 partial: the first half was already
+                # booked into t.pnl at exit, and marking the full quantity
+                # against the entry price counted that booked profit a second
+                # time (a half-exited position showed ~2x its real open P&L).
+                open_qty = t.remaining_open_qty()
+                return (float(ltp) - t.pnl_entry_price()) * open_qty
             return float(t.pnl or 0)
 
         running_pnl = sum(_live_pnl(t) for t in open_trades)
@@ -189,8 +215,15 @@ def get_portfolio_summary(user, paper_mode=False):
     all_closed = AutoTrade.objects.filter(
         user=user, paper_trade=paper_mode, status="CLOSED"
     )
+    all_closed = list(all_closed)
     cumulative_pnl = sum(float(t.pnl or 0) for t in all_closed)
-    total_trades_all = all_closed.count()
+    total_trades_all = len(all_closed)
+    # Net of brokerage/taxes. `net_pnl_value()` falls back to the charge
+    # derivation for rows closed before net_pnl was ever persisted, so history
+    # stops reporting gross as if it were net.
+    cumulative_net = sum(t.net_pnl_value() for t in all_closed)
+    booked_net_today = sum(t.net_pnl_value() for t in closed_today)
+    charges_all = round(cumulative_pnl - cumulative_net, 2)
 
     # Best performing deployment today
     best_dep = None
@@ -226,10 +259,13 @@ def get_portfolio_summary(user, paper_mode=False):
         "gross_pnl": round(gross_pnl, 2),
         "running_pnl": round(running_pnl, 2),
         "booked_pnl": round(booked_pnl, 2),
+        "booked_net_today": round(booked_net_today, 2),
         "capital_deployed": round(capital_deployed, 2),
         "active_strategies": active_deps.count(),
         "open_positions": open_trades.count(),
         "cumulative_pnl": round(cumulative_pnl, 2),
+        "cumulative_net": round(cumulative_net, 2),
+        "charges_paid": charges_all,
         "total_trades_all": total_trades_all,
         "best_deployment": {
             "name": best_dep.name if best_dep else "—",
@@ -270,18 +306,22 @@ def get_pnl_calendar(user, paper_mode=False, year=None, month=None):
     }
 
     # Fill in today live from AutoTrade (snapshot runs at 3:45 PM)
+    _day_start, _day_end = _ist_day_range(today)
     closed_today = AutoTrade.objects.filter(
-        user=user, paper_trade=paper_mode, status="CLOSED", closed_at__date=today
+        user=user, paper_trade=paper_mode, status="CLOSED",
+        closed_at__gte=_day_start, closed_at__lt=_day_end,
     )
     if closed_today.exists():
-        gross_today = sum(float(t.pnl or 0) for t in closed_today)
-        brk_today = sum(
-            float(t.brokerage or 0) + float(t.taxes or 0) for t in closed_today
-        )
+        # net_pnl_value() (not the raw column) — the column is NULL for every
+        # trade closed before it was persisted, and reading it directly made
+        # the net column silently report 0 and the calendar show gross.
+        rows_today = list(closed_today)
+        gross_today = sum(float(t.pnl or 0) for t in rows_today)
+        net_today = sum(t.net_pnl_value() for t in rows_today)
         snap_map[today] = {
             "gross": round(gross_today, 2),
-            "net": round(gross_today - brk_today, 2),
-            "trades": closed_today.count(),
+            "net": round(net_today, 2),
+            "trades": len(rows_today),
         }
 
     return snap_map
@@ -293,11 +333,17 @@ def compute_daily_snapshot(user, date=None, paper_mode=False):
     import datetime
 
     today = date or _ist_now().date()
+    _day_start, _day_end = _ist_day_range(today)
     closed = AutoTrade.objects.filter(
-        user=user, paper_trade=paper_mode, status="CLOSED", closed_at__date=today
+        user=user, paper_trade=paper_mode, status="CLOSED",
+        closed_at__gte=_day_start, closed_at__lt=_day_end,
     )
+    closed = list(closed)
     gross = sum(float(t.pnl or 0) for t in closed)
     brk = sum(float(t.brokerage or 0) + float(t.taxes or 0) for t in closed)
+    # Paper positions are never charged, so net comes from the per-trade
+    # definition (net_pnl_value) rather than gross − charges for every mode.
+    net = sum(t.net_pnl_value() for t in closed)
     wins = sum(1 for t in closed if float(t.pnl or 0) > 0)
     losses = sum(1 for t in closed if float(t.pnl or 0) < 0)
 
@@ -307,9 +353,9 @@ def compute_daily_snapshot(user, date=None, paper_mode=False):
         paper_mode=paper_mode,
         defaults={
             "gross_pnl": round(gross, 2),
-            "net_pnl": round(gross - brk, 2),
+            "net_pnl": round(net, 2),
             "brokerage": round(brk, 2),
-            "trades_count": closed.count(),
+            "trades_count": len(closed),
             "wins": wins,
             "losses": losses,
         },

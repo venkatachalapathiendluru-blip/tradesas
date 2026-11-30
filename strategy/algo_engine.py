@@ -76,8 +76,8 @@ def run_algo_engine(self):
         except Exception as e:
             logger.error("[ALGO ENGINE] Strategy deployment error: %s", e)
 
-        # Run futures strategy plugins (ORB, VWAP, Wyckoff, SmartMoney)
-        futures_result = "futures runner: skipped"
+        # Option bot plugins (ORB, VWAP, Wyckoff, SmartMoney → CE/PE buys)
+        futures_result = "option bots: skipped"
         try:
             from strategy.futures_runner import run_all_futures_strategies
             futures_result = run_all_futures_strategies()
@@ -218,13 +218,18 @@ def _signal_direction(index: str):
     try:
         from accounts.models import TradeSignal
 
-        today = timezone.now().date()
+        # IST trading day: ``__date`` is evaluated in TIME_ZONE, so the UTC
+        # date would miss today's signals between 00:00 and 05:30 IST.
+        today = timezone.localdate()
         sig = (
             TradeSignal.objects.filter(
                 index=index,
                 generated_at__date=today,
                 direction__in=["CE", "PE"],
                 confidence="HIGH",
+                # Execution-adjacent: primary (TREND) source only; secondary
+                # engines incl. NEWS are evidence, not execution authority.
+                strategy_source="TREND",
             )
             .order_by("-generated_at")
             .first()

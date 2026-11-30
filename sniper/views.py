@@ -192,6 +192,36 @@ def _estimate_atm_premium(index, atm, option_data):
     return defaults.get(index, 80)
 
 
+def _side_premium(index, atm, side):
+    """Real ATM premium for one side from the live/last option-chain cache,
+    else a Black-Scholes estimate with the real days to expiry. None if neither."""
+    try:
+        from optionchain import data_cache
+
+        row = ((data_cache.get(index) or {}).get("chain") or {})
+        row = row.get(str(int(atm))) or row.get(int(atm)) or row.get(float(atm)) or {}
+        v = float(row.get("ce" if side == "CE" else "pe") or 0)
+        if v >= 1:
+            return round(v, 2)
+    except Exception:
+        pass
+    try:
+        import datetime as _d
+
+        from marketdata.expiry_calendar import next_expiry
+        from marketdata.models_indicators import VIXIndicator
+        from optionchain.services import _bs_price
+
+        vix_row = VIXIndicator.objects.order_by("-date").first()
+        sigma = float(vix_row.vix_value) / 100 if vix_row else 0.14
+        days = max((next_expiry(index) - _d.date.today()).days, 0.5)
+        ce, pe, _iv = _bs_price(float(atm), float(atm), days / 365, 0.065, sigma)
+        v = ce if side == "CE" else pe
+        return round(float(v), 2) if v and v >= 1 else None
+    except Exception:
+        return None
+
+
 def compute_sniper_for_index(record_date=None, index="NIFTY", force_update=False):
     today = date.today()
     record_date = record_date or today
@@ -287,9 +317,14 @@ def compute_sniper_for_index(record_date=None, index="NIFTY", force_update=False
         SniperTrade.objects.filter(sniper=sniper).delete()
         for side in ["CE", "PE"]:
             action = assign_action(side, sniper, close_price, bias)
-            # Use real premium for entry/SL/target, not sniper_val fractions
-            entry = atm_premium
-            sl = round(entry * 0.75, 2)  # 25% stop loss
+            # Each side's OWN premium. Both rows used one number (the larger
+            # of CE/PE, or a 5-day VIX guess): 12 Oct showed CE and PE both
+            # ₹147.47 while the chain had CE ₹137 / PE ₹75.
+            entry = _side_premium(index, atm, side) or atm_premium
+            # Platform stop rule: never more than 12% below entry (stop_cap)
+            from autotrade.services.stop_cap import cap_stop
+
+            sl = cap_stop(entry, round(entry * 0.75, 2))
             t1 = round(entry * 1.35, 2)  # 35% target 1
             t2 = round(entry * 1.65, 2)  # 65% target 2
             SniperTrade.objects.create(
@@ -428,8 +463,48 @@ def sniper_dashboard(request, index="NIFTY"):
     except Exception:
         pass
 
+    # One call per page: the platform's main engine (War Room), not the quick
+    # cache signal — 12 Oct the Sniper said BUY PE beside the War Room's BUY CALL.
+    main_call = None
+    try:
+        from django.core.cache import cache as _c
+
+        h = _c.get(f"wr:hero:{index.upper()}") or {}
+        if h.get("side") in ("CE", "PE"):
+            main_call = {"side": h["side"], "strike": h.get("strike"), "conf": h.get("conf_pct"),
+                         "when": f"today {h.get('at', '')}".strip(), "stale": bool(h.get("premarket"))}
+        else:
+            from accounts.models import TradeSignal
+            from django.utils import timezone as _tz
+
+            ts = (TradeSignal.objects.filter(index=index.upper(), signal_type="MAIN", direction__in=["CE", "PE"])
+                  .exclude(reason__startswith="[DUP-CONTRACT #").order_by("-generated_at").first())
+            if ts:
+                at = _tz.localtime(ts.generated_at)
+                # Raw engine score (e.g. 91) is not a win chance — show the
+                # engine's calibrated record instead (confidence_calibration).
+                try:
+                    from accounts.confidence_calibration import calibrate as _calib
+
+                    _win = round(_calib(ts.strategy_source or "TREND", ts.generated_at, ts.vix)["p"] * 100)
+                except Exception:
+                    _win = None
+                main_call = {"side": ts.direction, "strike": ts.strike, "win": _win,
+                             "when": at.strftime("%a %d %b %H:%M"), "stale": at.date() != _tz.localdate()}
+    except Exception:
+        main_call = None
+
+    try:
+        from marketdata.holidays import is_trading_day as _is_td
+    except Exception:
+        _is_td = None
+
     sniper_list = []
     for s in snipers:
+        # Weekend/holiday rows are rebuilt from the last session's data —
+        # nothing to trade, so they only add noise for a buyer.
+        if _is_td is not None and not _is_td(s.date):
+            continue
         trades = s.trades.all()
 
         # DYNAMIC LIVE TRADES for today's record
@@ -470,6 +545,7 @@ def sniper_dashboard(request, index="NIFTY"):
             "days": days,
             "index": index,
             "live": live,
+            "main_call": main_call,
         },
     )
 
@@ -493,3 +569,45 @@ def sniper_api(request):
             "bias": sniper.bias,
         }
     )
+
+
+# ==========================================================
+# 🎯 INTRADAY SNIPER (first 5-minute candle strategy)
+# ==========================================================
+_CARD_INDEXES = ("NIFTY", "SENSEX", "BANKNIFTY")
+
+
+def _intraday_sniper_payload(index):
+    from sniper.intraday.engine import compute_intraday_sniper
+
+    return compute_intraday_sniper(index)
+
+
+@preview_for_non_pro
+def sniper_intraday_card(request, index="NIFTY"):
+    """Server-rendered Intraday Sniper signal card (polled by JS)."""
+    index = request.GET.get("index", index).upper()
+    if index not in _CARD_INDEXES:
+        index = "NIFTY"
+    payload = _intraday_sniper_payload(index)
+    return render(
+        request,
+        "sniper/intraday_sniper_card.html",
+        {
+            "active_nav": "sniper",
+            "index": index,
+            "card_indexes": _CARD_INDEXES,
+            "p": payload,
+            "provisional_on": bool(payload["focus_rules"]["provisional_enabled"]),
+        },
+    )
+
+
+@__import__("marketdata.live_lock", fromlist=["x"]).locked_json("sniper")
+def sniper_intraday_api(request):
+    """JSON endpoint for the Intraday Sniper strategy card."""
+    index = request.GET.get("index", "NIFTY").upper()
+    if index not in _CARD_INDEXES:
+        index = "NIFTY"
+    payload = _intraday_sniper_payload(index)
+    return JsonResponse(payload)

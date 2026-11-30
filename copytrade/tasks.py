@@ -3,7 +3,13 @@ import logging
 from celery import shared_task
 from django.utils import timezone
 
+from autotrade.services.order_outcome import SubmissionUncertain
+
 logger = logging.getLogger(__name__)
+
+
+# COPY-TRADE LIVE ACTIVATION REQUIRES SEPARATE OWNER APPROVAL.
+COPY_LIVE_EXECUTION_ENABLED = False
 
 
 @shared_task(name="copytrade.copy_trade_signal", bind=True, max_retries=2)
@@ -20,6 +26,14 @@ def copy_trade_signal(self, signal_id: int):
         signal = TradeSignal.objects.get(id=signal_id)
         if signal.direction == "WAIT":
             return {"skipped": True, "reason": "WAIT signal"}
+
+        # Event protection (shared gate; fails closed) — paper and live copies
+        from autotrade.services.buyer_protection import event_entry_gate
+
+        _ev_ok, _ev_reason = event_entry_gate()
+        if not _ev_ok:
+            logger.warning("copy_trade_signal %s skipped: %s", signal_id, _ev_reason)
+            return {"skipped": True, "reason": _ev_reason}
 
         # Find all active subscriptions where the leader tracks this index
         active_subs = CopySubscription.objects.filter(
@@ -47,9 +61,20 @@ def copy_trade_signal(self, signal_id: int):
                     max_lots = int(float(sub.max_capital) / max(signal.entry_lo * lot_size, 1))
                     lots = min(lots, max(1, max_lots))
 
-                is_paper = sub.paper_mode or follower_profile.paper_mode
+                # Live copy routing has never functioned (the instrument lookup
+                # below is called with a wrong signature) and is explicitly
+                # disabled until the owner approves activation. Do NOT "fix"
+                # the call without also flipping this flag deliberately.
+                from autotrade.services.live_policy import live_path_block
+
+                is_paper = (
+                    sub.paper_mode or follower_profile.paper_mode
+                    or not COPY_LIVE_EXECUTION_ENABLED
+                    or bool(live_path_block("copytrade"))
+                )
                 order_id = ""
                 sl_order_id = ""
+                copy_status = "open"
                 if not is_paper and follower_profile.is_connected:
                     try:
                         # Centralized execution safety gate — a real-money copy
@@ -115,9 +140,25 @@ def copy_trade_signal(self, signal_id: int):
                             if order_id:
                                 sl_trigger = float(signal.stop_loss)
                                 sl_limit = round(sl_trigger * 0.97, 2)
-                                sl_order_id = adapter.place_sl_sell(
-                                    instrument_key, qty, sl_trigger, sl_limit
-                                )
+                                try:
+                                    sl_order_id = adapter.place_sl_sell(
+                                        instrument_key, qty, sl_trigger, sl_limit
+                                    )
+                                except SubmissionUncertain as _sl_exc:
+                                    # The stop may exist: recorded without one
+                                    # and flagged — never re-sent blindly.
+                                    sl_order_id = ""
+                                    logger.critical(
+                                        "Copy trade %s: SL outcome UNKNOWN (%s) — check the broker",
+                                        sub.follower, _sl_exc,
+                                    )
+                    except SubmissionUncertain as e:
+                        # The BUY may exist (and have filled) at the broker: a
+                        # live record in state "unknown" for manual review —
+                        # never a paper fallback that hides a real position.
+                        logger.critical("Copy trade live BUY outcome UNKNOWN for %s: %s", sub.follower, e)
+                        is_paper = False
+                        copy_status = "unknown"
                     except Exception as e:
                         logger.warning("Copy trade live order failed for %s: %s", sub.follower, e)
                         is_paper = True
@@ -134,7 +175,7 @@ def copy_trade_signal(self, signal_id: int):
                     paper_trade=is_paper,
                     order_id=order_id,
                     sl_order_id=sl_order_id,
-                    status="open",
+                    status=copy_status,
                 )
                 sub.total_trades_copied = (sub.total_trades_copied or 0) + 1
                 sub.save(update_fields=["total_trades_copied"])
@@ -272,6 +313,34 @@ def _submit_live_copytrade_exit(ct) -> str:
         lot_size = {"NIFTY": 65, "SENSEX": 20, "BANKNIFTY": 30}.get(ct.index, 65)
     qty = ct.lots * lot_size
 
+    # 5b. The follower's broker stop is retired on confirmed evidence before
+    # the SELL: a stop left working on a flat position sells it short. Not
+    # proven cancelled → no SELL (the stop still protects the position); it
+    # executed → no SELL (it is the exit), confirmed at the broker by hand.
+    if ct.sl_order_id:
+        from autotrade.services.live_protection import ops_for_adapter, retire_order
+
+        try:
+            _state, _why = retire_order(
+                ops_for_adapter(get_broker_adapter(follower_profile), instrument_key), ct.sl_order_id
+            )
+        except Exception as _rt_exc:  # noqa: BLE001
+            _state, _why = "UNKNOWN", f"cancel error: {_rt_exc}"
+        if _state == "TRIGGERED":
+            _exit_execution_state_note(
+                ct, "UNKNOWN", f"exit SELL withheld: follower stop {ct.sl_order_id} executed ({_why}) — "
+                "confirm the fill at the broker",
+            )
+            return ""
+        if _state != "DEAD":
+            _exit_execution_state_note(
+                ct, "FAILED", f"exit SELL withheld: follower stop {ct.sl_order_id} not cancelled ({_why}) — "
+                "no naked short",
+            )
+            return ""
+        ct.sl_order_id = ""
+        ct.save(update_fields=["sl_order_id"])
+
     # 6. Idempotency — one claim per (user, copied trade, filled-leg). The
     # filled-qty suffix means a PARTIAL fill updates the key so the REMAINDER
     # can be exited later, while a duplicate submission of the SAME leg (from a
@@ -288,6 +357,11 @@ def _submit_live_copytrade_exit(ct) -> str:
     try:
         adapter = get_broker_adapter(follower_profile)
         exit_order_id = adapter.place_market_sell(instrument_key, qty)
+    except SubmissionUncertain as _s_exc:
+        # The SELL may exist (and fill) — not a failure; the idempotency claim
+        # above blocks a second SELL for this leg until it is reconciled.
+        _exit_execution_state_note(ct, "UNKNOWN", f"exit submission outcome unclear: {_s_exc}")
+        return ""
     except Exception as _s_exc:
         # Submission ambiguous or failed — observable failure, never fabricated.
         _exit_execution_state_note(
